@@ -1,5 +1,6 @@
 package com.vivid.feature.settings.ui
 
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.settings.R
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
@@ -39,7 +40,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.unit.dp
 import com.vivid.core.data.AccentColor
 import com.vivid.core.ui.LocalWindowWidthClass
 import com.vivid.core.ui.adaptiveContentMaxWidth
@@ -95,9 +95,9 @@ fun SettingsSectionScaffold(
                 .fillMaxWidth()
                 .verticalScroll(scrollState)
                 .padding(paddingValues)
-                .padding(16.dp)
+                .padding(VividSpacing.x4)
                 .testTag("settings_section_content"),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(VividSpacing.x4),
         ) {
             content()
 

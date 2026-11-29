@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import com.vivid.BuildConfig
+import com.vivid.core.ui.theme.VividSizes
 import com.vivid.core.update.UpdateCheckResult
 import com.vivid.core.update.UpdateChecker
 import io.mockk.coEvery
@@ -87,10 +88,10 @@ class AboutScreenRobolectricTest {
 
         composeRule.onNodeWithText("Help & User Guide")
             .assertIsDisplayed()
-            .assertWidthIsAtLeast(48.dp)
-            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(VividSizes.touchTargetMin)
+            .assertHeightIsAtLeast(VividSizes.touchTargetMin)
         composeRule.onNodeWithText("Check for updates")
-            .assertHeightIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(VividSizes.touchTargetMin)
     }
 
     /**

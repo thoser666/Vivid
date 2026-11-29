@@ -11,6 +11,12 @@ import androidx.compose.ui.unit.dp
 import com.vivid.R
 
 /**
+ * Screen-Geometrie dieser Seite — bewusst kein Design-Token (siehe
+ * `core/ui/theme/Spacing.kt`), sondern ein Maß, das nur hier gilt.
+ */
+private val LogoSize = 128.dp
+
+/**
  * A reusable Composable to display the app's thumbnail or logo.
  */
 @Composable
@@ -18,7 +24,7 @@ fun AppThumbnail(modifier: Modifier = Modifier) {
     Image(
         painter = painterResource(id = R.drawable.vivid_logo),
         contentDescription = stringResource(R.string.app_logo_content_desc),
-        modifier = modifier.size(128.dp),
+        modifier = modifier.size(LogoSize),
     )
 }
 

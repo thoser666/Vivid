@@ -70,6 +70,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import com.vivid.core.ui.theme.VividSizes
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.streaming.ui.scene.SceneEditorScreen
 import com.vivid.feature.streaming.CameraModeStatus
 import com.vivid.feature.streaming.CameraModeNotice
@@ -101,6 +103,15 @@ import com.vivid.feature.streaming.StreamingViewModel
 import com.vivid.feature.streaming.source.VideoSourceKind
 import com.vivid.feature.streaming.R
 import kotlin.math.abs
+
+/**
+ * Screen-Geometrie dieser Seite — bewusst kein Design-Token (siehe
+ * `core/ui/theme/Spacing.kt`), sondern ein Maß, das nur hier gilt.
+ */
+private val TopBarInset = 72.dp
+private val ControlPanelMaxWidth = 720.dp
+private val ControlPanelTopInset = 64.dp
+private val OverlayMaxWidth = 560.dp
 
 /** Keep the camera's native output proportions, then crop equally to cover the viewport. */
 internal fun cameraPreviewZoom(
@@ -226,10 +237,10 @@ fun StreamingScreen(
             BoxWithConstraints(
                 modifier = Modifier.fillMaxSize().zIndex(1f).windowInsetsPadding(WindowInsets.displayCutout),
             ) {
-                val topButtonMaxWidth = maxWidth / 2 - 20.dp
+                val topButtonMaxWidth = maxWidth / 2 - VividSpacing.x5
                 var bottomControlsHeight by remember { mutableIntStateOf(0) }
                 Box(
-                    Modifier.fillMaxSize().padding(top = 72.dp,
+                    Modifier.fillMaxSize().padding(top = TopBarInset,
                         bottom = with(density) { bottomControlsHeight.toDp() }),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -240,15 +251,15 @@ fun StreamingScreen(
                 Column(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                         .onSizeChanged { bottomControlsHeight = it.height }
-                        .padding(start = 16.dp, end = 16.dp, bottom = if (maxWidth > maxHeight) 16.dp else 48.dp),
+                        .padding(start = VividSpacing.x4, end = VividSpacing.x4, bottom = if (maxWidth > maxHeight) VividSpacing.x4 else VividSizes.touchTargetMin),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(VividSpacing.x3),
                 ) {
                     PreviewSelectionControls(scenes, activeSceneId, appSettings.cameraControls,
                         streamingEngine, activeSourceKind, selectScene,
                         showZoom = appSettings.localOverlays.showZoom,
                         showScenes = appSettings.localOverlays.showScenes,
-                        modifier = Modifier.align(Alignment.End).widthIn(max = 720.dp))
+                        modifier = Modifier.align(Alignment.End).widthIn(max = ControlPanelMaxWidth))
                     StreamStartButton(streamingState, onStop = viewModel::stopStream) {
                         startAttempted = true
                         startAttempt++
@@ -261,14 +272,14 @@ fun StreamingScreen(
                     Surface(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = 12.dp),
+                            .padding(top = VividSpacing.x3),
                         shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurface,
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(horizontal = VividSpacing.x3, vertical = VividSpacing.x2),
+                            horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(pluralStringResource(R.plurals.twitch_viewers_count, info.viewerCount, info.viewerCount))
@@ -292,7 +303,7 @@ fun StreamingScreen(
                 )
                 FilledIconButton(
                     onClick = { navController.navigate("settings_route") },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 16.dp).testTag("open_settings"),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = VividSpacing.x3, end = VividSpacing.x4).testTag("open_settings"),
                 ) {
                     Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.streaming_settings_content_desc))
                 }
@@ -312,10 +323,9 @@ fun StreamingScreen(
                     showBitrate = appSettings.localOverlays.showBitrate,
                     modifier = Modifier.align(Alignment.TopStart)
                         .windowInsetsPadding(WindowInsets.displayCutout)
-                        .padding(start = 16.dp, top = 64.dp),
+                        .padding(start = VividSpacing.x4, top = ControlPanelTopInset),
                 )
             }
-
 
         }
     }
@@ -387,7 +397,7 @@ private fun BoxScope.StreamingControlsMenu(
 ) {
     fun dismissControls() { onControlsExpandedChange(false) }
     Box(
-        modifier = Modifier.align(Alignment.TopStart).padding(top = 12.dp, start = 16.dp),
+        modifier = Modifier.align(Alignment.TopStart).padding(top = VividSpacing.x3, start = VividSpacing.x4),
     ) {
         Button(
             onClick = { onControlsExpandedChange(true) },
@@ -396,7 +406,7 @@ private fun BoxScope.StreamingControlsMenu(
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             ),
             modifier = Modifier.widthIn(max = topButtonMaxWidth).testTag("open_controls"),
-            contentPadding = PaddingValues(horizontal = 12.dp),
+            contentPadding = PaddingValues(horizontal = VividSpacing.x3),
         ) {
             Text(stringResource(R.string.streaming_controls), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -541,9 +551,9 @@ private fun CameraToggleItems(streamingEngine: StreamingEngine, navController: N
                 Icon(
                     imageVector = if (isLocked) Icons.Filled.Lock else Icons.Filled.LockOpen,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(VividSizes.iconSm),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(VividSpacing.x15))
                 Text(
                     stringResource(
                         if (isLocked) R.string.streaming_focus_inf else R.string.streaming_focus_auto,
@@ -641,7 +651,7 @@ private fun ExposureMenuItems(streamingEngine: StreamingEngine) {
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("camera_controls_panel"),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(VividSpacing.x1),
         ) {
             // A11y: Zustandstexte für die Auto-Toggles (TalkBack).
             val autoOn = stringResource(R.string.streaming_a11y_state_on)
@@ -650,14 +660,14 @@ private fun ExposureMenuItems(streamingEngine: StreamingEngine) {
                 // A11y: aktueller EV-Wert als Zustand des Sliders.
                 val exposureState = stringResource(R.string.streaming_exposure_label, exposure)
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.padding(horizontal = VividSpacing.x4),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = stringResource(R.string.streaming_exposure_label, exposure),
                         style = MaterialTheme.typography.labelSmall,
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(VividSpacing.x2))
                     Slider(
                         value = exposure.toFloat(),
                         onValueChange = { streamingEngine.setExposure(it.toInt()) },
@@ -866,17 +876,17 @@ internal fun TransientPreviewMessage(notice: PreviewNotice, onDismiss: () -> Uni
         kotlinx.coroutines.delay(3_000)
         dismiss()
     }
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = VividSpacing.x4)) {
         Surface(
             onClick = onDismiss,
-            modifier = Modifier.align(Alignment.Center).widthIn(max = 560.dp).heightIn(max = maxHeight)
+            modifier = Modifier.align(Alignment.Center).widthIn(max = OverlayMaxWidth).heightIn(max = maxHeight)
                 .testTag("stream_preview_message"),
             shape = MaterialTheme.shapes.medium,
             color = if (notice.isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = if (notice.isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
         ) {
             Text(notice.text, style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp))
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = VividSpacing.x4, vertical = VividSpacing.x25))
         }
     }
 }

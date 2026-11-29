@@ -20,9 +20,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import com.vivid.core.data.CameraControlSettings
 import com.vivid.core.data.StabilizationMode
+import com.vivid.core.ui.theme.VividSizes
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.settings.R
 import androidx.compose.ui.platform.LocalLocale
 
@@ -33,8 +34,8 @@ internal fun CameraAdditionalControls(
     onChange: ((CameraControlSettings) -> CameraControlSettings) -> Unit,
 ) {
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth().clickable(onClick = onZoom).padding(vertical = 8.dp)
+        Column(Modifier.padding(VividSpacing.x4), verticalArrangement = Arrangement.spacedBy(VividSpacing.x3)) {
+            Row(Modifier.fillMaxWidth().clickable(onClick = onZoom).padding(vertical = VividSpacing.x2)
                 .testTag("camera_zoom_settings"), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.camera_zoom_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Normal)
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
@@ -59,7 +60,7 @@ private fun StabilizationDropdown(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        Modifier.fillMaxWidth().heightIn(min = VividSizes.touchTargetMin)
             .clickable(enabled = state.loaded) { expanded = true }
             .testTag("camera_stabilization"),
         verticalAlignment = Alignment.CenterVertically,
@@ -104,7 +105,7 @@ internal fun CameraZoomScreen(
     SettingsSectionScaffold(title = stringResource(R.string.camera_zoom_title), onBack = onBack,
         onSave = null, scrollState = scrollState) {
         Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.padding(VividSpacing.x4)) {
                 var speed by remember(state.settings.zoomSpeed) { mutableFloatStateOf(state.settings.zoomSpeed) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(stringResource(R.string.camera_zoom_speed))
@@ -155,7 +156,7 @@ private fun ZoomPresetList(
                     Icon(Icons.Default.Delete, stringResource(R.string.camera_zoom_delete))
                 }
             }
-            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+            HorizontalDivider(Modifier.padding(horizontal = VividSpacing.x4))
             TextButton(onClick = { editIndex = -1; input = ""; editing = true },
                 enabled = state.loaded && presets.size < 20,
                 modifier = Modifier.fillMaxWidth().testTag("${prefix}_zoom_create")) {

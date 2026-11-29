@@ -28,6 +28,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.vivid.core.data.CameraControlSettings
 import com.vivid.core.data.SceneVideoSource
 import com.vivid.core.data.StreamScene
+import com.vivid.core.ui.theme.VividRadius
+import com.vivid.core.ui.theme.VividSizes
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.streaming.R
 import com.vivid.feature.streaming.StreamingEngine
 import com.vivid.feature.streaming.ZoomRange
@@ -36,6 +39,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.abs
 
+/**
+ * Screen-Geometrie dieser Seite — bewusst kein Design-Token (siehe
+ * `core/ui/theme/Spacing.kt`), sondern ein Maß, das nur hier gilt.
+ */
+private val MinChipWidth = 64.dp
+private val MaxChipWidth = 168.dp
 internal data class ZoomPickerCameraState(
     val front: Boolean = false,
     val range: ZoomRange? = null,
@@ -90,7 +99,7 @@ internal fun PreviewSelectionRows(
         presets.minByOrNull { abs(it - zoom) }?.takeIf { abs(it - zoom) < 0.025f }
     }
     val locale = LocalLocale.current.platformLocale
-    Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
         if (camera.range != null && presets.isNotEmpty()) {
             SelectionRail(stringResource(R.string.preview_zoom_picker), "preview_zoom_picker") {
                 presets.forEach { preset ->
@@ -118,26 +127,26 @@ internal fun PreviewSelectionRows(
 
 @Composable
 private fun SelectionRail(label: String, tag: String, content: @Composable RowScope.() -> Unit) {
-    Surface(shape = RoundedCornerShape(16.dp),
+    Surface(shape = RoundedCornerShape(VividRadius.xl),
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        border = BorderStroke(VividSizes.border, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         modifier = Modifier.testTag(tag).semantics { contentDescription = label }) {
-        Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup().padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp), content = content)
+        Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup().padding(VividSpacing.x1),
+            horizontalArrangement = Arrangement.spacedBy(VividSpacing.x1), content = content)
     }
 }
 
 @Composable
 private fun SelectionButton(label: String, selected: Boolean, tag: String,
     enabled: Boolean = true, onClick: () -> Unit) {
-    Surface(shape = RoundedCornerShape(12.dp),
+    Surface(shape = RoundedCornerShape(VividRadius.lg),
         color = if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
         contentColor = if (!enabled) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
             else if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.widthIn(min = 64.dp, max = 168.dp).heightIn(min = 48.dp)
+        modifier = Modifier.widthIn(min = MinChipWidth, max = MaxChipWidth).heightIn(min = VividSizes.touchTargetMin)
             .testTag(tag).selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)) {
-        Box(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.padding(horizontal = VividSpacing.x35, vertical = VividSpacing.x25), contentAlignment = Alignment.Center) {
             Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }

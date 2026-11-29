@@ -1,5 +1,6 @@
 package com.vivid.feature.settings.ui
 
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.settings.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,7 +24,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.vivid.core.update.UpdateCheckResult
 
 /**
@@ -58,15 +58,15 @@ fun SettingsAboutScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(paddingValues)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(VividSpacing.x4),
+            verticalArrangement = Arrangement.spacedBy(VividSpacing.x4),
         ) {
             // Version + Update-Status — direkt sichtbar, ohne in den About-Screen zu gehen
             if (installedVersionName.isNotBlank()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
                 ) {
                     Text(
                         text = stringResource(R.string.about_version, installedVersionName),
@@ -82,7 +82,7 @@ fun SettingsAboutScreen(
                             ) {
                                 Text(
                                     text = stringResource(R.string.about_update_available, result.latestVersion),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = VividSpacing.x2, vertical = VividSpacing.x1),
                                     style = MaterialTheme.typography.labelMedium,
                                 )
                             }

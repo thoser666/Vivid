@@ -53,7 +53,14 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.vivid.core.log.LogDates
 import com.vivid.core.log.LogEntry
 import com.vivid.core.log.LogLevel
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.settings.R
+
+/**
+ * Screen-Geometrie dieser Seite — bewusst kein Design-Token (siehe
+ * `core/ui/theme/Spacing.kt`), sondern ein Maß, das nur hier gilt.
+ */
+private val RetentionFieldWidth = 120.dp
 
 /**
  * Kategorie „Logs & Diagnose“: zeigt die App-Logs innerhalb der konfigurierbaren
@@ -90,8 +97,8 @@ fun SettingsLogsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(VividSpacing.x4),
+            verticalArrangement = Arrangement.spacedBy(VividSpacing.x3),
         ) {
             Text(
                 text = stringResource(R.string.logs_redacted_note),
@@ -111,7 +118,7 @@ fun SettingsLogsScreen(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 FilterChip(
@@ -140,7 +147,7 @@ fun SettingsLogsScreen(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
             ) {
                 Button(
                     onClick = { copyLogs(context, state.entries) },
@@ -148,7 +155,7 @@ fun SettingsLogsScreen(
                     enabled = state.entries.isNotEmpty(),
                 ) {
                     Icon(Icons.Filled.ContentCopy, contentDescription = null)
-                    Text(stringResource(R.string.logs_copy), modifier = Modifier.padding(start = 4.dp))
+                    Text(stringResource(R.string.logs_copy), modifier = Modifier.padding(start = VividSpacing.x1))
                 }
                 OutlinedButton(
                     onClick = { shareLogs(context, state.entries) },
@@ -156,7 +163,7 @@ fun SettingsLogsScreen(
                     enabled = state.entries.isNotEmpty(),
                 ) {
                     Icon(Icons.Filled.Share, contentDescription = null)
-                    Text(stringResource(R.string.logs_share), modifier = Modifier.padding(start = 4.dp))
+                    Text(stringResource(R.string.logs_share), modifier = Modifier.padding(start = VividSpacing.x1))
                 }
                 OutlinedButton(
                     onClick = viewModel::clearLogs,
@@ -207,7 +214,7 @@ private fun RetentionField(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
     ) {
         OutlinedTextField(
             value = text,
@@ -217,7 +224,7 @@ private fun RetentionField(
             },
             label = { Text(stringResource(R.string.logs_retention_title)) },
             singleLine = true,
-            modifier = Modifier.width(120.dp),
+            modifier = Modifier.width(RetentionFieldWidth),
         )
         Text(
             text = stringResource(R.string.logs_retention_days_unit),
@@ -253,7 +260,7 @@ private fun LogList(logs: List<LogEntry>, modifier: Modifier = Modifier) {
             // Test-Naht: UI-Tests scrollen per performScrollToNode gezielt zu
             // Einträgen (LazyColumn komponiert nur sichtbare Items).
             .testTag("logs_list"),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(VividSpacing.x05),
     ) {
         grouped.forEach { (dayKey, dayEntries) ->
             item(key = "day-$dayKey") {
@@ -262,7 +269,7 @@ private fun LogList(logs: List<LogEntry>, modifier: Modifier = Modifier) {
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                    modifier = Modifier.padding(top = VividSpacing.x2, bottom = VividSpacing.x05),
                 )
             }
             items(dayEntries, key = { it.timestampMillis to it.message }) { entry ->
@@ -291,7 +298,7 @@ private fun LogRow(entry: LogEntry) {
         modifier = Modifier
             .fillMaxWidth()
             .background(background)
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .padding(horizontal = VividSpacing.x1, vertical = VividSpacing.x05),
         verticalAlignment = Alignment.Top,
     ) {
         if (entry.isCrash) {
@@ -301,7 +308,7 @@ private fun LogRow(entry: LogEntry) {
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.padding(end = 6.dp),
+                modifier = Modifier.padding(end = VividSpacing.x15),
             )
         }
         Text(

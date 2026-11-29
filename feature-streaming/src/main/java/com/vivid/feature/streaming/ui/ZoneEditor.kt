@@ -37,8 +37,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.vivid.core.data.PrivacyZone
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.streaming.R
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -74,7 +74,7 @@ fun BoxScope.ZoneEditorOverlay(
     Surface(
         modifier = Modifier
             .align(Alignment.Center)
-            .padding(12.dp)
+            .padding(VividSpacing.x3)
             .testTag("zone_editor"),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
@@ -83,9 +83,9 @@ fun BoxScope.ZoneEditorOverlay(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(VividSpacing.x3),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(VividSpacing.x2),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

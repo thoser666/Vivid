@@ -33,7 +33,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.vivid.R
+import com.vivid.core.ui.theme.VividSizes
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.chat.bot.BotCommandsCatalog
+
+/**
+ * Screen-Geometrie dieser Seite — bewusst kein Design-Token (siehe
+ * `core/ui/theme/Spacing.kt`), sondern ein Maß, das nur hier gilt.
+ */
+private val CommandColumnWidth = 160.dp
 
 /**
  * Zuordnung Katalog-Primary → lokalisierte Beschreibung. Der Katalog
@@ -106,8 +114,8 @@ fun HelpScreen(navController: NavHostController) {
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(paddingValues)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(VividSpacing.x4),
+            verticalArrangement = Arrangement.spacedBy(VividSpacing.x4),
         ) {
             // Quick-Tipps
             QuickTipsCard()
@@ -126,7 +134,7 @@ fun HelpScreen(navController: NavHostController) {
                 text = stringResource(R.string.help_docs_placeholder),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = VividSpacing.x4, vertical = VividSpacing.x2),
             )
 
             // Support
@@ -139,8 +147,8 @@ fun HelpScreen(navController: NavHostController) {
 private fun QuickTipsCard() {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(VividSpacing.x4),
+            verticalArrangement = Arrangement.spacedBy(VividSpacing.x2),
         ) {
             Text(
                 text = stringResource(R.string.help_quick_tips_title),
@@ -159,7 +167,7 @@ private fun QuickTipsCard() {
 @Composable
 private fun BotCommandsCard() {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(VividSpacing.x4), verticalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
             Text(
                 text = stringResource(R.string.help_bot_commands_title),
                 style = MaterialTheme.typography.titleMedium,
@@ -175,7 +183,7 @@ private fun BotCommandsCard() {
             for (entry in BotCommandsCatalog.all.filterNot { it.ownerOnly }) {
                 BotCommandRow(entry.display, stringResource(botCommandDescriptions.getValue(entry.primary)))
             }
-            Spacer(modifier = Modifier.size(4.dp))
+            Spacer(modifier = Modifier.size(VividSpacing.x1))
             Text(
                 text = stringResource(R.string.help_bot_owner),
                 style = MaterialTheme.typography.labelMedium,
@@ -194,13 +202,13 @@ private fun BotCommandRow(command: String, description: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(VividSpacing.x3),
     ) {
         Text(
             text = command,
             style = MaterialTheme.typography.bodyMedium,
             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-            modifier = Modifier.width(160.dp),
+            modifier = Modifier.width(CommandColumnWidth),
         )
         Text(
             text = description,
@@ -214,20 +222,20 @@ private fun BotCommandRow(command: String, description: String) {
 private fun OwnerCommandsCard(onOpenUri: (String) -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(vertical = VividSpacing.x1),
+            verticalArrangement = Arrangement.spacedBy(VividSpacing.x1),
         ) {
             Text(
                 text = stringResource(R.string.help_owner_commands_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = VividSpacing.x4, vertical = VividSpacing.x2),
             )
             Text(
                 text = stringResource(R.string.help_owner_commands_body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = VividSpacing.x4, vertical = VividSpacing.x2),
             )
             HelpLinkRow(stringResource(R.string.help_link_issues), HelpLinks.ISSUES, onOpenUri)
         }
@@ -237,12 +245,12 @@ private fun OwnerCommandsCard(onOpenUri: (String) -> Unit) {
 @Composable
 private fun DocsLinksCard(onOpenUri: (String) -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(vertical = 4.dp)) {
+        Column(modifier = Modifier.padding(vertical = VividSpacing.x1)) {
             Text(
                 text = stringResource(R.string.help_docs_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = VividSpacing.x4, vertical = VividSpacing.x2),
             )
             HelpLinkRow(stringResource(R.string.help_link_guide_de), HelpLinks.USER_GUIDE_DE, onOpenUri)
             HorizontalDivider()
@@ -258,7 +266,7 @@ private fun DocsLinksCard(onOpenUri: (String) -> Unit) {
 @Composable
 private fun SupportCard(onOpenUri: (String) -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(VividSpacing.x4), verticalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
             Text(
                 text = stringResource(R.string.help_support_title),
                 style = MaterialTheme.typography.titleMedium,
@@ -271,12 +279,12 @@ private fun SupportCard(onOpenUri: (String) -> Unit) {
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
             ) {
                 Icon(
                     Icons.AutoMirrored.Filled.OpenInNew,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(VividSizes.iconSm),
                     tint = MaterialTheme.colorScheme.primary,
                 )
                 Text(
@@ -284,7 +292,7 @@ private fun SupportCard(onOpenUri: (String) -> Unit) {
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(top = 8.dp).clickable { onOpenUri(HelpLinks.ISSUES) },
+                    modifier = Modifier.padding(top = VividSpacing.x2).clickable { onOpenUri(HelpLinks.ISSUES) },
                 )
             }
         }
@@ -297,7 +305,7 @@ private fun HelpLinkRow(label: String, url: String, onOpenUri: (String) -> Unit)
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onOpenUri(url) }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = VividSpacing.x4, vertical = VividSpacing.x3),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -305,7 +313,7 @@ private fun HelpLinkRow(label: String, url: String, onOpenUri: (String) -> Unit)
         Icon(
             Icons.AutoMirrored.Filled.OpenInNew,
             contentDescription = stringResource(R.string.help_link_open, label),
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(VividSizes.iconSm),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

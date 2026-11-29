@@ -1,5 +1,6 @@
 package com.vivid.feature.settings.ui
 
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.settings.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -23,8 +24,13 @@ import androidx.compose.ui.platform.testTag
 import com.vivid.core.data.AppSettings
 import com.vivid.feature.widget.WidgetVariableResolver
 import androidx.compose.material3.OutlinedTextField
-
 import com.vivid.core.data.WidgetType
+
+/**
+ * Screen-Geometrie dieser Seite — bewusst kein Design-Token (siehe
+ * `core/ui/theme/Spacing.kt`), sondern ein Maß, das nur hier gilt.
+ */
+private val ColorFieldWidth = 120.dp
 
 /** Template-Variablen, die per Chip in das Text-Widget-Template eingefügt werden können. */
 private val TEMPLATE_VARIABLES = listOf(
@@ -96,7 +102,6 @@ internal fun WidgetSettingsEditor(type: WidgetType, uiState: AppSettings, onChan
                 onCheckedChange = { value -> onChange(uiState.copy(kickChatEnabled = value)) },
             )
         }
-
 
     }
     if (type == WidgetType.TEXT) {
@@ -170,7 +175,7 @@ internal fun WidgetSettingsEditor(type: WidgetType, uiState: AppSettings, onChan
         // Variable-Chips: Klick fügt den Platzhalter ans Template-Ende an.
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
         ) {
             TEMPLATE_VARIABLES.forEach { variable ->
                 AssistChip(
@@ -206,7 +211,6 @@ internal fun WidgetSettingsEditor(type: WidgetType, uiState: AppSettings, onChan
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
-
 
     }
     if (type == WidgetType.CHAT) {
@@ -360,7 +364,7 @@ internal fun WidgetSettingsEditor(type: WidgetType, uiState: AppSettings, onChan
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
         ) {
             FilterChip(
                 selected = uiState.chatOverlayPosition == ChatOverlayPosition.TOP_START,
@@ -375,7 +379,7 @@ internal fun WidgetSettingsEditor(type: WidgetType, uiState: AppSettings, onChan
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
         ) {
             FilterChip(
                 selected = uiState.chatOverlayPosition == ChatOverlayPosition.BOTTOM_START,
@@ -407,7 +411,7 @@ internal fun WidgetSettingsEditor(type: WidgetType, uiState: AppSettings, onChan
                 onValueChange = { value -> onChange(uiState.copy(chatOverlayUsernameColorHex = value)) },
                 label = { Text(stringResource(R.string.overlays_color_hint)) },
                 singleLine = true,
-                modifier = Modifier.width(120.dp),
+                modifier = Modifier.width(ColorFieldWidth),
             )
         }
         // Text-Farbe
@@ -421,7 +425,7 @@ internal fun WidgetSettingsEditor(type: WidgetType, uiState: AppSettings, onChan
                 onValueChange = { value -> onChange(uiState.copy(chatOverlayTextColorHex = value)) },
                 label = { Text(stringResource(R.string.overlays_color_hint)) },
                 singleLine = true,
-                modifier = Modifier.width(120.dp),
+                modifier = Modifier.width(ColorFieldWidth),
             )
         }
         // Hintergrund-Farbe
@@ -435,10 +439,9 @@ internal fun WidgetSettingsEditor(type: WidgetType, uiState: AppSettings, onChan
                 onValueChange = { value -> onChange(uiState.copy(chatOverlayBackgroundColorHex = value)) },
                 label = { Text(stringResource(R.string.overlays_color_hint)) },
                 singleLine = true,
-                modifier = Modifier.width(120.dp),
+                modifier = Modifier.width(ColorFieldWidth),
             )
         }
-
 
     }
     if (type == WidgetType.GRID) {
@@ -459,7 +462,6 @@ internal fun WidgetSettingsEditor(type: WidgetType, uiState: AppSettings, onChan
             steps = 17,
             modifier = Modifier.fillMaxWidth(),
         )
-
 
     }
     if (type == WidgetType.QR_CODE) {
@@ -496,7 +498,6 @@ internal fun WidgetSettingsEditor(type: WidgetType, uiState: AppSettings, onChan
             modifier = Modifier.fillMaxWidth(),
         )
 
-
     }
     if (type == WidgetType.SLIDESHOW) {
         // Slideshow-Widget
@@ -531,7 +532,6 @@ internal fun WidgetSettingsEditor(type: WidgetType, uiState: AppSettings, onChan
             steps = 23,
             modifier = Modifier.fillMaxWidth(),
         )
-
 
     }
     if (type == WidgetType.BATTERY) {
@@ -573,7 +573,6 @@ internal fun WidgetSettingsEditor(type: WidgetType, uiState: AppSettings, onChan
             modifier = Modifier.fillMaxWidth(),
         )
 
-
     }
     if (type == WidgetType.SUBTITLES) {
         // Untertitel (Speech-to-Text-Overlay, PARITY-Zeile 143)
@@ -583,7 +582,6 @@ internal fun WidgetSettingsEditor(type: WidgetType, uiState: AppSettings, onChan
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-
 
     }
     if (type == WidgetType.POMODORO) {

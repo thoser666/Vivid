@@ -25,13 +25,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material.icons.filled.Delete
+import com.vivid.core.ui.theme.VividRadius
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.settings.R
 
 /** The fixed list container owns the drag so moving a row cannot move the gesture coordinates. */
@@ -54,7 +55,7 @@ internal fun <T> SceneItemsList(
     val currentReorder by rememberUpdatedState(onReorder)
     ReorderAutoScroll(dragState, scrollState)
 
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    Surface(shape = RoundedCornerShape(VividRadius.xxl), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(
             Modifier.fillMaxWidth().testTag("scene_item_profiles_list")
                 .reorderGestures(dragState) { currentReorder(it) },
@@ -85,7 +86,7 @@ internal fun <T> SceneItemsList(
                                 enableDismissFromStartToEnd = false,
                                 enableDismissFromEndToStart = dragState.dragging == null,
                                 backgroundContent = {
-                                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.CenterEnd) {
+                                    Box(Modifier.fillMaxWidth().padding(VividSpacing.x6), contentAlignment = Alignment.CenterEnd) {
                                         Icon(Icons.Default.Delete, stringResource(R.string.scene_widget_delete), tint = MaterialTheme.colorScheme.error)
                                     }
                                 },
@@ -111,7 +112,7 @@ internal fun <T> SceneItemsList(
                             }
                         }
                     }
-                    if (index < dragState.order.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    if (index < dragState.order.lastIndex) HorizontalDivider(Modifier.padding(horizontal = VividSpacing.x4))
                 }
             }
         }

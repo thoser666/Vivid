@@ -37,10 +37,17 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.obscontrol.ConnectionState // <-- WICHTIGER IMPORT für deinen UI-Zustand
 import com.vivid.feature.obscontrol.ObsControlViewModel
 import com.vivid.feature.obscontrol.R
 import java.util.Locale
+
+/**
+ * Screen-Geometrie dieser Seite — bewusst kein Design-Token (siehe
+ * `core/ui/theme/Spacing.kt`), sondern ein Maß, das nur hier gilt.
+ */
+private val ScenePreviewHeight = 80.dp
 
 @Composable
 fun ObsControlScreen(
@@ -72,7 +79,7 @@ fun ObsControlScreen(
         modifier = Modifier
             .fillMaxSize()
             .systemBarsPadding()
-            .padding(16.dp),
+            .padding(VividSpacing.x4),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -97,11 +104,11 @@ fun ObsControlScreen(
             }
             is ConnectionState.Disconnected -> {
                 Text(stringResource(R.string.obs_enter_details))
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(VividSpacing.x2))
                 TextField(value = ip, onValueChange = { ip = it }, label = { Text(stringResource(R.string.obs_ip_label)) })
                 TextField(value = port, onValueChange = { port = it }, label = { Text(stringResource(R.string.obs_port_label)) })
                 TextField(value = password, onValueChange = { password = it }, label = { Text(stringResource(R.string.obs_password_label)) })
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(VividSpacing.x2))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -114,7 +121,7 @@ fun ObsControlScreen(
                     )
                     Switch(checked = useTls, onCheckedChange = { useTls = it })
                 }
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(VividSpacing.x4))
                 Button(onClick = { viewModel.connect(password, ip, port, useTls) }) {
                     Text(stringResource(R.string.obs_connect))
                 }
@@ -126,7 +133,7 @@ fun ObsControlScreen(
                     state.message
                 }
                 Text(stringResource(R.string.obs_error_prefix, errorText))
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(VividSpacing.x4))
                 Button(onClick = { viewModel.disconnect() }) { // Reset-Möglichkeit
                     Text(stringResource(R.string.obs_retry))
                 }
@@ -148,11 +155,11 @@ private fun ObsConnectedControls(
     blackoutPreparing: Boolean,
 ) {
     Text(stringResource(R.string.obs_connected))
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(VividSpacing.x2))
 
     currentProgramScene?.let {
         Text(stringResource(R.string.obs_current_scene, it))
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(VividSpacing.x2))
     }
 
     // Screen-Black (PARITY Row 71)
@@ -167,7 +174,7 @@ private fun ObsConnectedControls(
     ) {
         Text(stringResource(blackoutLabel))
     }
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(VividSpacing.x2))
 
     // Snapshot (PARITY Row 71)
     Text(stringResource(R.string.obs_snapshot_section))
@@ -178,7 +185,7 @@ private fun ObsConnectedControls(
         Button(onClick = { viewModel.takeScreenshot() }) {
             Text(stringResource(R.string.obs_snapshot_button))
         }
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(VividSpacing.x3))
         snapshot?.let { bytes ->
             val bitmap = remember(bytes) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
             bitmap?.let {
@@ -187,7 +194,7 @@ private fun ObsConnectedControls(
                     contentDescription = stringResource(R.string.obs_snapshot_section),
                     modifier = Modifier
                         .weight(1f)
-                        .height(80.dp),
+                        .height(ScenePreviewHeight),
                     contentScale = ContentScale.Fit,
                 )
             }
@@ -196,7 +203,7 @@ private fun ObsConnectedControls(
 
     // Audio-Inputs: Levels / Sync / Mute (PARITY Row 71)
     if (inputs.isNotEmpty()) {
-        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+        HorizontalDivider(modifier = Modifier.padding(vertical = VividSpacing.x3))
         Text(stringResource(R.string.obs_inputs_section))
         inputs.forEach { inputName ->
             ObsInputRow(
@@ -210,7 +217,7 @@ private fun ObsConnectedControls(
         }
     }
 
-    Spacer(modifier = Modifier.height(16.dp))
+    Spacer(modifier = Modifier.height(VividSpacing.x4))
     Button(onClick = { viewModel.disconnect() }) {
         Text(stringResource(R.string.obs_disconnect))
     }
@@ -228,7 +235,7 @@ private fun ObsInputRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = VividSpacing.x1),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {

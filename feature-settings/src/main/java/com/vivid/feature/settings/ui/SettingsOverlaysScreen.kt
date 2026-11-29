@@ -6,6 +6,7 @@ import android.hardware.camera2.CameraManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.streaming.source.VideoSourceKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -44,6 +45,11 @@ import com.vivid.feature.widgets.R as WidgetR
 import com.vivid.feature.streaming.R as StreamingR
 import java.util.UUID
 
+/**
+ * Screen-Geometrie dieser Seite — bewusst kein Design-Token (siehe
+ * `core/ui/theme/Spacing.kt`), sondern ein Maß, das nur hier gilt.
+ */
+private val ZoneEditorHeight = 500.dp
 @Composable
 fun SettingsOverlaysScreen(
     onBack: () -> Unit,
@@ -85,7 +91,7 @@ fun SettingsOverlaysScreen(
         zonesEditing -> {
             val zones by scenesViewModel.privacyZones.collectAsStateWithLifecycle(emptyList())
             SettingsSectionScaffold(stringResource(StreamingR.string.privacy_zone_editor_title), back, null) {
-                Box(Modifier.fillMaxWidth().height(500.dp)) {
+                Box(Modifier.fillMaxWidth().height(ZoneEditorHeight)) {
                     ZoneEditorOverlay(zones, scenesViewModel::savePrivacyZones) { zonesEditing = false }
                 }
             }
@@ -187,7 +193,7 @@ private fun SceneWidgetLibrary(
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(VividSpacing.x4))
         SceneAutomationAndPrivacy(scenesViewModel, idle, onZones)
     }
 }
@@ -328,7 +334,7 @@ private fun SharedWidgetEditor(widget: StreamWidget, scenes: List<StreamScene>, 
         if (widget.type == WidgetType.POMODORO) {
             PomodoroEditorControls(widget, name, config, sceneChanges, pomodoroViewModel)
         }
-        HorizontalDivider(Modifier.padding(top = 8.dp))
+        HorizontalDivider(Modifier.padding(top = VividSpacing.x2))
         WidgetSceneSelection(widget, scenes, sceneChanges) { sceneChanges = it }
     }
 }
@@ -363,7 +369,7 @@ private fun WidgetSceneSelection(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(VividSpacing.x4), verticalArrangement = Arrangement.spacedBy(VividSpacing.x3)) {
             Text(stringResource(R.string.scene_widget_show_in_scenes), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.scene_widget_show_in_scenes_hint), style = MaterialTheme.typography.bodySmall)
             if (scenes.isEmpty()) Text(stringResource(R.string.scene_widget_no_scenes))
@@ -410,8 +416,8 @@ private fun PlacementEditor(widget: StreamWidget, placement: SceneWidget, onEdit
     SettingsSectionScaffold(widget.name, onBack, { onSave(draft.normalized()) }) {
         Text(stringResource(R.string.scene_widget_layout), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.scene_widget_layout_hint), style = MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(VividSpacing.x3), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
                 OutlinedButton(onClick = { onSaveLayout(draft) }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.scene_widget_save_layout))
                 }
@@ -449,7 +455,7 @@ private fun PlacementEditor(widget: StreamWidget, placement: SceneWidget, onEdit
                     ((canvasHeight - labelSize.height * draft.scale).coerceAtLeast(0f) * draft.y / 100f).roundToInt())
             }.onSizeChanged { labelSize = it }
                 .graphicsLayer { scaleX = draft.scale; scaleY = draft.scale; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) }
-                .background(MaterialTheme.colorScheme.primaryContainer).padding(8.dp)
+                .background(MaterialTheme.colorScheme.primaryContainer).padding(VividSpacing.x2)
                 .testTag("scene_widget_position"))
         }
         OutlinedButton(onClick = { onEditSettings(draft) }, modifier = Modifier.fillMaxWidth()) {

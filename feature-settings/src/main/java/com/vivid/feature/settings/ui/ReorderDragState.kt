@@ -27,8 +27,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.vivid.core.ui.theme.VividSizes
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.settings.R
 import kotlinx.coroutines.isActive
+
+/**
+ * Screen-Geometrie dieser Seite — bewusst kein Design-Token (siehe
+ * `core/ui/theme/Spacing.kt`), sondern ein Maß, das nur hier gilt.
+ */
+private val EdgeScrollZone = 80.dp
+private val TopScrollZone = 104.dp
 
 /** Shared drag geometry; the stationary parent owns gestures while keyed rows move. */
 internal class ReorderDragState<T>(private val savedOrder: List<T>) {
@@ -96,9 +105,9 @@ internal fun <T> rememberReorderDragState(order: List<T>): ReorderDragState<T> =
 internal fun <T> ReorderAutoScroll(state: ReorderDragState<T>, scroll: ScrollState, requireMove: Boolean = false) {
     val density = LocalDensity.current
     val bottom = LocalWindowInfo.current.containerSize.height.toFloat()
-    val edge = with(density) { 80.dp.toPx() }
-    val top = with(density) { 104.dp.toPx() }
-    val step = with(density) { 12.dp.toPx() }
+    val edge = with(density) { EdgeScrollZone.toPx() }
+    val top = with(density) { TopScrollZone.toPx() }
+    val step = with(density) { VividSpacing.x3.toPx() }
     LaunchedEffect(state.dragging, requireMove && state.moved) {
         while (isActive && state.dragging != null && (!requireMove || state.moved)) {
             withFrameNanos { }
@@ -130,7 +139,7 @@ internal fun <T> Modifier.reorderGestures(
 
 internal fun <T> Modifier.reorderVisuals(state: ReorderDragState<T>, value: T): Modifier = graphicsLayer {
     translationY = if (state.dragging == value) state.dragCenter - (state.centers[value] ?: state.dragCenter) else 0f
-    shadowElevation = if (state.dragging == value) 8.dp.toPx() else 0f
+    shadowElevation = if (state.dragging == value) VividSpacing.x2.toPx() else 0f
 }
 
 @Composable
@@ -140,7 +149,7 @@ internal fun <T> ReorderHandle(
 ) {
     val moveUp = stringResource(R.string.stream_move_up)
     val moveDown = stringResource(R.string.stream_move_down)
-    Box(Modifier.size(48.dp).testTag(tag)
+    Box(Modifier.size(VividSizes.touchTargetMin).testTag(tag)
         .onGloballyPositioned { state.handles[value] = it.boundsInRoot() }
         .semantics {
             contentDescription = description
