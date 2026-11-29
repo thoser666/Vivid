@@ -187,6 +187,81 @@ class DesignComplianceTest {
         )
     }
 
+    // --- Akzent-Paletten × Design-Modi (WCAG AA) ---
+
+    private val themeModes = listOf("Light", "Dark", "AMOLED")
+
+    /**
+     * Baut das Schema, das `VividTheme` für [accent] im Modus [mode] ausliefert
+     * (derselbe Zweig wie dort: Light ersetzt nur die Primary-Familie, Dark und
+     * AMOLED setzen die Dark-Familie über `withAccentDark`).
+     */
+    private fun schemeFor(accent: AccentColor, mode: String): ColorScheme {
+        val palette = accentPalettes.getValue(accent)
+        return when (mode) {
+            "Light" -> VividLightColorScheme.copy(
+                primary = palette.lightPrimary,
+                onPrimary = palette.lightOnPrimary,
+                primaryContainer = palette.lightPrimaryContainer,
+                onPrimaryContainer = palette.lightOnPrimaryContainer,
+            )
+            "Dark" -> VividDarkColorScheme.withAccentDark(palette)
+            else -> VividAmoledColorScheme.withAccentDark(palette)
+        }
+    }
+
+    /**
+     * Alle sechs Akzente müssen in allen drei Design-Modi WCAG AA halten:
+     * `onPrimary` auf `primary` (gefüllte Buttons) und `onPrimaryContainer` auf
+     * `primaryContainer` (Chips, Badges, Hinweisboxen) brauchen 4.5:1.
+     *
+     * Zusätzlich die akzentunabhängigen Neutralpaare, die jede Fläche tragen:
+     * `onSurfaceVariant` auf `surface` (4.5:1 Sekundärtext) und `outline` auf
+     * `background` (3:1, WCAG 1.4.11 für Fokusrahmen und Feldgrenzen — AMOLED
+     * liegt mit 3.08:1 knapp über der Schwelle, Light mit 4.39:1).
+     */
+    @Test
+    fun `Jeder Akzent haelt WCAG AA in Light, Dark und AMOLED`() {
+        AccentColor.entries.forEach { accent ->
+            themeModes.forEach { mode ->
+                val scheme = schemeFor(accent, mode)
+                assertContrast(
+                    scheme.onPrimary,
+                    scheme.primary,
+                    4.5,
+                    "$accent/$mode: onPrimary auf primary",
+                )
+                assertContrast(
+                    scheme.onPrimaryContainer,
+                    scheme.primaryContainer,
+                    4.5,
+                    "$accent/$mode: onPrimaryContainer auf primaryContainer",
+                )
+            }
+        }
+
+        // Akzentunabhängige Neutralpaare: einmal je Modus (der Akzent fasst nur
+        // die Primary-Familie an).
+        listOf(
+            "Light" to VividLightColorScheme,
+            "Dark" to VividDarkColorScheme,
+            "AMOLED" to VividAmoledColorScheme,
+        ).forEach { (mode, scheme) ->
+            assertContrast(
+                scheme.onSurfaceVariant,
+                scheme.surface,
+                4.5,
+                "$mode: onSurfaceVariant auf surface",
+            )
+            assertContrast(
+                scheme.outline,
+                scheme.background,
+                3.0,
+                "$mode: outline auf background (WCAG 1.4.11)",
+            )
+        }
+    }
+
     // --- Material 3 Surface-Container-Rampe ---
 
     /** Die fünf M3-Flächen-Rollen in der Reihenfolge Lowest → Highest. */
