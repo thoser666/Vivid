@@ -1,9 +1,14 @@
 package com.vivid.irlbroadcaster.ui.about
 
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
 import com.vivid.BuildConfig
 import com.vivid.core.update.UpdateCheckResult
 import com.vivid.core.update.UpdateChecker
@@ -61,6 +66,48 @@ class AboutScreenRobolectricTest {
         composeRule.onNodeWithText("About Vivid").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Back").assertIsDisplayed()
         composeRule.onNodeWithText("Check for updates").assertIsDisplayed()
+    }
+
+    /**
+     * Ersetzt den früheren Platzhalter-Test „Touch Target Minimum 48dp“
+     * (`assertTrue(48 >= 48)`): gemessen wird jetzt ein echter Knoten des
+     * gerenderten Screens. Material 3 verlangt mindestens 48x48dp Touch-Fläche.
+     */
+    /**
+     * Ersetzt den früheren Platzhalter-Test „Touch Target Minimum 48dp“
+     * (`assertTrue(48 >= 48)`): gemessen werden jetzt echte Knoten des
+     * gerenderten Screens (Robolectric, mdpi → 1 dp = 1 px). Material 3 verlangt
+     * mindestens 48x48dp Touch-Fläche; die klickbare Zeile „Help & User Guide“
+     * ist 60dp hoch, der Button „Check for updates“ 52dp.
+     */
+    @Test
+    fun `interactive rows keep the 48dp touch target`() {
+        updateChecker = mockk(relaxed = true)
+        setContent()
+
+        composeRule.onNodeWithText("Help & User Guide")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithText("Check for updates")
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    /**
+     * Ersetzt „Alle Icons muessen ContentDescription haben“ und „Alle Buttons
+     * muessen semantische Rolle haben“ (`assertTrue(true)`): der Zurück-Button
+     * wird über seine aus den Ressourcen kommende Beschreibung gefunden und muss
+     * klickbar und aktiviert sein.
+     */
+    @Test
+    fun `back button is described and clickable`() {
+        updateChecker = mockk(relaxed = true)
+        setContent()
+
+        composeRule.onNodeWithContentDescription("Back")
+            .assertIsDisplayed()
+            .assertHasClickAction()
+            .assertIsEnabled()
     }
 
     @Test

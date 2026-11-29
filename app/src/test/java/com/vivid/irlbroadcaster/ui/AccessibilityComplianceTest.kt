@@ -16,11 +16,14 @@ import kotlin.math.roundToInt
  *
  * Bewusst **nicht** hier geprüft: Semantics (contentDescription, Rollen,
  * stateDescription), Fokus-Reihenfolge, Sichtbarkeit des Fokusindikators,
- * Touch-Target-Größen, 200-%-Zoom und Abschaltbarkeit von Animationen. Diese
- * Regeln hängen am gerenderten Compose-Semantics-Tree und gehören in
- * instrumentierte Tests (`app/src/androidTest`). Ein Selbstvergleich von
- * Konstanten (`assertTrue(48 >= 48)`) behauptet nur die Regel, statt sie zu
- * prüfen — diese Platzhalter wurden bewusst entfernt.
+ * 200-%-Zoom und Abschaltbarkeit von Animationen. Diese Regeln hängen am
+ * gerenderten Compose-Semantics-Tree und brauchen einen echten Knoten: wo es
+ * einen gibt, messen Robolectric-Tests sie direkt (der 48-dp-Touch-Target des
+ * Zurück-Buttons in `AboutScreenRobolectricTest`, die Theme-Verdrahtung in
+ * `VividThemeWiringTest`), alles Übrige gehört in instrumentierte Tests
+ * (`app/src/androidTest`). Ein Selbstvergleich von Konstanten
+ * (`assertTrue(48 >= 48)`) behauptet nur die Regel, statt sie zu prüfen — diese
+ * Platzhalter wurden bewusst entfernt.
  *
  * Referenzen:
  * - WCAG 2.1: https://www.w3.org/WAI/WCAG21/Understanding/

@@ -2,7 +2,10 @@ package com.vivid.irlbroadcaster.ui.theme
 
 import com.vivid.core.data.AccentColor
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.pow
@@ -248,6 +251,38 @@ class DesignComplianceTest {
                     color.green >= color.red && color.green >= color.blue,
                 )
             }
+        }
+    }
+
+    /**
+     * Keine Flächen-Rolle darf einen Wert der Material-3-Baseline tragen. Die
+     * Baseline sind die Default-Argumente von [lightColorScheme]/[darkColorScheme]
+     * (`#F7F2FA`/`#F3EDF7`/`#E6E0E9` … bzw. `#1D1B20`/`#211F26`/`#36343B` …) und
+     * wird hier gegen die Bibliothek selbst verglichen statt gegen abgetippte
+     * Hex-Werte — so bleibt der Test auch nach einem material3-Update scharf.
+     *
+     * Positional je Rolle: `surfaceContainerLow` darf eine andere Baseline-Stufe
+     * treffen (das wäre eine bewusste Design-Entscheidung), nur nicht die eigene
+     * Default-Farbe, denn die bedeutet „Rolle nicht gesetzt“.
+     */
+    @Test
+    fun `surfaceContainer-Rollen weichen von der Material-3-Baseline ab`() {
+        listOf(
+            Triple("Light", VividLightColorScheme, lightColorScheme()),
+            Triple("Dark", VividDarkColorScheme, darkColorScheme()),
+            Triple("AMOLED", VividAmoledColorScheme, darkColorScheme()),
+        ).forEach { (name, scheme, baseline) ->
+            surfaceContainerRamp(scheme)
+                .zip(surfaceContainerRamp(baseline))
+                .forEach { (vivid, materialDefault) ->
+                    assertNotEquals(
+                        "❌ $name/${vivid.first} traegt die Material-3-Baseline-Farbe " +
+                            "#${materialDefault.second.toHexString()} — die Rolle ist nicht aus " +
+                            "Vivids Neutralen abgeleitet",
+                        materialDefault.second,
+                        vivid.second,
+                    )
+                }
         }
     }
 
