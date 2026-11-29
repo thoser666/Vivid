@@ -51,6 +51,16 @@ internal val VividLightColorScheme = lightColorScheme(
     surfaceVariant = Color(0xFFDCE5DD),
     onSurfaceVariant = Color(0xFF404943),
     outline = Color(0xFF707973),
+    // M3-Flächen-Rampe (Lowest → Highest) aus Vivids grünstichigem Neutral
+    // abgeleitet: Hue/Chroma von `surfaceVariant` (#DCE5DD), Töne 100/96/94/92/90.
+    // Ohne diese Rollen fallen alle `surfaceContainer*`-Verwendungen auf die
+    // lavendelstichigen Material-Defaults (#FFFFFF/#F7F2FA/#F3EDF7/…) zurück —
+    // sichtbar als Violettstich in Karten, Sheets und Dropdowns.
+    surfaceContainerLowest = Color(0xFFF8FFF9),
+    surfaceContainerLow = Color(0xFFEDF6EE),
+    surfaceContainer = Color(0xFFE7F0E8),
+    surfaceContainerHigh = Color(0xFFE1EAE2),
+    surfaceContainerHighest = Color(0xFFDCE5DD),
 )
 
 internal val VividDarkColorScheme = darkColorScheme(
@@ -77,6 +87,14 @@ internal val VividDarkColorScheme = darkColorScheme(
     surfaceVariant = Color(0xFF404943),
     onSurfaceVariant = Color(0xFFC0C9C1),
     outline = Color(0xFF8A938C),
+    // Gleiche Ableitung im Dunkeln (Hue/Chroma von #404943, Töne 6/13/15/20/25):
+    // `Lowest` liegt knapp unter der Fläche (#191C1A), die übrigen vier darüber,
+    // damit Karten und Sheets sich vom Hintergrund abheben.
+    surfaceContainerLowest = Color(0xFF0B160F),
+    surfaceContainerLow = Color(0xFF1B231E),
+    surfaceContainer = Color(0xFF1F2822),
+    surfaceContainerHigh = Color(0xFF2A322D),
+    surfaceContainerHighest = Color(0xFF353D38),
 )
 
 /**

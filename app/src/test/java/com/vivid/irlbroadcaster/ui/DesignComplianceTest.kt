@@ -1,6 +1,7 @@
 package com.vivid.irlbroadcaster.ui.theme
 
 import com.vivid.core.data.AccentColor
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,8 +13,9 @@ import kotlin.math.roundToInt
  *
  * Prüft:
  * - WCAG 2.1 AA Farbkontrast (4.5:1 für normalen Text, 3:1 für großen Text)
- * - Material 3 Farbschema-Konsistenz
- * - Barrierefreiheit (Semantics, Touch-Targets)
+ * - Material 3 Farbschema-Konsistenz (inkl. `surfaceContainer`-Rampe)
+ * - Barrierefreiheit (Semantics, Touch-Targets) — eigene Messungen siehe
+ *   [AccessibilityComplianceTest]
  *
  * Referenzen:
  * - WCAG 2.1 AA: https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum.html
@@ -182,6 +184,73 @@ class DesignComplianceTest {
         )
     }
 
+    // --- Material 3 Surface-Container-Rampe ---
+
+    /** Die fünf M3-Flächen-Rollen in der Reihenfolge Lowest → Highest. */
+    private fun surfaceContainerRamp(scheme: ColorScheme): List<Pair<String, Color>> = listOf(
+        "surfaceContainerLowest" to scheme.surfaceContainerLowest,
+        "surfaceContainerLow" to scheme.surfaceContainerLow,
+        "surfaceContainer" to scheme.surfaceContainer,
+        "surfaceContainerHigh" to scheme.surfaceContainerHigh,
+        "surfaceContainerHighest" to scheme.surfaceContainerHighest,
+    )
+
+    /**
+     * Die Rampe muss monoton gestuft sein: im hellen Design wird sie von
+     * Lowest (hellste Fläche) zu Highest (dunkelste) dunkler, im dunklen/AMOLED
+     * Design umgekehrt. Fällt eine Rolle auf den Material-Default zurück, reißt
+     * die Stufung (Default-Highest `#E6E0E9` ist z. B. heller als `#F3EDF7`).
+     */
+    @Test
+    fun `surfaceContainer-Rollen sind in Light und Dark gestuft`() {
+        listOf(
+            "Light" to VividLightColorScheme,
+            "Dark" to VividDarkColorScheme,
+            "AMOLED" to VividAmoledColorScheme,
+        ).forEach { (name, scheme) ->
+            val ramp = surfaceContainerRamp(scheme)
+            // Vorzeichen der Stufung: helles Design absteigend, dunkle aufsteigend.
+            val descending = name == "Light"
+            ramp.zipWithNext().forEach { (lower, higher) ->
+                val lowerLuminance = lower.second.relativeLuminance()
+                val higherLuminance = higher.second.relativeLuminance()
+                val ordered = if (descending) {
+                    lowerLuminance > higherLuminance
+                } else {
+                    lowerLuminance < higherLuminance
+                }
+                assertTrue(
+                    "❌ $name: ${lower.first} (#${lower.second.toHexString()}) muss " +
+                        (if (descending) "heller" else "dunkler") +
+                        " als ${higher.first} (#${higher.second.toHexString()}) sein",
+                    ordered,
+                )
+            }
+        }
+    }
+
+    /**
+     * Die Material-Defaults sind lavendelstichig (Blau ist der stärkste Kanal,
+     * z. B. `#F3EDF7`), Vivids Neutrale sind grünstichig. Der Test hält die
+     * Flächen-Rollen auf der Vivid-Ableitung fest.
+     */
+    @Test
+    fun `surfaceContainer-Rollen bleiben Vivid-Neutral statt lavendelstichig`() {
+        listOf(
+            "Light" to VividLightColorScheme,
+            "Dark" to VividDarkColorScheme,
+            "AMOLED" to VividAmoledColorScheme,
+        ).forEach { (name, scheme) ->
+            surfaceContainerRamp(scheme).forEach { (role, color) ->
+                assertTrue(
+                    "❌ $name/$role ist lavendelstichig (#${color.toHexString()}): Vivids " +
+                        "Neutrale haben Grün als stärksten Kanal",
+                    color.green >= color.red && color.green >= color.blue,
+                )
+            }
+        }
+    }
+
     // --- Accessibility Contrast Tests (Large Text 3:1) ---
 
     @Test
@@ -251,37 +320,5 @@ class DesignComplianceTest {
         assertTrue("OnBackground muss definiert sein", scheme.onBackground != Color.Unspecified)
         assertTrue("Surface muss definiert sein", scheme.surface != Color.Unspecified)
         assertTrue("OnSurface muss definiert sein", scheme.onSurface != Color.Unspecified)
-    }
-
-    // --- Touch Target Size Guidelines (Reference) ---
-
-    @Test
-    fun `Touch Target Groessen Richtlinie dokumentiert`() {
-        // Material Design 3 empfiehlt mindestens 48x48dp für interaktive Elemente
-        // Dieser Test dient als Dokumentation — die tatsächliche Prüfung erfordert
-        // instrumentierte Tests mit Compose Semantics Tree.
-        //
-        // Referenz: https://m3.material.io/foundations/accessible-design/accessibility-basics
-        // - Mindestens 48x48dp Touch-Target
-        // - Mindestens 8dp Abstand zwischen Targets
-        // - Ausreichender Kontrast für Inline-Labels
-        assertTrue(
-            "Material Design 3 empfiehlt mindestens 48x48dp Touch-Targets",
-            true, // Dokumentationstest — immer grün
-        )
-    }
-
-    @Test
-    fun `Semantics Richtlinie dokumentiert`() {
-        // Alle interaktiven Elemente müssen:
-        // 1. contentDescription haben (TalkBack)
-        // 2. stateDescription für Toggle-States
-        // 3. role = Button/Link/etc. für semantische Bedeutung
-        //
-        // Referenz: https://developer.android.com/jetpack/compose/accessibility
-        assertTrue(
-            "Alle interaktiven Compose-Elemente brauchen Semantics (contentDescription, role)",
-            true, // Dokumentationstest — immer grün
-        )
     }
 }

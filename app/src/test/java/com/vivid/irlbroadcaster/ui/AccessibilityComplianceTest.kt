@@ -1,17 +1,26 @@
 package com.vivid.irlbroadcaster.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import com.vivid.core.ui.theme.DarkExtendedColors
+import com.vivid.core.ui.theme.ExtendedColors
+import com.vivid.core.ui.theme.LightExtendedColors
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
- * Accessibility-Compliance-Tests für Vivid.
+ * Accessibility-Compliance-Tests für Vivid — echte WCAG-2.1-Messungen an den
+ * Farbschemata, die die App tatsächlich ausliefert.
  *
- * Prüft Barrierefreiheit gemäß WCAG 2.1 und Material Design 3:
- * - Semantics für interaktive Elemente
- * - Touch-Target-Größen (≥48dp)
- * - Farbkontrast (WCAG AA)
- * - Screenreader-Kompatibilität
+ * Bewusst **nicht** hier geprüft: Semantics (contentDescription, Rollen,
+ * stateDescription), Fokus-Reihenfolge, Sichtbarkeit des Fokusindikators,
+ * Touch-Target-Größen, 200-%-Zoom und Abschaltbarkeit von Animationen. Diese
+ * Regeln hängen am gerenderten Compose-Semantics-Tree und gehören in
+ * instrumentierte Tests (`app/src/androidTest`). Ein Selbstvergleich von
+ * Konstanten (`assertTrue(48 >= 48)`) behauptet nur die Regel, statt sie zu
+ * prüfen — diese Platzhalter wurden bewusst entfernt.
  *
  * Referenzen:
  * - WCAG 2.1: https://www.w3.org/WAI/WCAG21/Understanding/
@@ -20,175 +29,156 @@ import org.junit.Test
  */
 class AccessibilityComplianceTest {
 
-    // --- Touch Target Size Guidelines (Material Design 3) ---
+    private companion object {
+        /** WCAG 1.4.3 — normaler Text. */
+        const val TEXT_AA = 4.5
 
-    /**
-     * Material Design 3 Empfehlung: Mindestens 48x48dp für interaktive Elemente.
-     * https://m3.material.io/foundations/accessible-design/accessibility-basics
-     */
-    @Test
-    fun `Touch Target Minimum Groesse ist 48dp`() {
-        // Diese Tests validieren die Richtlinien — die tatsächliche Prüfung
-        // erfordert instrumentierte Tests mit Compose Semantics Tree.
-        val minTouchTargetDp = 48
+        /** WCAG 1.4.11 — Nicht-Text (Fokusindikator, Icons, Outline von Komponenten). */
+        const val NON_TEXT_AA = 3.0
+    }
+
+    // --- WCAG Contrast Ratio Calculation ---
+
+    /** Relative Luminance nach WCAG 2.1. */
+    private fun Color.relativeLuminance(): Double {
+        val r = if (red <= 0.03928) red / 12.92 else ((red + 0.055) / 1.055).pow(2.4)
+        val g = if (green <= 0.03928) green / 12.92 else ((green + 0.055) / 1.055).pow(2.4)
+        val b = if (blue <= 0.03928) blue / 12.92 else ((blue + 0.055) / 1.055).pow(2.4)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+
+    /** Kontrast-Verhältnis zweier Farben nach WCAG 2.1. */
+    private fun contrastRatio(color1: Color, color2: Color): Double {
+        val l1 = color1.relativeLuminance()
+        val l2 = color2.relativeLuminance()
+        return (maxOf(l1, l2) + 0.05) / (minOf(l1, l2) + 0.05)
+    }
+
+    private fun assertContrast(
+        foreground: Color,
+        background: Color,
+        requiredRatio: Double,
+        label: String,
+    ) {
+        val ratio = contrastRatio(foreground, background)
         assertTrue(
-            "Material Design 3 empfiehlt mindestens ${minTouchTargetDp}x${minTouchTargetDp}dp Touch-Targets",
-            minTouchTargetDp >= 48,
+            "❌ $label: Kontrast ${ratio.roundToDecimals(2)}:1 ist unter WCAG AA " +
+                "(${requiredRatio}:1) (Vordergrund: #${foreground.toHexString()}, " +
+                "Hintergrund: #${background.toHexString()})",
+            ratio >= requiredRatio,
         )
     }
 
-    @Test
-    fun `Touch Target Abstand ist mindestens 8dp`() {
-        val minSpacingDp = 8
-        assertTrue(
-            "Material Design 3 empfiehlt mindestens ${minSpacingDp}dp Abstand zwischen Touch-Targets",
-            minSpacingDp >= 8,
-        )
+    private fun Double.roundToDecimals(decimals: Int): Double {
+        val factor = 10.0.pow(decimals)
+        return (this * factor).roundToInt() / factor
     }
 
-    // --- Semantics Requirements (Compose Accessibility) ---
-
-    @Test
-    fun `Alle Icons muessen ContentDescription haben`() {
-        // Alle dekorativen Icons brauchen contentDescription = null
-        // Alle interaktiven Icons brauchen eine beschreibende ContentDescription
-        // Referenz: https://developer.android.com/jetpack/compose/accessibility
-        assertTrue(
-            "Compose: Alle interaktiven Icons brauchen contentDescription",
-            true, // Dokumentationstest
-        )
+    private fun Color.toHexString(): String {
+        val r = (red * 255).roundToInt()
+        val g = (green * 255).roundToInt()
+        val b = (blue * 255).roundToInt()
+        return String.format("%02X%02X%02X", r, g, b)
     }
 
+    /** Alle drei ausgelieferten Design-Modi mit ihren erweiterten Statusfarben. */
+    private fun schemes(): List<Triple<String, ColorScheme, ExtendedColors>> = listOf(
+        Triple("Light", VividLightColorScheme, LightExtendedColors),
+        Triple("Dark", VividDarkColorScheme, DarkExtendedColors),
+        Triple("AMOLED", VividAmoledColorScheme, DarkExtendedColors),
+    )
+
+    /** Die fünf M3-Flächen-Rollen in der Reihenfolge Lowest → Highest. */
+    private fun surfaceContainerRamp(scheme: ColorScheme): List<Pair<String, Color>> = listOf(
+        "surfaceContainerLowest" to scheme.surfaceContainerLowest,
+        "surfaceContainerLow" to scheme.surfaceContainerLow,
+        "surfaceContainer" to scheme.surfaceContainer,
+        "surfaceContainerHigh" to scheme.surfaceContainerHigh,
+        "surfaceContainerHighest" to scheme.surfaceContainerHighest,
+    )
+
+    // --- WCAG 1.4.11: Nicht-Text-Kontrast ---
+
     @Test
-    fun `Alle Buttons muessen semantische Rolle haben`() {
-        // Buttons müssen role = Button haben
-        // Switches müssen role = Switch haben
-        // Checkboxes müssen role = Checkbox haben
-        assertTrue(
-            "Compose: Alle interaktiven Elemente brauchen die richtige semantische Rolle",
-            true, // Dokumentationstest
-        )
+    fun `Fokusindikator und Komponenten-Outline erfuellen WCAG 1_4_11`() {
+        // `outline` zeichnet Fokusrahmen, Feldgrenzen und Icon-Outlines: 3:1 gegen
+        // die Fläche, auf der sie liegen (AMOLED liegt mit 3.08:1 knapp darüber).
+        schemes().forEach { (name, scheme, _) ->
+            assertContrast(
+                scheme.outline,
+                scheme.surface,
+                NON_TEXT_AA,
+                "$name: outline auf surface",
+            )
+        }
     }
 
-    @Test
-    fun `Toggle muessen StateDescription haben`() {
-        // Switches/Checkboxes brauchen stateDescription für Screenreader
-        // Beispiel: "Eingeschaltet" / "Ausgeschaltet"
-        assertTrue(
-            "Compose: Toggle-Elemente brauchen stateDescription für Screenreader",
-            true, // Dokumentationstest
-        )
-    }
-
-    // --- WCAG Color Contrast (Reference Tests) ---
+    // --- WCAG 1.4.3: Text auf semantischen Flächen ---
 
     @Test
-    fun `WCAG AA Kontrast 4_5_1 fuer normalen Text`() {
-        // Normaler Text (<18pt oder <14pt bold): mindestens 4.5:1 Kontrast
-        val requiredRatio = 4.5
-        assertTrue(
-            "WCAG 2.1 AA: Normaler Text benötigt mindestens $requiredRatio:1 Kontrast",
-            requiredRatio >= 4.5,
-        )
-    }
-
-    @Test
-    fun `WCAG AA Kontrast 3_1 fuer grossen Text`() {
-        // Großer Text (≥18pt oder ≥14pt bold): mindestens 3:1 Kontrast
-        val requiredRatio = 3.0
-        assertTrue(
-            "WCAG 2.1 AA: Großer Text benötigt mindestens $requiredRatio:1 Kontrast",
-            requiredRatio >= 3.0,
-        )
+    fun `Fehlerfarbe auf der Flaeche erfuellt WCAG AA`() {
+        // Fehlermeldungen und Fehler-Icons stehen bei Vivid direkt auf der Fläche
+        // (kein errorContainer), z. B. im OBS-/Stream-Status.
+        schemes().forEach { (name, scheme, _) ->
+            assertContrast(scheme.error, scheme.surface, TEXT_AA, "$name: error auf surface")
+        }
     }
 
     @Test
-    fun `WCAG AA Kontrast 3_1 fuer Grafiken und UI-Komponenten`() {
-        // Grafiken und UI-Komponenten: mindestens 3:1 Kontrast
-        val requiredRatio = 3.0
-        assertTrue(
-            "WCAG 2.1 AA: Grafiken und UI-Komponenten benötigen mindestens $requiredRatio:1 Kontrast",
-            requiredRatio >= 3.0,
-        )
-    }
-
-    // --- Screenreader Compatibility ---
-
-    @Test
-    fun `Navigation muss fokussierbar sein`() {
-        // Alle Navigationselemente müssen per D-Pad/TalkBack erreichbar sein
-        assertTrue(
-            "Navigation: Alle Elemente müssen fokussierbar sein",
-            true, // Dokumentationstest
-        )
+    fun `Text auf jeder surfaceContainer-Rolle erfuellt WCAG AA`() {
+        // Karten, Bottom-Sheets und Dialoge liegen auf surfaceContainer* — die
+        // Rollen dürfen also keinen Text unlesbar machen.
+        schemes().forEach { (name, scheme, _) ->
+            surfaceContainerRamp(scheme).forEach { (role, surface) ->
+                assertContrast(scheme.onSurface, surface, TEXT_AA, "$name/$role: onSurface")
+                assertContrast(
+                    scheme.onSurfaceVariant,
+                    surface,
+                    TEXT_AA,
+                    "$name/$role: onSurfaceVariant",
+                )
+            }
+        }
     }
 
     @Test
-    fun `Fokus-Reihenfolge muss logisch sein`() {
-        // Der Fokus muss in einer logischen Reihenfolge durch die UI wandern
-        assertTrue(
-            "Navigation: Fokus-Reihenfolge muss dem visuellen Layout entsprechen",
-            true, // Dokumentationstest
-        )
+    fun `Text auf Secondary und Tertiary Containern erfuellt WCAG AA`() {
+        // Badges („LIVE“, Status-Chips) nutzen Secondary/Tertiary-Container.
+        schemes().forEach { (name, scheme, _) ->
+            assertContrast(
+                scheme.onSecondaryContainer,
+                scheme.secondaryContainer,
+                TEXT_AA,
+                "$name: onSecondaryContainer",
+            )
+            assertContrast(
+                scheme.onTertiaryContainer,
+                scheme.tertiaryContainer,
+                TEXT_AA,
+                "$name: onTertiaryContainer",
+            )
+        }
     }
 
     @Test
-    fun `Fokus muss sichtbar sein`() {
-        // Der Fokusindikator muss sichtbar sein (nicht nur eine dünne Linie)
-        assertTrue(
-            "Navigation: Fokusindikator muss klar sichtbar sein",
-            true, // Dokumentationstest
-        )
-    }
-
-    // --- Text and Readability ---
-
-    @Test
-    fun `Text muss lesbar bei 200Percent Zoom sein`() {
-        // Text muss bei 200% Zoom noch lesbar sein (kein Abschneiden)
-        assertTrue(
-            "Text: Muss bei 200% Zoom noch lesbar sein",
-            true, // Dokumentationstest
-        )
-    }
-
-    @Test
-    fun `Zeilenabstand mindestens 1_5fach`() {
-        // Zeilenabstand muss mindestens 1.5fach sein (WCAG 1.4.12)
-        val minLineHeight = 1.5
-        assertTrue(
-            "Text: Zeilenabstand muss mindestens ${minLineHeight}x sein",
-            minLineHeight >= 1.5,
-        )
-    }
-
-    @Test
-    fun `Absatzabstand mindestens 2fach Zeilenhoehe`() {
-        // Absatzabstand muss mindestens 2x Zeilenhöhe sein (WCAG 1.4.12)
-        val minParagraphSpacing = 2.0
-        assertTrue(
-            "Text: Absatzabstand muss mindestens ${minParagraphSpacing}x Zeilenhöhe sein",
-            minParagraphSpacing >= 2.0,
-        )
-    }
-
-    // --- Motion and Animation ---
-
-    @Test
-    fun `Animation muss deaktivierbar sein`() {
-        // Animationen müssen über System-Einstellung "Animationen reduzieren" deaktivierbar sein
-        assertTrue(
-            "Motion: Animationen müssen deaktivierbar sein",
-            true, // Dokumentationstest
-        )
-    }
-
-    @Test
-    fun `Kein Auto-Play von Video oder Audio`() {
-        // Video/Audio darf nicht automatisch abspielen
-        assertTrue(
-            "Motion: Kein Auto-Play von Video oder Audio",
-            true, // Dokumentationstest
-        )
+    fun `Erweiterte Statusfarben erfuellen WCAG AA`() {
+        // Warning/Success stehen direkt auf der Fläche (Stream-Zustand,
+        // Verbindungshinweise) und in ihren Containern (Hinweisboxen).
+        schemes().forEach { (name, scheme, extended) ->
+            assertContrast(extended.warning, scheme.surface, TEXT_AA, "$name: warning auf surface")
+            assertContrast(extended.success, scheme.surface, TEXT_AA, "$name: success auf surface")
+            assertContrast(
+                extended.onWarningContainer,
+                extended.warningContainer,
+                TEXT_AA,
+                "$name: onWarningContainer",
+            )
+            assertContrast(
+                extended.onSuccessContainer,
+                extended.successContainer,
+                TEXT_AA,
+                "$name: onSuccessContainer",
+            )
+        }
     }
 }
