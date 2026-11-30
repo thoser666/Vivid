@@ -87,7 +87,9 @@ fun SettingsOverlaysScreen(
         zonesEditing -> {
             val zones by scenesViewModel.privacyZones.collectAsStateWithLifecycle(emptyList())
             SettingsSectionScaffold(stringResource(StreamingR.string.privacy_zone_editor_title), back, null) {
-                Box(Modifier.fillMaxWidth().height(ZoneEditorHeight)) {
+                // Mindesthöhe statt Fixhöhe: der Zonen-Editor wächst bei grosser
+                // Systemschrift mit, statt die Legende abzuschneiden.
+                Box(Modifier.fillMaxWidth().heightIn(min = ZoneEditorHeight)) {
                     ZoneEditorOverlay(zones, scenesViewModel::savePrivacyZones) { zonesEditing = false }
                 }
             }

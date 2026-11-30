@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -193,7 +194,9 @@ private fun ObsConnectedControls(
                     contentDescription = stringResource(R.string.obs_snapshot_section),
                     modifier = Modifier
                         .weight(1f)
-                        .height(ScenePreviewHeight),
+                        // Mindesthöhe statt Fixhöhe: bei grosser Systemschrift
+                        // darf die Vorschau mitwachsen statt Text zu beschneiden.
+                        .heightIn(min = ScenePreviewHeight),
                     contentScale = ContentScale.Fit,
                 )
             }

@@ -57,6 +57,13 @@ import com.vivid.R
  */
 private val ReleaseNotesMaxHeight = 160.dp
 
+/**
+ * Mindesthöhe der antippbaren Zeilen (Hilfe, Links). Kein `height`: die Zeile
+ * ist bei Standard-Schrift 60 dp hoch und muss bei grosser Systemschrift
+ * mitwachsen, statt den Text abzuschneiden.
+ */
+private val TappableRowMinHeight = 60.dp
+
 /** Einstiegs-Link-Ziele für den About-Screen. */
 private object Links {
     const val RELEASES = "https://github.com/thoser666/Vivid/releases"
@@ -311,6 +318,7 @@ private fun HelpRow(label: String, onOpenHelp: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = TappableRowMinHeight)
             .clickable(onClick = onOpenHelp)
             .padding(horizontal = VividSpacing.x4, vertical = VividSpacing.x3),
         verticalAlignment = Alignment.CenterVertically,
@@ -331,6 +339,7 @@ private fun LinkRow(label: String, url: String, onOpenUri: (String) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = TappableRowMinHeight)
             .padding(horizontal = VividSpacing.x4, vertical = VividSpacing.x3),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,

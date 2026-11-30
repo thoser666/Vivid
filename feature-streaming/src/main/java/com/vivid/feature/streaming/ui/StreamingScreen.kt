@@ -67,7 +67,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import com.vivid.core.ui.components.VividFilledIconButton
@@ -76,7 +75,6 @@ import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.streaming.ui.scene.SceneEditorScreen
 import com.vivid.feature.streaming.CameraModeStatus
 import com.vivid.feature.streaming.CameraModeNotice
-import com.vivid.core.data.CameraMode
 import com.vivid.feature.streaming.StreamingEngine
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView

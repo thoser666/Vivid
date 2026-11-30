@@ -1,5 +1,8 @@
 package com.vivid.feature.settings.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
@@ -8,7 +11,6 @@ import androidx.compose.ui.test.hasAnyChild
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -18,6 +20,8 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.vivid.core.data.AppSettings
@@ -307,6 +311,61 @@ class SettingsSubScreensRobolectricTest {
 
         verify(exactly = 1) { viewModel.reload() }
         verify(exactly = 0) { viewModel.resetFilters() }
+    }
+
+    /**
+     * Große Systemschrift (fontScale 2) auf dem Logs-Screen: der Eintrag bleibt
+     * vollständig lesbar (keine verlorene Zeile, keine Ellipse, Unterkante
+     * innerhalb der Textbox) und die Copy-/Share-Aktionen bleiben erreichbar.
+     *
+     * Der Screen ist bewusst nicht scrollbar — Retention-Feld, Suche, Chips und
+     * Crash-Zusammenfassung stehen über der Liste. Bei doppelter Schrift zeigt
+     * dieser Test, ob die Liste noch Platz bekommt.
+     */
+    @Test
+    fun `large system font keeps log entries uncut`() {
+        val viewModel = mockk<SettingsLogsViewModel>(relaxed = true) {
+            every { uiState } returns MutableStateFlow(
+                LogsUiState(
+                    entries = listOf(
+                        LogEntry(
+                            timestampMillis = System.currentTimeMillis(),
+                            level = LogLevel.INFO,
+                            tag = "Test",
+                            message = FAILURE_SENTINEL,
+                        ),
+                    ),
+                ),
+            )
+        }
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+                SettingsLogsScreen(onBack = {}, viewModel = viewModel)
+            }
+        }
+
+        // Kopfbereich und Eintraege teilen sich die LazyColumn; bei doppelter
+        // Schrift liegt der Eintrag unter dem Kopf und muss herangescrollt
+        // werden — vorher blieb dafuer gar kein Platz.
+        composeRule.onNodeWithTag("logs_list").performScrollToNode(hasText(FAILURE_SENTINEL, substring = true))
+        val entry = composeRule.onAllNodesWithText(FAILURE_SENTINEL, substring = true)[0]
+        entry.assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        entry.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        org.junit.Assert.assertTrue("kein TextLayout fuer den Log-Eintrag", layouts.isNotEmpty())
+        layouts.forEach { layout ->
+            org.junit.Assert.assertFalse("Log-Eintrag verliert Zeilen", layout.multiParagraph.didExceedMaxLines)
+            for (line in 0 until layout.lineCount) {
+                org.junit.Assert.assertFalse("Log-Eintrag ist gekuerzt", layout.isLineEllipsized(line))
+                org.junit.Assert.assertTrue(
+                    "Log-Eintrag wird unten abgeschnitten",
+                    layout.getLineBottom(line) <= layout.size.height + 1f,
+                )
+            }
+        }
+        composeRule.onAllNodesWithText("Copy")[0].assertExists()
+        composeRule.onAllNodesWithText("Share")[0].assertExists()
     }
 
     // Streaming profile navigation is covered by StreamProfilesScreenTest.

@@ -1,5 +1,8 @@
 package com.vivid.irlbroadcaster.ui.about
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -8,6 +11,10 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.vivid.BuildConfig
 import com.vivid.core.ui.theme.VividSizes
@@ -15,6 +22,8 @@ import com.vivid.core.update.UpdateCheckResult
 import com.vivid.core.update.UpdateChecker
 import io.mockk.coEvery
 import io.mockk.mockk
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -108,6 +117,54 @@ class AboutScreenRobolectricTest {
             .assertIsEnabled()
             .assertWidthIsAtLeast(VividSizes.touchTargetMin)
             .assertHeightIsAtLeast(VividSizes.touchTargetMin)
+    }
+
+    /**
+     * Große Systemschrift (fontScale 2) — der Fall, für den die antippbaren
+     * Zeilen eine Mindest- statt einer Fixhöhe tragen: die Zeile muss wachsen,
+     * der Text darf keine Zeile verlieren und nirgends angeschnitten werden.
+     *
+     * Gemessen wird über `GetTextLayoutResult`: `didExceedMaxLines`, Ellipsen
+     * pro Zeile und die Unterkante jeder Zeile gegen die Höhe der Textbox.
+     * Eine Rückkehr zu `height(60.dp)` würde hier sofort rot.
+     */
+    @Test
+    fun `large system font keeps about rows uncut`() {
+        updateChecker = mockk(relaxed = true)
+        viewModel = AboutViewModel(updateChecker = updateChecker)
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+                AboutScreen(navController = mockk(relaxed = true), viewModel = viewModel)
+            }
+        }
+
+        assertLabelFits("Help & User Guide")
+        assertLabelFits("Check for updates")
+        assertLabelFits("Version", substring = true)
+        // Bei doppelter Schrift ist die Zeile deutlich höher als die 60-dp-Marke
+        // aus der Standarddarstellung — sie ist gewachsen, nicht beschnitten.
+        composeRule.onNodeWithText("Help & User Guide")
+            .assertHeightIsAtLeast(40.dp)
+    }
+
+    /** Prüft, dass ein Textknoten vollständig in seiner Textbox liegt. */
+    private fun assertLabelFits(label: String, substring: Boolean = false) {
+        val node = composeRule.onNodeWithText(label, substring = substring).performScrollTo()
+        node.assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertTrue("Kein TextLayout fuer $label", layouts.isNotEmpty())
+        layouts.forEach { layout ->
+            assertFalse("$label verliert Zeilen", layout.multiParagraph.didExceedMaxLines)
+            for (line in 0 until layout.lineCount) {
+                assertFalse("$label ist gekuerzt", layout.isLineEllipsized(line))
+                assertTrue(
+                    "$label wird unten abgeschnitten",
+                    layout.getLineBottom(line) <= layout.size.height + 1f,
+                )
+            }
+        }
     }
 
     @Test

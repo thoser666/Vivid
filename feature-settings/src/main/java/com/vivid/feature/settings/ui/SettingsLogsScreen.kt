@@ -27,7 +27,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import com.vivid.core.ui.components.VividIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -57,6 +56,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.vivid.core.log.LogDates
 import com.vivid.core.log.LogEntry
 import com.vivid.core.log.LogLevel
+import com.vivid.core.ui.components.VividIconButton
 import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.settings.R
 import kotlinx.coroutines.launch
@@ -107,55 +107,25 @@ fun SettingsLogsScreen(
                 .padding(VividSpacing.x4),
             verticalArrangement = Arrangement.spacedBy(VividSpacing.x3),
         ) {
-            Text(
-                text = stringResource(R.string.logs_redacted_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            RetentionField(
-                retentionDays = state.retentionDays,
-                onRetentionChange = viewModel::setRetentionDays,
-            )
-
-            SearchField(
-                query = state.searchQuery,
-                onQueryChange = viewModel::setSearchQuery,
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FilterChip(
-                    selected = !state.errorsOnly,
-                    onClick = { if (state.errorsOnly) viewModel.toggleErrorsOnly() },
-                    label = { Text(stringResource(R.string.logs_filter_all)) },
-                )
-                FilterChip(
-                    selected = state.errorsOnly,
-                    onClick = { if (!state.errorsOnly) viewModel.toggleErrorsOnly() },
-                    label = { Text(stringResource(R.string.logs_filter_errors)) },
-                )
-                Text(
-                    text = stringResource(R.string.logs_crash_summary, state.crashCount, state.retentionDays),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (state.crashCount > 0) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
+            // Kopfbereich und Eintraege leben in EINER LazyColumn: bei grosser
+            // Systemschrift wird der Kopf sonst so hoch, dass die Liste keine
+            // Hoehe mehr bekommt (Eintraege unsichtbar). Mit dem Kopf als
+            // erstem Listeneintrag scrollt beides gemeinsam, der Kopf bleibt
+            // in Standardgroesse unveraendert.
             LogList(
                 logs = state.entries,
                 filtersActive = state.errorsOnly || state.searchQuery.isNotBlank(),
                 onResetFilters = viewModel::resetFilters,
                 onReload = viewModel::reload,
                 modifier = Modifier.weight(1f),
+                header = {
+                    LogsHeader(
+                        state = state,
+                        onRetentionChange = viewModel::setRetentionDays,
+                        onSearchChange = viewModel::setSearchQuery,
+                        onToggleErrorsOnly = viewModel::toggleErrorsOnly,
+                    )
+                },
             )
 
             Row(
@@ -197,6 +167,64 @@ fun SettingsLogsScreen(
                     Icon(Icons.Filled.Delete, contentDescription = null)
                 }
             }
+        }
+    }
+}
+
+/**
+ * Hinweis, Vorhaltezeit, Suche und Filter ueber der Liste — als erster
+ * Listeneintrag gerendert, damit der Kopf bei grosser Systemschrift mitscrollt
+ * statt der Liste den Platz wegzunehmen.
+ */
+@Composable
+private fun LogsHeader(
+    state: LogsUiState,
+    onRetentionChange: (Int) -> Unit,
+    onSearchChange: (String) -> Unit,
+    onToggleErrorsOnly: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(VividSpacing.x3)) {
+        Text(
+            text = stringResource(R.string.logs_redacted_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        RetentionField(
+            retentionDays = state.retentionDays,
+            onRetentionChange = onRetentionChange,
+        )
+
+        SearchField(
+            query = state.searchQuery,
+            onQueryChange = onSearchChange,
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilterChip(
+                selected = !state.errorsOnly,
+                onClick = { if (state.errorsOnly) onToggleErrorsOnly() },
+                label = { Text(stringResource(R.string.logs_filter_all)) },
+            )
+            FilterChip(
+                selected = state.errorsOnly,
+                onClick = { if (!state.errorsOnly) onToggleErrorsOnly() },
+                label = { Text(stringResource(R.string.logs_filter_errors)) },
+            )
+            Text(
+                text = stringResource(R.string.logs_crash_summary, state.crashCount, state.retentionDays),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (state.crashCount > 0) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -276,28 +304,8 @@ private fun LogList(
     onResetFilters: () -> Unit,
     onReload: () -> Unit,
     modifier: Modifier = Modifier,
+    header: @Composable () -> Unit,
 ) {
-    if (logs.isEmpty()) {
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
-            Text(
-                text = stringResource(R.string.logs_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            FilledTonalButton(
-                onClick = if (filtersActive) onResetFilters else onReload,
-                modifier = Modifier.testTag("logs_empty_action"),
-            ) {
-                Text(
-                    stringResource(
-                        if (filtersActive) R.string.logs_empty_reset_filters else R.string.logs_empty_reload,
-                    ),
-                )
-            }
-        }
-        return
-    }
-
     // Neueste zuerst, gruppiert nach Kalendertag (Tages-Sektionen „Heute“/„Gestern“/Datum).
     val grouped = logs.groupBy { LogDates.dayKey(it.timestampMillis) }.toSortedMap(compareByDescending { it })
 
@@ -309,18 +317,41 @@ private fun LogList(
             .testTag("logs_list"),
         verticalArrangement = Arrangement.spacedBy(VividSpacing.x05),
     ) {
-        grouped.forEach { (dayKey, dayEntries) ->
-            item(key = "day-$dayKey") {
-                Text(
-                    text = dayHeader(dayKey),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = VividSpacing.x2, bottom = VividSpacing.x05),
-                )
+        item(key = "logs-header") { header() }
+        if (logs.isEmpty()) {
+            item(key = "logs-empty") {
+                Column(verticalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
+                    Text(
+                        text = stringResource(R.string.logs_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FilledTonalButton(
+                        onClick = if (filtersActive) onResetFilters else onReload,
+                        modifier = Modifier.testTag("logs_empty_action"),
+                    ) {
+                        Text(
+                            stringResource(
+                                if (filtersActive) R.string.logs_empty_reset_filters else R.string.logs_empty_reload,
+                            ),
+                        )
+                    }
+                }
             }
-            items(dayEntries, key = { it.timestampMillis to it.message }) { entry ->
-                LogRow(entry)
+        } else {
+            grouped.forEach { (dayKey, dayEntries) ->
+                item(key = "day-$dayKey") {
+                    Text(
+                        text = dayHeader(dayKey),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = VividSpacing.x2, bottom = VividSpacing.x05),
+                    )
+                }
+                items(dayEntries, key = { it.timestampMillis to it.message }) { entry ->
+                    LogRow(entry)
+                }
             }
         }
     }
