@@ -31,6 +31,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -38,6 +40,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +58,7 @@ import com.vivid.core.log.LogEntry
 import com.vivid.core.log.LogLevel
 import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.settings.R
+import kotlinx.coroutines.launch
 
 /**
  * Screen-Geometrie dieser Seite — bewusst kein Design-Token (siehe
@@ -77,8 +81,11 @@ fun SettingsLogsScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.cat_logs_title)) },
@@ -166,7 +173,19 @@ fun SettingsLogsScreen(
                     Text(stringResource(R.string.logs_share), modifier = Modifier.padding(start = VividSpacing.x1))
                 }
                 OutlinedButton(
-                    onClick = viewModel::clearLogs,
+                    onClick = {
+                        // Löschen ist reversibel: die Snackbar bietet den
+                        // Schnappschuss aus Puffer + Tagesdateien zum
+                        // Zurückholen an, statt vorher nachzufragen.
+                        val clearedMessage = context.getString(R.string.logs_cleared)
+                        val undoLabel = context.getString(R.string.undo_action)
+                        viewModel.clearLogs()
+                        scope.launch {
+                            if (snackbarHostState.showUndoSnackbar(clearedMessage, undoLabel)) {
+                                viewModel.undoClearLogs()
+                            }
+                        }
+                    },
                     enabled = state.entries.isNotEmpty(),
                 ) {
                     Icon(Icons.Filled.Delete, contentDescription = null)

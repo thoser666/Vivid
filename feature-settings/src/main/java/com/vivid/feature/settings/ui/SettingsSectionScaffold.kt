@@ -26,6 +26,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -62,9 +64,11 @@ fun SettingsSectionScaffold(
     onSave: (() -> Unit)?,
     saveEnabled: Boolean = true,
     scrollState: ScrollState = rememberScrollState(),
+    snackbarHostState: SnackbarHostState? = null,
     content: @Composable () -> Unit,
 ) {
     Scaffold(
+        snackbarHost = { snackbarHostState?.let { SnackbarHost(it) } },
         topBar = {
             TopAppBar(
                 title = { Text(title) },

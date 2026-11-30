@@ -309,6 +309,35 @@ class StreamingViewModel @Inject constructor(
         viewModelScope.launch { sceneRepository.deleteScene(sceneId) }
     }
 
+    /**
+     * Stellt eine gelöschte Szene wieder her (Undo der Lösch-Snackbar).
+     *
+     * `saveScene` legt die Szene mit ihrer alten id wieder an, damit
+     * Platzierungen, Auto-Switch-Bezüge und das aktive Markup erhalten bleiben;
+     * [wasActive] setzt die vorher aktive Szene erneut.
+     */
+    fun restoreScene(scene: StreamScene, wasActive: Boolean) {
+        viewModelScope.launch {
+            sceneRepository.saveScene(scene)
+            if (wasActive) sceneRepository.setActiveScene(scene.id)
+        }
+    }
+
+    /**
+     * Stellt ein gelöschtes Widget samt seiner Szenen-Platzierungen wieder her
+     * (Undo der Lösch-Snackbar).
+     *
+     * `deleteWidget` entfernt das Widget und alle Platzierungen; deshalb werden
+     * die Szenen aus dem Schnappschuss erneut geschrieben — sonst käme das
+     * Widget ohne Position und Sichtbarkeit zurück.
+     */
+    fun restoreWidget(widget: com.vivid.core.data.StreamWidget, scenesAtDeletion: List<StreamScene>) {
+        viewModelScope.launch {
+            sceneRepository.saveWidget(widget)
+            scenesAtDeletion.forEach { sceneRepository.saveScene(it) }
+        }
+    }
+
     /** Auto-Wechsel an/aus. */
     fun setAutoSwitchEnabled(enabled: Boolean) {
         autoSceneSwitcher.setEnabled(enabled)

@@ -36,6 +36,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vivid.core.data.*
 import com.vivid.feature.settings.R
+import kotlinx.coroutines.launch
 import com.vivid.feature.streaming.StreamingState
 import com.vivid.feature.streaming.StreamingViewModel
 import com.vivid.feature.streaming.ui.ZoneEditorOverlay
@@ -66,7 +67,6 @@ fun SettingsOverlaysScreen(
     var widgetId by rememberSaveable { mutableStateOf<String?>(null) }
     var placementId by rememberSaveable { mutableStateOf<String?>(null) }
     var zonesEditing by rememberSaveable { mutableStateOf(false) }
-    var deletingWidgetId by rememberSaveable { mutableStateOf<String?>(null) }
     val names = WidgetType.entries.associateWith { stringResource(it.titleRes) }
     val defaultSceneName = stringResource(StreamingR.string.scene_default_name, 1)
     LaunchedEffect(Unit) { scenesViewModel.initializeWidgets(defaultSceneName, names) }
@@ -83,10 +83,6 @@ fun SettingsOverlaysScreen(
     val placement = scene?.widgets?.find { it.widgetId == placementId }
     val placedWidget = widgets.find { it.id == placementId }
     var draftLayout by remember(sceneId, placementId) { mutableStateOf<SceneWidget?>(null) }
-    val deletingWidget = widgets.find { it.id == deletingWidgetId }
-    deletingWidget?.let {
-        DeleteLibraryWidgetDialog(it, { deletingWidgetId = null }, scenesViewModel::deleteWidget)
-    }
     when {
         zonesEditing -> {
             val zones by scenesViewModel.privacyZones.collectAsStateWithLifecycle(emptyList())
@@ -113,8 +109,8 @@ fun SettingsOverlaysScreen(
         )
         else -> SceneWidgetLibrary(scenes, widgets, names, initialized,
             streaming !is StreamingState.Streaming && streaming !is StreamingState.Preparing,
-            scenesViewModel, onBack, { sceneId = it }, { widgetId = it },
-            { deletingWidgetId = it }, { zonesEditing = true })
+            activeId, scenesViewModel, onBack, { sceneId = it }, { widgetId = it },
+            { zonesEditing = true })
     }
 }
 
@@ -132,36 +128,49 @@ private fun StreamScene.withPlacement(updated: SceneWidget) = copy(widgets = wid
 })
 
 @Composable
-private fun DeleteLibraryWidgetDialog(widget: StreamWidget, onDismiss: () -> Unit, onDelete: (String) -> Unit) {
-    AlertDialog(
-        modifier = Modifier.testTag("library_widget_delete_dialog"),
-        onDismissRequest = { onDismiss() },
-        title = { Text(stringResource(R.string.scene_widget_delete_title)) },
-        text = { Text(stringResource(R.string.scene_widget_delete_message, widget.name)) },
-        confirmButton = {
-            TextButton(modifier = Modifier.testTag("library_widget_delete_confirm"), onClick = {
-                onDelete(widget.id)
-                onDismiss()
-            }) { Text(stringResource(R.string.scene_widget_delete)) }
-        },
-        dismissButton = {
-            TextButton(modifier = Modifier.testTag("library_widget_delete_cancel"),
-                onClick = { onDismiss() }) { Text(stringResource(android.R.string.cancel)) }
-        },
-    )
-}
-
-@Composable
 private fun SceneWidgetLibrary(
     scenes: List<StreamScene>, widgets: List<StreamWidget>, names: Map<WidgetType, String>,
-    initialized: Boolean, idle: Boolean, scenesViewModel: StreamingViewModel, onBack: () -> Unit,
-    onScene: (String) -> Unit, onWidget: (String) -> Unit, onDeleteWidget: (String) -> Unit,
+    initialized: Boolean, idle: Boolean, activeId: String?,
+    scenesViewModel: StreamingViewModel, onBack: () -> Unit,
+    onScene: (String) -> Unit, onWidget: (String) -> Unit,
     onZones: () -> Unit,
 ) {
     val scroll = rememberScrollState()
-    SettingsSectionScaffold(stringResource(R.string.cat_overlays_title), onBack, null, scrollState = scroll) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val undoLabel = context.getString(R.string.undo_action)
+
+    // Löschen wirkt sofort und ist über die Snackbar rückgängig zu machen —
+    // der Snappschuss hält Szene bzw. Widget samt Platzierungen fest, statt
+    // vorher einen Bestätigungsdialog zu zeigen.
+    fun deleteSceneWithUndo(sceneId: String) {
+        val scene = scenes.find { it.id == sceneId } ?: return
+        val wasActive = scene.id == activeId
+        scenesViewModel.deleteScene(scene.id)
+        scope.launch {
+            if (snackbarHostState.showUndoSnackbar(context.getString(R.string.scene_deleted, scene.name), undoLabel)) {
+                scenesViewModel.restoreScene(scene, wasActive)
+            }
+        }
+    }
+    fun deleteWidgetWithUndo(widgetId: String) {
+        val widget = widgets.find { it.id == widgetId } ?: return
+        val scenesAtDeletion = scenes
+        scenesViewModel.deleteWidget(widget.id)
+        scope.launch {
+            if (snackbarHostState.showUndoSnackbar(context.getString(R.string.widget_deleted, widget.name), undoLabel)) {
+                scenesViewModel.restoreWidget(widget, scenesAtDeletion)
+            }
+        }
+    }
+
+    SettingsSectionScaffold(
+        stringResource(R.string.cat_overlays_title), onBack, null,
+        scrollState = scroll, snackbarHostState = snackbarHostState,
+    ) {
         Text(stringResource(StreamingR.string.scene_bar_title), style = MaterialTheme.typography.titleLarge)
-        SceneItemsList(scenes, { it.id }, { it.name }, { it.enabled }, scenesViewModel::deleteScene,
+        SceneItemsList(scenes, { it.id }, { it.name }, { it.enabled }, ::deleteSceneWithUndo,
             scroll, onOpen = { onScene(it) },
             onToggle = { id, enabled -> scenes.find { it.id == id }?.let { scenesViewModel.updateScene(it.copy(enabled = enabled)) } },
             onReorder = scenesViewModel::reorderScenes)
@@ -173,7 +182,7 @@ private fun SceneWidgetLibrary(
         Text(stringResource(R.string.scene_widget_library_hint),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("widget_library_hint"))
-        SceneItemsList(widgets, { it.id }, { it.name }, { it.enabled }, { onDeleteWidget(it) },
+        SceneItemsList(widgets, { it.id }, { it.name }, { it.enabled }, ::deleteWidgetWithUndo,
             scroll, onOpen = { onWidget(it) },
             onToggle = { id, enabled -> widgets.find { it.id == id }?.let { scenesViewModel.updateWidget(it.copy(enabled = enabled)) } },
             onReorder = scenesViewModel::reorderWidgets)

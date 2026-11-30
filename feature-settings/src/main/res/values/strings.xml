@@ -309,6 +309,10 @@
     <!-- ===== Logs & Diagnose (SettingsLogsScreen.kt) ===== -->
     <string name="logs_redacted_note">Die App-Logs der konfigurierten Vorhaltezeit (tägliche Rotation). Stream-Schlüssel, Passwörter und Tokens werden automatisch geschwärzt — sensible Daten verlassen das Gerät nie im Klartext.</string>
     <string name="logs_empty">Noch keine Logs vorhanden — starte einen Stream oder öffne die App, um Einträge zu sammeln.</string>
+    <string name="logs_cleared">Logs geleert</string>
+    <string name="undo_action">Rückgängig</string>
+    <string name="scene_deleted">Szene „%1$s“ gelöscht</string>
+    <string name="widget_deleted">Widget „%1$s“ entfernt</string>
     <string name="logs_copy">Kopieren</string>
     <string name="logs_share">Teilen</string>
     <string name="logs_copied">Logs kopiert</string>
@@ -433,8 +437,6 @@
     <string name="scene_widget_scale">Größe: %1$d%%</string>
     <string name="scene_widget_reorder">%1$s verschieben</string>
     <string name="scene_widget_delete">Löschen</string>
-    <string name="scene_widget_delete_title">Widget löschen?</string>
-    <string name="scene_widget_delete_message">„%1$s“ aus der Widget-Bibliothek und allen Szenen entfernen, in denen es verwendet wird?</string>
     <string name="scene_widget_shared_settings">Gemeinsame Widget-Einstellungen</string>
     <string name="scene_widget_shared_hint">Inhaltsänderungen gelten in allen Szenen; das Layout gilt nur in dieser Szene.</string>
     <string name="scene_widget_anchor">Anker Zeile %1$d, Spalte %2$d</string>
