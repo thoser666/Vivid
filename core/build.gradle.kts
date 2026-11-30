@@ -69,6 +69,9 @@ dependencies {
     api(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
     api(libs.androidx.compose.material3.window.size)
+    // api: die Icon-Button-Hülle (core/ui/components) gibt IconButtonColors in
+    // ihrer Signatur weiter — Konsumenten brauchen dieselbe material3-Version.
+    api(libs.androidx.compose.material3)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.okhttp)
     implementation(libs.gson)

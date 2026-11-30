@@ -27,7 +27,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.vivid.core.ui.components.VividIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -91,12 +91,11 @@ fun SettingsLogsScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.cat_logs_title)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.settings_back),
-                        )
-                    }
+                    VividIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.settings_back),
+                        onClick = onBack,
+                    )
                 },
             )
         },
@@ -217,12 +216,11 @@ private fun SearchField(
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
         trailingIcon = {
             if (query.isNotEmpty()) {
-                IconButton(onClick = { onQueryChange("") }) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.logs_search_clear),
-                    )
-                }
+                VividIconButton(
+                    icon = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.logs_search_clear),
+                    onClick = { onQueryChange("") },
+                )
             }
         },
         modifier = Modifier.fillMaxWidth(),

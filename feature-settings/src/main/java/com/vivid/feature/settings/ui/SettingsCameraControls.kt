@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import com.vivid.core.data.CameraControlSettings
 import com.vivid.core.data.StabilizationMode
+import com.vivid.core.ui.components.VividIconButton
 import com.vivid.core.ui.theme.VividSizes
 import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.settings.R
@@ -150,11 +151,15 @@ private fun ZoomPresetList(
                     Text(stringResource(R.string.camera_zoom_ratio, value.toString()), fontWeight = FontWeight.Normal)
                     Spacer(Modifier.weight(1f))
                 }
-                IconButton(onClick = { onChange { current ->
-                    current.withPresets(front) { values -> values.filter { it != value } }
-                } }, enabled = state.loaded, modifier = Modifier.testTag("${prefix}_zoom_delete_$index")) {
-                    Icon(Icons.Default.Delete, stringResource(R.string.camera_zoom_delete))
-                }
+                VividIconButton(
+                    icon = Icons.Default.Delete,
+                    contentDescription = stringResource(R.string.camera_zoom_delete),
+                    onClick = { onChange { current ->
+                        current.withPresets(front) { values -> values.filter { it != value } }
+                    } },
+                    enabled = state.loaded,
+                    modifier = Modifier.testTag("${prefix}_zoom_delete_$index"),
+                )
             }
             HorizontalDivider(Modifier.padding(horizontal = VividSpacing.x4))
             TextButton(onClick = { editIndex = -1; input = ""; editing = true },

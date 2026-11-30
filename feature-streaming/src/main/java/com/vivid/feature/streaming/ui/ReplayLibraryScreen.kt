@@ -27,7 +27,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -44,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import com.vivid.core.ui.components.VividIconButton
 import com.vivid.core.ui.theme.VividSizes
 import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.playback.StreamPlayer
@@ -75,21 +75,19 @@ fun ReplayLibraryScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.replay_library_title)) },
                 navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.replay_library_back),
-                        )
-                    }
+                    VividIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.replay_library_back),
+                        onClick = { navController.popBackStack() },
+                    )
                 },
                 actions = {
                     if (uiState.items.isNotEmpty()) {
-                        IconButton(onClick = viewModel::confirmDeleteAll) {
-                            Icon(
-                                imageVector = Icons.Filled.DeleteForever,
-                                contentDescription = stringResource(R.string.replay_library_delete_all),
-                            )
-                        }
+                        VividIconButton(
+                            icon = Icons.Filled.DeleteForever,
+                            contentDescription = stringResource(R.string.replay_library_delete_all),
+                            onClick = viewModel::confirmDeleteAll,
+                        )
                     }
                 },
             )
@@ -252,26 +250,23 @@ private fun ReplayItemCard(
                     Text(stringResource(R.string.replay_library_play))
                 }
                 Spacer(Modifier.width(VividSpacing.x2))
-                IconButton(onClick = onShare) {
-                    Icon(
-                        imageVector = Icons.Filled.Share,
-                        contentDescription = stringResource(R.string.replay_library_share),
-                    )
-                }
+                VividIconButton(
+                    icon = Icons.Filled.Share,
+                    contentDescription = stringResource(R.string.replay_library_share),
+                    onClick = onShare,
+                )
                 Spacer(Modifier.width(VividSpacing.x2))
-                IconButton(onClick = { onUseAsSource() }) {
-                    Icon(
-                        imageVector = Icons.Filled.Cast,
-                        contentDescription = stringResource(R.string.replay_use_as_source),
-                    )
-                }
+                VividIconButton(
+                    icon = Icons.Filled.Cast,
+                    contentDescription = stringResource(R.string.replay_use_as_source),
+                    onClick = { onUseAsSource() },
+                )
                 Spacer(Modifier.width(VividSpacing.x2))
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        imageVector = Icons.Filled.Delete,
-                        contentDescription = stringResource(R.string.replay_library_delete),
-                    )
-                }
+                VividIconButton(
+                    icon = Icons.Filled.Delete,
+                    contentDescription = stringResource(R.string.replay_library_delete),
+                    onClick = onDelete,
+                )
             }
         }
     }

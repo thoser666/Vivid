@@ -1,5 +1,6 @@
 package com.vivid.feature.settings.ui
 
+import com.vivid.core.ui.components.VividIconButton
 import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.settings.R
 import androidx.annotation.StringRes
@@ -21,8 +22,6 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -73,12 +72,11 @@ fun SettingsSectionScaffold(
             TopAppBar(
                 title = { Text(title) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.settings_back),
-                        )
-                    }
+                    VividIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.settings_back),
+                        onClick = onBack,
+                    )
                 },
             )
         },
@@ -175,14 +173,13 @@ fun SecretField(
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         trailingIcon = {
-            IconButton(onClick = { visible = !visible }) {
-                Icon(
-                    imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                    contentDescription = stringResource(
-                        if (visible) R.string.secret_hide else R.string.secret_show,
-                    ),
-                )
-            }
+            VividIconButton(
+                icon = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                contentDescription = stringResource(
+                    if (visible) R.string.secret_hide else R.string.secret_show,
+                ),
+                onClick = { visible = !visible },
+            )
         },
         modifier = Modifier.fillMaxWidth(),
     )

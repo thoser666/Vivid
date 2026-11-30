@@ -19,7 +19,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -33,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.vivid.R
+import com.vivid.core.ui.components.VividIconButton
 import com.vivid.core.ui.theme.VividSizes
 import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.chat.bot.BotCommandsCatalog
@@ -99,12 +99,11 @@ fun HelpScreen(navController: NavHostController) {
             TopAppBar(
                 title = { Text(stringResource(R.string.help_title)) },
                 navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.help_back),
-                        )
-                    }
+                    VividIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.help_back),
+                        onClick = { navController.popBackStack() },
+                    )
                 },
             )
         },

@@ -71,11 +71,6 @@ class AboutScreenRobolectricTest {
 
     /**
      * Ersetzt den früheren Platzhalter-Test „Touch Target Minimum 48dp“
-     * (`assertTrue(48 >= 48)`): gemessen wird jetzt ein echter Knoten des
-     * gerenderten Screens. Material 3 verlangt mindestens 48x48dp Touch-Fläche.
-     */
-    /**
-     * Ersetzt den früheren Platzhalter-Test „Touch Target Minimum 48dp“
      * (`assertTrue(48 >= 48)`): gemessen werden jetzt echte Knoten des
      * gerenderten Screens (Robolectric, mdpi → 1 dp = 1 px). Material 3 verlangt
      * mindestens 48x48dp Touch-Fläche; die klickbare Zeile „Help & User Guide“
@@ -97,11 +92,13 @@ class AboutScreenRobolectricTest {
     /**
      * Ersetzt „Alle Icons muessen ContentDescription haben“ und „Alle Buttons
      * muessen semantische Rolle haben“ (`assertTrue(true)`): der Zurück-Button
-     * wird über seine aus den Ressourcen kommende Beschreibung gefunden und muss
-     * klickbar und aktiviert sein.
+     * wird über seine aus den Ressourcen kommende Beschreibung gefunden, muss
+     * klickbar und aktiviert sein — und seit der [VividIconButton]-Hülle die
+     * 48-dp-Mindestfläche halten (der nackte `IconButton` maß auf diesem Screen
+     * gemessen nur 40 dp).
      */
     @Test
-    fun `back button is described and clickable`() {
+    fun `back button is described clickable and keeps the 48dp target`() {
         updateChecker = mockk(relaxed = true)
         setContent()
 
@@ -109,6 +106,8 @@ class AboutScreenRobolectricTest {
             .assertIsDisplayed()
             .assertHasClickAction()
             .assertIsEnabled()
+            .assertWidthIsAtLeast(VividSizes.touchTargetMin)
+            .assertHeightIsAtLeast(VividSizes.touchTargetMin)
     }
 
     @Test

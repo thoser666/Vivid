@@ -18,8 +18,6 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -37,6 +35,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.vivid.core.ui.components.VividIconButton
 import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.obscontrol.ConnectionState // <-- WICHTIGER IMPORT für deinen UI-Zustand
 import com.vivid.feature.obscontrol.ObsControlViewModel
@@ -247,15 +246,21 @@ private fun ObsInputRow(
         }
 
         // Audio-Sync verschieben (± 50 ms)
-        IconButton(onClick = { onShiftSync(-1) }, enabled = syncOffsetNs != null) {
-            Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.obs_sync_delta_help))
-        }
+        VividIconButton(
+            icon = Icons.Filled.Remove,
+            contentDescription = stringResource(R.string.obs_sync_delta_help),
+            onClick = { onShiftSync(-1) },
+            enabled = syncOffsetNs != null,
+        )
         Text(
             syncOffsetNs?.let { String.format(Locale.ROOT, "%.0f ms", it / 1_000_000.0) } ?: "—",
         )
-        IconButton(onClick = { onShiftSync(1) }, enabled = syncOffsetNs != null) {
-            Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.obs_sync_delta_help))
-        }
+        VividIconButton(
+            icon = Icons.Filled.Add,
+            contentDescription = stringResource(R.string.obs_sync_delta_help),
+            onClick = { onShiftSync(1) },
+            enabled = syncOffsetNs != null,
+        )
 
         // Mute/Unmute
         Switch(checked = muted, onCheckedChange = { onToggleMute() })

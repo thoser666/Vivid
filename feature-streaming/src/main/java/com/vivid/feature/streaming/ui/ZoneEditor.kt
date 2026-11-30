@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -38,6 +37,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.vivid.core.data.PrivacyZone
+import com.vivid.core.ui.components.VividFilledTonalIconButton
 import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.streaming.R
 import kotlin.math.abs
@@ -96,7 +96,7 @@ fun BoxScope.ZoneEditorOverlay(
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.weight(1f),
                 )
-                FilledTonalIconButton(
+                VividFilledTonalIconButton(
                     onClick = {
                         if (zones.size < PrivacyZone.MAX_ZONES) {
                             onZonesChange(
@@ -118,7 +118,7 @@ fun BoxScope.ZoneEditorOverlay(
                     )
                 }
                 if (selected >= 0 && selected < zones.size) {
-                    FilledTonalIconButton(
+                    VividFilledTonalIconButton(
                         onClick = {
                             onZonesChange(
                                 zones.filterIndexed { index, _ -> index != selected },
@@ -132,7 +132,7 @@ fun BoxScope.ZoneEditorOverlay(
                         )
                     }
                 }
-                FilledTonalIconButton(onClick = onClose) {
+                VividFilledTonalIconButton(onClick = onClose) {
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = stringResource(R.string.privacy_zone_editor_close),

@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.vivid.core.data.*
+import com.vivid.core.ui.components.VividIconButton
 import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.streaming.R
 import com.vivid.feature.streaming.StreamingEngine
@@ -411,16 +412,25 @@ private fun SceneEditorDialogs.SceneEditorBody(
     BackHandler { if (!state.saving) onCancel() }
     Scaffold(topBar = {
         TopAppBar(title = { Text(stringResource(R.string.scene_editor_title)) }, navigationIcon = {
-            IconButton(onClick = onCancel, enabled = !state.saving) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.scene_editor_cancel))
-            }
+            VividIconButton(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.scene_editor_cancel),
+                onClick = onCancel,
+                enabled = !state.saving,
+            )
         }, actions = {
-            IconButton(onClick = { onEdit { undo() } }, enabled = state.canUndo && !state.saving) {
-                Icon(Icons.AutoMirrored.Filled.Undo, stringResource(R.string.scene_editor_undo))
-            }
-            IconButton(onClick = { onEdit { redo() } }, enabled = state.canRedo && !state.saving) {
-                Icon(Icons.AutoMirrored.Filled.Redo, stringResource(R.string.scene_editor_redo))
-            }
+            VividIconButton(
+                icon = Icons.AutoMirrored.Filled.Undo,
+                contentDescription = stringResource(R.string.scene_editor_undo),
+                onClick = { onEdit { undo() } },
+                enabled = state.canUndo && !state.saving,
+            )
+            VividIconButton(
+                icon = Icons.AutoMirrored.Filled.Redo,
+                contentDescription = stringResource(R.string.scene_editor_redo),
+                onClick = { onEdit { redo() } },
+                enabled = state.canRedo && !state.saving,
+            )
             TextButton(onClick = onSave, enabled = !state.saving) { Text(stringResource(R.string.scene_editor_save)) }
         })
     }) { padding ->
@@ -457,12 +467,15 @@ private fun androidx.compose.foundation.lazy.LazyListScope.editorHeading(
     item {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(state.scene.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            IconButton(onClick = {
-                dialogs.textDialog = "scene"
-                dialogs.input = state.scene.name
-            }, enabled = !state.saving) {
-                Icon(Icons.Default.Edit, stringResource(R.string.scene_editor_rename))
-            }
+            VividIconButton(
+                icon = Icons.Default.Edit,
+                contentDescription = stringResource(R.string.scene_editor_rename),
+                onClick = {
+                    dialogs.textDialog = "scene"
+                    dialogs.input = state.scene.name
+                },
+                enabled = !state.saving,
+            )
             FilledTonalButton(
                 onClick = { dialogs.picker = "types" },
                 enabled = !state.saving && state.composition.layers.size < SceneComposition.MAX_LAYERS,
@@ -882,7 +895,12 @@ private fun EditorIcon(
     enabled: Boolean,
     click: () -> Unit,
 ) {
-    IconButton(onClick = click, enabled = enabled) { Icon(icon, stringResource(label)) }
+    VividIconButton(
+        icon = icon,
+        contentDescription = stringResource(label),
+        onClick = click,
+        enabled = enabled,
+    )
 }
 
 @Composable

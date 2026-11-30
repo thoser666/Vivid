@@ -70,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import com.vivid.core.ui.components.VividFilledIconButton
 import com.vivid.core.ui.theme.VividSizes
 import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.streaming.ui.scene.SceneEditorScreen
@@ -301,7 +302,7 @@ fun StreamingScreen(
                     onVideoPicker = { requestVideoPicker() },
                     onEditScene = { scenes.firstOrNull { it.id == activeSceneId }?.let(viewModel::openSceneEditor) },
                 )
-                FilledIconButton(
+                VividFilledIconButton(
                     onClick = { navController.navigate("settings_route") },
                     modifier = Modifier.align(Alignment.TopEnd).padding(top = VividSpacing.x3, end = VividSpacing.x4).testTag("open_settings"),
                 ) {
