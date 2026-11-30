@@ -8,6 +8,8 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -74,7 +76,7 @@ private val RetentionFieldWidth = 120.dp
  * Fehler/Crashes, die Vorhaltezeit ist direkt einstellbar. Kopieren/Teilen/Leeren
  * vom Screen aus; sensible Werte sind durch den Redaktor geschwärzt.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsLogsScreen(
     onBack: () -> Unit,
@@ -84,6 +86,11 @@ fun SettingsLogsScreen(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    // Konfigurationsbewusst gelesen (Lint: LocalContextGetResourceValueCall):
+    // context.getString() neben LocalContext.current liefert nach einem
+    // Konfigurationswechsel (z. B. Systemschrift) veraltete Strings.
+    val clearedMessage = stringResource(R.string.logs_cleared)
+    val undoLabel = stringResource(R.string.undo_action)
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -128,9 +135,14 @@ fun SettingsLogsScreen(
                 },
             )
 
-            Row(
+            // FlowRow statt Row: bei doppelter Systemschrift passten drei
+            // gewichtete Buttons nicht mehr nebeneinander, und "Teilen" brach
+            // mitten im Wort um. Was nicht mehr passt, rutscht in die naechste
+            // Zeile; bei Standardgroesse bleibt alles in einer Reihe.
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
+                verticalArrangement = Arrangement.spacedBy(VividSpacing.x1),
             ) {
                 Button(
                     onClick = { copyLogs(context, state.entries) },
@@ -138,7 +150,11 @@ fun SettingsLogsScreen(
                     enabled = state.entries.isNotEmpty(),
                 ) {
                     Icon(Icons.Filled.ContentCopy, contentDescription = null)
-                    Text(stringResource(R.string.logs_copy), modifier = Modifier.padding(start = VividSpacing.x1))
+                    Text(
+                        stringResource(R.string.logs_copy),
+                        modifier = Modifier.padding(start = VividSpacing.x1),
+                        maxLines = 1,
+                    )
                 }
                 OutlinedButton(
                     onClick = { shareLogs(context, state.entries) },
@@ -146,15 +162,17 @@ fun SettingsLogsScreen(
                     enabled = state.entries.isNotEmpty(),
                 ) {
                     Icon(Icons.Filled.Share, contentDescription = null)
-                    Text(stringResource(R.string.logs_share), modifier = Modifier.padding(start = VividSpacing.x1))
+                    Text(
+                        stringResource(R.string.logs_share),
+                        modifier = Modifier.padding(start = VividSpacing.x1),
+                        maxLines = 1,
+                    )
                 }
                 OutlinedButton(
                     onClick = {
                         // Löschen ist reversibel: die Snackbar bietet den
                         // Schnappschuss aus Puffer + Tagesdateien zum
                         // Zurückholen an, statt vorher nachzufragen.
-                        val clearedMessage = context.getString(R.string.logs_cleared)
-                        val undoLabel = context.getString(R.string.undo_action)
                         viewModel.clearLogs()
                         scope.launch {
                             if (snackbarHostState.showUndoSnackbar(clearedMessage, undoLabel)) {
@@ -200,21 +218,26 @@ private fun LogsHeader(
             onQueryChange = onSearchChange,
         )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FilterChip(
-                selected = !state.errorsOnly,
-                onClick = { if (state.errorsOnly) onToggleErrorsOnly() },
-                label = { Text(stringResource(R.string.logs_filter_all)) },
-            )
-            FilterChip(
-                selected = state.errorsOnly,
-                onClick = { if (!state.errorsOnly) onToggleErrorsOnly() },
-                label = { Text(stringResource(R.string.logs_filter_errors)) },
-            )
+        Column(verticalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(
+                    selected = !state.errorsOnly,
+                    onClick = { if (state.errorsOnly) onToggleErrorsOnly() },
+                    label = { Text(stringResource(R.string.logs_filter_all)) },
+                )
+                FilterChip(
+                    selected = state.errorsOnly,
+                    onClick = { if (!state.errorsOnly) onToggleErrorsOnly() },
+                    label = { Text(stringResource(R.string.logs_filter_errors)) },
+                )
+            }
+            // Eigene Zeile statt `weight(1f)` neben den Chips: bei grosser
+            // Systemschrift blieben neben zwei Chips nur wenige dp, und der
+            // Satz zerfiel in eine Wortspalte.
             Text(
                 text = stringResource(R.string.logs_crash_summary, state.crashCount, state.retentionDays),
                 style = MaterialTheme.typography.bodySmall,
@@ -223,7 +246,6 @@ private fun LogsHeader(
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
-                modifier = Modifier.weight(1f),
             )
         }
     }
@@ -255,7 +277,13 @@ private fun SearchField(
     )
 }
 
-/** Vorhaltezeit-Feld (1–30 Tage): speichert bei gültiger Eingabe (Enter/Bestätigen). */
+/**
+ * Vorhaltezeit-Feld (1–30 Tage): speichert bei gültiger Eingabe (Enter/Bestätigen).
+ *
+ * Die Beschriftung steht als eigene Zeile über dem Feld statt als dessen
+ * Label: im 120-dp-Feld lief "Vorhaltezeit (Tage)" bei doppelter Systemschrift
+ * aus dem Rahmen, und der Hinweistext daneben zerfiel in eine Wortspalte.
+ */
 @Composable
 private fun RetentionField(
     retentionDays: Int,
@@ -263,30 +291,34 @@ private fun RetentionField(
 ) {
     var text by remember(retentionDays) { mutableStateOf(retentionDays.toString()) }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
-    ) {
-        OutlinedTextField(
-            value = text,
-            onValueChange = { new ->
-                text = new.filter { it.isDigit() }.take(2)
-                text.toIntOrNull()?.let { onRetentionChange(it) }
-            },
-            label = { Text(stringResource(R.string.logs_retention_title)) },
-            singleLine = true,
-            modifier = Modifier.width(RetentionFieldWidth),
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(VividSpacing.x1)) {
         Text(
-            text = stringResource(R.string.logs_retention_days_unit),
+            text = stringResource(R.string.logs_retention_title),
             style = MaterialTheme.typography.bodyMedium,
         )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
+        ) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { new ->
+                    text = new.filter { it.isDigit() }.take(2)
+                    text.toIntOrNull()?.let { onRetentionChange(it) }
+                },
+                singleLine = true,
+                modifier = Modifier.width(RetentionFieldWidth).testTag("logs_retention_field"),
+            )
+            Text(
+                text = stringResource(R.string.logs_retention_days_unit),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
         Text(
             text = stringResource(R.string.logs_retention_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
         )
     }
 }

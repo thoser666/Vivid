@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -140,8 +141,11 @@ private fun SceneWidgetLibrary(
     val scroll = rememberScrollState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    val undoLabel = context.getString(R.string.undo_action)
+    // Konfigurationsbewusst gelesen (Lint: LocalContextGetResourceValueCall):
+    // context.getString() neben LocalContext.current liefert nach einem
+    // Konfigurationswechsel (z. B. Systemschrift) veraltete Strings.
+    val resources = LocalResources.current
+    val undoLabel = stringResource(R.string.undo_action)
 
     // Löschen wirkt sofort und ist über die Snackbar rückgängig zu machen —
     // der Snappschuss hält Szene bzw. Widget samt Platzierungen fest, statt
@@ -151,7 +155,7 @@ private fun SceneWidgetLibrary(
         val wasActive = scene.id == activeId
         scenesViewModel.deleteScene(scene.id)
         scope.launch {
-            if (snackbarHostState.showUndoSnackbar(context.getString(R.string.scene_deleted, scene.name), undoLabel)) {
+            if (snackbarHostState.showUndoSnackbar(resources.getString(R.string.scene_deleted, scene.name), undoLabel)) {
                 scenesViewModel.restoreScene(scene, wasActive)
             }
         }
@@ -161,7 +165,7 @@ private fun SceneWidgetLibrary(
         val scenesAtDeletion = scenes
         scenesViewModel.deleteWidget(widget.id)
         scope.launch {
-            if (snackbarHostState.showUndoSnackbar(context.getString(R.string.widget_deleted, widget.name), undoLabel)) {
+            if (snackbarHostState.showUndoSnackbar(resources.getString(R.string.widget_deleted, widget.name), undoLabel)) {
                 scenesViewModel.restoreWidget(widget, scenesAtDeletion)
             }
         }
