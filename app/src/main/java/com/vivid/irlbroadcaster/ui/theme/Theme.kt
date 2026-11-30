@@ -51,6 +51,10 @@ internal val VividLightColorScheme = lightColorScheme(
     surfaceVariant = Color(0xFFDCE5DD),
     onSurfaceVariant = Color(0xFF404943),
     outline = Color(0xFF707973),
+    // Grenzlinien zwischen Flächen derselben Ebene (Divider, Chip-Ränder),
+    // Ton 80 des Neutral-Variant-Strahls — Material-Default waere das
+    // lavendelstichige #CAC4D0.
+    outlineVariant = Color(0xFFC0C9C1),
     // M3-Flächen-Rampe (Lowest → Highest) aus Vivids grünstichigem Neutral
     // abgeleitet: Hue/Chroma von `surfaceVariant` (#DCE5DD), Töne 100/96/94/92/90.
     // Ohne diese Rollen fallen alle `surfaceContainer*`-Verwendungen auf die
@@ -61,6 +65,17 @@ internal val VividLightColorScheme = lightColorScheme(
     surfaceContainer = Color(0xFFE7F0E8),
     surfaceContainerHigh = Color(0xFFE1EAE2),
     surfaceContainerHighest = Color(0xFFDCE5DD),
+    // Gedimmte/aufgehellte Extreme derselben Neutral-Rampe: `Dim` liegt
+    // zwischen Rampe und `inverseSurface` (Ton 87), `Bright` auf dem Wert der
+    // Fläche selbst (Ton 98) — Defaults waeren #DED8E1 / #FEF7FF.
+    surfaceDim = Color(0xFFD9E2DA),
+    surfaceBright = Color(0xFFFBFDF9),
+    // Umgekehrte Flächen (Snackbar, Tooltip): Ton 20 mit den hellen
+    // Gegenstuecken — Defaults (#313033/#F4EFF4) tragen den Lavendelstich.
+    inverseSurface = Color(0xFF2E3731),
+    inverseOnSurface = Color(0xFFEEF7EF),
+    // Ton 80 des Primary-Strahls (identisch zum Dark-Primary).
+    inversePrimary = Color(0xFF6BE59A),
 )
 
 internal val VividDarkColorScheme = darkColorScheme(
@@ -87,6 +102,8 @@ internal val VividDarkColorScheme = darkColorScheme(
     surfaceVariant = Color(0xFF404943),
     onSurfaceVariant = Color(0xFFC0C9C1),
     outline = Color(0xFF8A938C),
+    // Ton 30 des Neutral-Variant-Strahls (Default #49454F).
+    outlineVariant = Color(0xFF3F4842),
     // Gleiche Ableitung im Dunkeln (Hue/Chroma von #404943, Töne 6/13/15/20/25):
     // `Lowest` liegt knapp unter der Fläche (#191C1A), die übrigen vier darüber,
     // damit Karten und Sheets sich vom Hintergrund abheben.
@@ -95,6 +112,14 @@ internal val VividDarkColorScheme = darkColorScheme(
     surfaceContainer = Color(0xFF1F2822),
     surfaceContainerHigh = Color(0xFF2A322D),
     surfaceContainerHighest = Color(0xFF353D38),
+    // Ton 6 der Rampe (dunkler als die Fläche) bzw. Ton 24 (heller) —
+    // Defaults #141218 / #3B383E.
+    surfaceDim = Color(0xFF0B160F),
+    surfaceBright = Color(0xFF313A34),
+    // Umgekehrte Flächen: Ton 90/20 der Neutral-Rampe, Primary auf Ton 40.
+    inverseSurface = Color(0xFFDCE5DD),
+    inverseOnSurface = Color(0xFF2E3731),
+    inversePrimary = Color(0xFF006B3F),
 )
 
 /**
@@ -117,6 +142,10 @@ internal val VividAmoledColorScheme = VividDarkColorScheme.copy(
     surfaceContainerHighest = Color(0xFF252925),
     outline = Color(0xFF545D56),
     outlineVariant = Color(0xFF3F4842),
+    // Rein schwarze gedimmte Fläche; `Bright` bleibt knapp über den Containern,
+    // damit Sheets auf AMOLED nicht in Schwarz verschwinden.
+    surfaceDim = Color(0xFF000000),
+    surfaceBright = Color(0xFF1B1E1B),
 )
 
 /**

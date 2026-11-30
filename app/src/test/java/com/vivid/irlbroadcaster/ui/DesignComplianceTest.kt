@@ -361,6 +361,107 @@ class DesignComplianceTest {
         }
     }
 
+    // --- Weitere M3-Rollen (Grenzlinien, gedimmte/umgekehrte Flächen) ---
+
+    /**
+     * Die übrigen Rollen, die Material als lavendelstichige Defaults mitbringt
+     * (`outlineVariant` #CAC4D0, `surfaceDim` #DED8E1, `inverse*` #313033 …).
+     * `outlineVariant` zieht Divider und Chip-Ränder, `surfaceDim`/`surfaceBright`
+     * die gedimmten/aufgehellten Extreme, `inverse*` Snackbar und Tooltip.
+     */
+    private fun edgeRoles(scheme: ColorScheme): List<Pair<String, Color>> = listOf(
+        "outlineVariant" to scheme.outlineVariant,
+        "surfaceDim" to scheme.surfaceDim,
+        "surfaceBright" to scheme.surfaceBright,
+        "inverseSurface" to scheme.inverseSurface,
+        "inverseOnSurface" to scheme.inverseOnSurface,
+        "inversePrimary" to scheme.inversePrimary,
+    )
+
+    /**
+     * Keine dieser Rollen darf die Material-Baseline tragen — dieselbe Mechanik
+     * wie beim `surfaceContainer`-Test: verglichen wird gegen
+     * [lightColorScheme]/[darkColorScheme] selbst, damit ein material3-Update
+     * den Test nicht still entwerten kann.
+     */
+    @Test
+    fun `Weitere M3-Rollen weichen von der Material-3-Baseline ab`() {
+        listOf(
+            Triple("Light", VividLightColorScheme, lightColorScheme()),
+            Triple("Dark", VividDarkColorScheme, darkColorScheme()),
+            Triple("AMOLED", VividAmoledColorScheme, darkColorScheme()),
+        ).forEach { (name, scheme, baseline) ->
+            edgeRoles(scheme).zip(edgeRoles(baseline)).forEach { (vivid, materialDefault) ->
+                assertNotEquals(
+                    "❌ $name/${vivid.first} traegt die Material-3-Baseline-Farbe " +
+                        "#${materialDefault.second.toHexString()} — die Rolle ist nicht aus " +
+                        "Vivids Neutralen abgeleitet",
+                    materialDefault.second,
+                    vivid.second,
+                )
+            }
+        }
+    }
+
+    /**
+     * `Dim` liegt nicht über der Fläche, `Bright` nicht darunter (AMOLED: Dim
+     * gleich der schwarzen Fläche). Damit bleibt die Rampe „gedimmt → Fläche →
+     * aufgehellt“ in allen Modi monoton.
+     */
+    @Test
+    fun `surfaceDim und surfaceBright liegen um die Flaeche`() {
+        listOf(
+            "Light" to VividLightColorScheme,
+            "Dark" to VividDarkColorScheme,
+            "AMOLED" to VividAmoledColorScheme,
+        ).forEach { (name, scheme) ->
+            val surface = scheme.surface.relativeLuminance()
+            assertTrue(
+                "❌ $name: surfaceDim (#${scheme.surfaceDim.toHexString()}) muss dunkler " +
+                    "oder gleich surface (#${scheme.surface.toHexString()}) sein",
+                scheme.surfaceDim.relativeLuminance() <= surface,
+            )
+            assertTrue(
+                "❌ $name: surfaceBright (#${scheme.surfaceBright.toHexString()}) muss heller " +
+                    "oder gleich surface (#${scheme.surface.toHexString()}) sein",
+                scheme.surfaceBright.relativeLuminance() >= surface,
+            )
+        }
+    }
+
+    /**
+     * Text auf der gedimmten Fläche und die umgekehrte Familie (Snackbar,
+     * Tooltip) müssen WCAG AA halten; `inversePrimary` ist dort die
+     * Aktionsfarbe (3:1 für Nicht-Text-Kontrast).
+     */
+    @Test
+    fun `Dim- und Inverse-Flaechen halten WCAG AA`() {
+        listOf(
+            "Light" to VividLightColorScheme,
+            "Dark" to VividDarkColorScheme,
+            "AMOLED" to VividAmoledColorScheme,
+        ).forEach { (name, scheme) ->
+            assertContrast(
+                scheme.onSurface,
+                scheme.surfaceDim,
+                4.5,
+                "$name: onSurface auf surfaceDim",
+            )
+            assertContrast(
+                scheme.inverseOnSurface,
+                scheme.inverseSurface,
+                4.5,
+                "$name: inverseOnSurface auf inverseSurface",
+            )
+            assertContrast(
+                scheme.inversePrimary,
+                scheme.inverseSurface,
+                3.0,
+                "$name: inversePrimary auf inverseSurface (WCAG 1.4.11)",
+            )
+        }
+    }
+
     // --- Accessibility Contrast Tests (Large Text 3:1) ---
 
     @Test
