@@ -170,13 +170,31 @@ private fun SceneWidgetLibrary(
         scrollState = scroll, snackbarHostState = snackbarHostState,
     ) {
         Text(stringResource(StreamingR.string.scene_bar_title), style = MaterialTheme.typography.titleLarge)
-        SceneItemsList(scenes, { it.id }, { it.name }, { it.enabled }, ::deleteSceneWithUndo,
-            scroll, onOpen = { onScene(it) },
-            onToggle = { id, enabled -> scenes.find { it.id == id }?.let { scenesViewModel.updateScene(it.copy(enabled = enabled)) } },
-            onReorder = scenesViewModel::reorderScenes)
         val newName = stringResource(StreamingR.string.scene_default_name, scenes.size + 1)
-        OutlinedButton(onClick = { scenesViewModel.saveScene(newName) }, enabled = initialized, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.scene_widget_add_scene))
+        if (scenes.isEmpty()) {
+            // Leerer Zustand mit primärer Aktion: der Hinweis nennt den Weg,
+            // der Button führt ihn aus — statt einer Liste, die nichts zeigt.
+            Text(
+                stringResource(StreamingR.string.scene_empty_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("scene_empty_state"),
+            )
+            Button(
+                onClick = { scenesViewModel.saveScene(newName) },
+                enabled = initialized,
+                modifier = Modifier.fillMaxWidth().testTag("scene_empty_action"),
+            ) {
+                Text(stringResource(R.string.scene_widget_add_scene))
+            }
+        } else {
+            SceneItemsList(scenes, { it.id }, { it.name }, { it.enabled }, ::deleteSceneWithUndo,
+                scroll, onOpen = { onScene(it) },
+                onToggle = { id, enabled -> scenes.find { it.id == id }?.let { scenesViewModel.updateScene(it.copy(enabled = enabled)) } },
+                onReorder = scenesViewModel::reorderScenes)
+            OutlinedButton(onClick = { scenesViewModel.saveScene(newName) }, enabled = initialized, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.scene_widget_add_scene))
+            }
         }
         Text(stringResource(R.string.scene_widget_library), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.scene_widget_library_hint),

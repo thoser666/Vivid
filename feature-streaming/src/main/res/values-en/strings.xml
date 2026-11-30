@@ -91,6 +91,7 @@
     <string name="replay_library_title">Replays</string>
     <string name="replay_library_back">Back</string>
     <string name="replay_library_empty">No replays yet — start a recording with the record button on the streaming screen.</string>
+    <string name="replay_library_empty_action">Go to the streaming screen</string>
     <string name="replay_library_play">Play</string>
     <string name="replay_library_share">Share</string>
     <string name="replay_use_as_source">Use as stream source</string>

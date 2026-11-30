@@ -310,6 +310,8 @@
     <string name="logs_redacted_note">The app logs of the configured retention period (daily rotation). Stream keys, passwords and tokens are automatically redacted — sensitive data never leaves the device in plain text.</string>
     <string name="logs_empty">No logs yet — start a stream or use the app to collect entries.</string>
     <string name="logs_cleared">Logs cleared</string>
+    <string name="logs_empty_reset_filters">Reset filters</string>
+    <string name="logs_empty_reload">Refresh</string>
     <string name="undo_action">Undo</string>
     <string name="scene_deleted">Scene “%1$s” deleted</string>
     <string name="widget_deleted">Widget “%1$s” removed</string>

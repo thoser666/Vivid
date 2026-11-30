@@ -267,6 +267,27 @@ class SettingsLogsViewModelTest {
     }
 
     @Test
+    fun `resetFilters setzt Such- und Fehlerfilter zurueck`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val buffer = LogBuffer()
+        buffer.add(entry("nur-info"))
+        buffer.add(entry("echter-fehler", level = LogLevel.ERROR))
+        val viewModel = createViewModel(buffer, LogStore(File("unused")))
+        advanceUntilIdle()
+        viewModel.toggleErrorsOnly()
+        viewModel.setSearchQuery("nur")
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.entries.isEmpty())
+
+        viewModel.resetFilters()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.errorsOnly)
+        assertEquals("", viewModel.uiState.value.searchQuery)
+        assertEquals(2, viewModel.uiState.value.entries.size)
+    }
+
+    @Test
     fun `undoClearLogs holt Puffer und Store zurueck`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val buffer = LogBuffer()

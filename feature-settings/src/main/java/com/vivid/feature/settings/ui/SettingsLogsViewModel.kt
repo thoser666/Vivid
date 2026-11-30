@@ -115,6 +115,17 @@ class SettingsLogsViewModel @Inject constructor(
         searchQuery.value = query
     }
 
+    /** Setzt Such- und Fehlerfilter zurück (Aktion des leeren Zustands). */
+    fun resetFilters() {
+        errorsOnly.value = false
+        searchQuery.value = ""
+    }
+
+    /** Liest die Tagesdateien neu ein (Aktion des leeren Zustands ohne Filter). */
+    fun reload() {
+        viewModelScope.launch { history.value = logStore.load(retention.value) }
+    }
+
     /**
      * Leert Puffer + persistierte Logs (alle Tage) und merkt sich den Stand
      * für [undoClearLogs]. Der Schnappschuss ist die **vollständige** Menge aus

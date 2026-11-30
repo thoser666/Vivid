@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
@@ -104,11 +105,30 @@ fun ReplayLibraryScreen(
                     modifier = Modifier.align(Alignment.Center),
                 )
 
-                uiState.items.isEmpty() -> Text(
-                    text = stringResource(R.string.replay_library_empty),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.align(Alignment.Center),
-                )
+                uiState.items.isEmpty() -> Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(VividSpacing.x4),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(VividSpacing.x3),
+                ) {
+                    Text(
+                        text = stringResource(R.string.replay_library_empty),
+                        style = MaterialTheme.typography.bodyLarge,
+                        textAlign = TextAlign.Center,
+                    )
+                    // Der leere Zustand nennt den naechsten Schritt und fuehrt
+                    // ihn auch aus (Aufnahme startet im Streaming-Screen).
+                    FilledTonalButton(onClick = { navController.popBackStack() }) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(VividSizes.iconSm),
+                        )
+                        Spacer(Modifier.width(VividSpacing.x1))
+                        Text(stringResource(R.string.replay_library_empty_action))
+                    }
+                }
 
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),

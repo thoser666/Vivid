@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.vivid.core.data.AppSettings
@@ -275,6 +276,37 @@ class SettingsSubScreensRobolectricTest {
         composeRule.onAllNodesWithText("Errors & crashes")[0].performClick()
         composeRule.waitUntil(5_000) { viewModel.uiState.value.errorsOnly }
         org.junit.Assert.assertTrue(viewModel.uiState.value.errorsOnly)
+    }
+
+    @Test
+    fun `empty logs state offers reset filters when a filter hides every entry`() {
+        val viewModel = mockk<SettingsLogsViewModel>(relaxed = true) {
+            every { uiState } returns MutableStateFlow(LogsUiState(searchQuery = "nichts"))
+        }
+
+        composeRule.setContent { SettingsLogsScreen(onBack = {}, viewModel = viewModel) }
+        composeRule.onNodeWithTag("logs_empty_action").assertExists()
+        composeRule.onNodeWithText("Reset filters").assertExists()
+        composeRule.onNodeWithTag("logs_empty_action")
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
+
+        verify(exactly = 1) { viewModel.resetFilters() }
+        verify(exactly = 0) { viewModel.reload() }
+    }
+
+    @Test
+    fun `empty logs state refreshes the day files when no filter is active`() {
+        val viewModel = mockk<SettingsLogsViewModel>(relaxed = true) {
+            every { uiState } returns MutableStateFlow(LogsUiState())
+        }
+
+        composeRule.setContent { SettingsLogsScreen(onBack = {}, viewModel = viewModel) }
+        composeRule.onNodeWithText("Refresh").assertExists()
+        composeRule.onNodeWithTag("logs_empty_action")
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
+
+        verify(exactly = 1) { viewModel.reload() }
+        verify(exactly = 0) { viewModel.resetFilters() }
     }
 
     // Streaming profile navigation is covered by StreamProfilesScreenTest.

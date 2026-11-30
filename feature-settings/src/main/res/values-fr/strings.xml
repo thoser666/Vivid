@@ -311,6 +311,8 @@
     <string name="logs_redacted_note">Les journaux de l’application sur la durée de conservation configurée (rotation quotidienne). Clés de streaming, mots de passe et jetons sont automatiquement masqués — les données sensibles ne quittent jamais l’appareil en clair.</string>
     <string name="logs_empty">Aucun journal pour l’instant — démarre un stream ou utilise l’application pour collecter des entrées.</string>
     <string name="logs_cleared">Journaux effacés</string>
+    <string name="logs_empty_reset_filters">Réinitialiser les filtres</string>
+    <string name="logs_empty_reload">Actualiser</string>
     <string name="undo_action">Annuler</string>
     <string name="scene_deleted">Scène « %1$s » supprimée</string>
     <string name="widget_deleted">Widget « %1$s » retiré</string>

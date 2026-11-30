@@ -92,6 +92,7 @@
     <string name="replay_library_title">Replays</string>
     <string name="replay_library_back">Retour</string>
     <string name="replay_library_empty">Aucun replay pour le moment — lance un enregistrement via le bouton d\'enregistrement de l\'écran de streaming.</string>
+    <string name="replay_library_empty_action">Aller à l\'écran de streaming</string>
     <string name="replay_library_play">Lire</string>
     <string name="replay_library_share">Partager</string>
     <string name="replay_use_as_source">Utiliser comme source de flux</string>

@@ -155,6 +155,16 @@ class ScenesWidgetsScreenTest {
         composeRule.onNodeWithText(IMAGE_WIDGET_NAME).assertIsDisplayed()
     }
 
+    @Test fun `empty scene list shows a hint and a primary create action`() {
+        scenes.value = emptyList()
+        open()
+        composeRule.onNodeWithTag("scene_empty_state").assertExists()
+        composeRule.onNodeWithTag("scene_empty_action")
+            .assertExists()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
+        verify { vm.saveScene("Scene 1") }
+    }
+
     @Test fun `scene dropdown attaches an existing widget without duplicating the library`() {
         open()
         composeRule.onNodeWithText("Scene B").performClick()

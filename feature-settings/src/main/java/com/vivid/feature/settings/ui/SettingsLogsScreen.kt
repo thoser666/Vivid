@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -150,7 +151,13 @@ fun SettingsLogsScreen(
                 )
             }
 
-            LogList(logs = state.entries, modifier = Modifier.weight(1f))
+            LogList(
+                logs = state.entries,
+                filtersActive = state.errorsOnly || state.searchQuery.isNotBlank(),
+                onResetFilters = viewModel::resetFilters,
+                onReload = viewModel::reload,
+                modifier = Modifier.weight(1f),
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -258,15 +265,38 @@ private fun RetentionField(
     }
 }
 
+/**
+ * Log-Liste inkl. leerem Zustand mit primärer Aktion: sind Filter aktiv,
+ * bietet er „Filter zurücksetzen“ (sonst bliebe der Nutzer auf einer leeren
+ * Suche sitzen); ohne Filter liest „Aktualisieren“ die Tagesdateien neu ein,
+ * etwa nach dem Leeren oder einer Rotation.
+ */
 @Composable
-private fun LogList(logs: List<LogEntry>, modifier: Modifier = Modifier) {
+private fun LogList(
+    logs: List<LogEntry>,
+    filtersActive: Boolean,
+    onResetFilters: () -> Unit,
+    onReload: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     if (logs.isEmpty()) {
-        Text(
-            text = stringResource(R.string.logs_empty),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = modifier,
-        )
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
+            Text(
+                text = stringResource(R.string.logs_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FilledTonalButton(
+                onClick = if (filtersActive) onResetFilters else onReload,
+                modifier = Modifier.testTag("logs_empty_action"),
+            ) {
+                Text(
+                    stringResource(
+                        if (filtersActive) R.string.logs_empty_reset_filters else R.string.logs_empty_reload,
+                    ),
+                )
+            }
+        }
         return
     }
 

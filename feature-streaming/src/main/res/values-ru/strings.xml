@@ -93,6 +93,7 @@
     <string name="replay_library_title">Повторы</string>
     <string name="replay_library_back">Назад</string>
     <string name="replay_library_empty">Повторов пока нет. Чтобы начать запись, нажмите кнопку записи на экране трансляции.</string>
+    <string name="replay_library_empty_action">К экрану трансляции</string>
     <string name="replay_library_play">Воспроизвести</string>
     <string name="replay_library_share">Поделиться</string>
     <string name="replay_use_as_source">Использовать как источник потока</string>

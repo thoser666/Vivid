@@ -310,6 +310,8 @@
     <string name="logs_redacted_note">Die App-Logs der konfigurierten Vorhaltezeit (tägliche Rotation). Stream-Schlüssel, Passwörter und Tokens werden automatisch geschwärzt — sensible Daten verlassen das Gerät nie im Klartext.</string>
     <string name="logs_empty">Noch keine Logs vorhanden — starte einen Stream oder öffne die App, um Einträge zu sammeln.</string>
     <string name="logs_cleared">Logs geleert</string>
+    <string name="logs_empty_reset_filters">Filter zurücksetzen</string>
+    <string name="logs_empty_reload">Aktualisieren</string>
     <string name="undo_action">Rückgängig</string>
     <string name="scene_deleted">Szene „%1$s“ gelöscht</string>
     <string name="widget_deleted">Widget „%1$s“ entfernt</string>

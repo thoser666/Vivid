@@ -312,6 +312,8 @@
     <string name="logs_redacted_note">Журналы приложения хранятся заданное число дней и ежедневно обновляются. Ключи трансляции, пароли и токены автоматически скрываются.</string>
     <string name="logs_empty">Журналов пока нет — запустите трансляцию или используйте приложение для сбора записей.</string>
     <string name="logs_cleared">Журналы очищены</string>
+    <string name="logs_empty_reset_filters">Сбросить фильтры</string>
+    <string name="logs_empty_reload">Обновить</string>
     <string name="undo_action">Отменить</string>
     <string name="scene_deleted">Сцена «%1$s» удалена</string>
     <string name="widget_deleted">Виджет «%1$s» удалён</string>
