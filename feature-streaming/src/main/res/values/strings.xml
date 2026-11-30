@@ -126,6 +126,10 @@
     <string name="stream_error_no_host">Die Stream-URL enthält keinen gültigen Server-Host (z. B. rtmp://live.twitch.tv/app).</string>
     <string name="stream_error_no_key">Kein Stream-Key hinterlegt. Twitch, YouTube und Kick verlangen einen Key.</string>
     <string name="stream_error_srt_tls">TLS ist bei einer srt://-URL nicht anwendbar — die URL wird unverschlüsselt verwendet.</string>
+    <string name="streaming_preflight_title">Vor dem Start prüfen</string>
+    <string name="streaming_preflight_dismiss">Panel schließen</string>
+    <string name="streaming_preflight_encoder_cbr_mismatch">Encoder %1$s läuft %2$s, obwohl CBR angeboten wird.</string>
+    <string name="streaming_preflight_encoder_vbr_only">Encoder %1$s läuft %2$s — CBR wird nicht unterstützt.</string>
 
     <!-- A11y: Zustandstexte für die Streaming-Steuerungen (TalkBack) -->
     <string name="streaming_a11y_state_on">An</string>

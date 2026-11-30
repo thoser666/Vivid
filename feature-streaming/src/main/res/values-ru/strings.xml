@@ -128,6 +128,10 @@
     <string name="stream_error_no_host">URL-адрес потока не содержит допустимого хоста сервера (например, rtmp://live.twitch.tv/app).</string>
     <string name="stream_error_no_key">Не установлен ключ потока. Для Twitch, YouTube и Kick требуется ключ.</string>
     <string name="stream_error_srt_tls">TLS не применяется к URL-адресу srt:// — URL-адрес будет использоваться в незашифрованном виде.</string>
+    <string name="streaming_preflight_title">Проверка перед эфиром</string>
+    <string name="streaming_preflight_dismiss">Закрыть панель</string>
+    <string name="streaming_preflight_encoder_cbr_mismatch">Кодировщик %1$s работает в режиме %2$s, хотя CBR поддерживается.</string>
+    <string name="streaming_preflight_encoder_vbr_only">Кодировщик %1$s работает в режиме %2$s — CBR не поддерживается.</string>
 
     <!-- A11y: state descriptions for the streaming controls (TalkBack) -->
     <string name="streaming_a11y_state_on">Включено</string>

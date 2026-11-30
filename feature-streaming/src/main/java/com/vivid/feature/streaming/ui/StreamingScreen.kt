@@ -16,8 +16,11 @@ import android.view.ViewTreeObserver
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import com.vivid.core.ui.components.VividFilledIconButton
+import com.vivid.core.ui.components.VividIconButton
 import com.vivid.core.ui.theme.VividSizes
 import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.streaming.ui.scene.SceneEditorScreen
@@ -91,10 +95,10 @@ import androidx.navigation.NavController
 import com.vivid.core.ui.LocalWindowWidthClass
 import com.vivid.core.ui.adaptiveControlsMaxWidth
 import com.vivid.feature.chat.twitch.TwitchChannelViewModel
-import com.vivid.feature.streaming.ConfigIssueSeverity
 import com.vivid.feature.streaming.FocusMode
 import com.vivid.feature.streaming.ReplayState
-import com.vivid.feature.streaming.StreamConfigIssue
+import com.vivid.feature.streaming.PreflightFinding
+import com.vivid.feature.streaming.preflightFindings
 import com.vivid.feature.streaming.StreamTargetState
 import com.vivid.feature.streaming.StreamTargetStatus
 import com.vivid.feature.streaming.StreamingState
@@ -152,6 +156,7 @@ fun StreamingScreen(
     val measuredFps by streamingEngine.measuredEncoderFps.collectAsStateWithLifecycle()
     val streamStartedAtMs by streamingEngine.streamStartedAtMs.collectAsStateWithLifecycle()
     val cameraModeStatus by streamingEngine.cameraModeStatus.collectAsStateWithLifecycle()
+    val bitrateDiagnostics by streamingEngine.bitrateDiagnostics.collectAsStateWithLifecycle()
     val activeSourceKind by streamingEngine.activeSourceKind.collectAsStateWithLifecycle()
     val appSettings by viewModel.appSettings.collectAsStateWithLifecycle(com.vivid.core.data.AppSettings())
     val scenes by viewModel.scenes.collectAsStateWithLifecycle(emptyList())
@@ -164,10 +169,26 @@ fun StreamingScreen(
     fun showNotice(text: String, error: Boolean, source: String) {
         notice = PreviewNotice(text, error, source, ++noticeSequence)
     }
-    StreamConfigurationFeedback(startAttempted, startAttempt, configIssues, streamingState,
-        onMessage = { text, error -> showNotice(text, error, "configuration") },
-        onClear = { if (notice?.source == "configuration") notice = null },
-        onAttemptConsumed = { startAttempted = false })
+    // Der Selbst-Check bleibt als Panel stehen, statt nach drei Sekunden zu
+    // verschwinden: vor dem Go-Live schaut niemand auf ein kurzes Banner (#484).
+    // Der fehlende-URL-Befund erscheint erst nach einem Startversuch; sobald
+    // wieder eine URL existiert, gilt der Versuch als erledigt.
+    var preflightDismissed by remember { mutableStateOf(false) }
+    LaunchedEffect(configIssues) {
+        if (configIssues.none { it.messageRes == R.string.stream_error_no_url }) startAttempted = false
+    }
+    val preflightIssues = remember(configIssues, startAttempted) {
+        configIssues.filter { it.messageRes != R.string.stream_error_no_url || startAttempted }
+    }
+    val preflight = remember(preflightIssues, bitrateDiagnostics) {
+        preflightFindings(preflightIssues, bitrateDiagnostics)
+    }
+    LaunchedEffect(startAttempt) { if (startAttempt > 0) preflightDismissed = false }
+    // Auch im Failed-Zustand: dort steht die Encoder-Zeile noch, die den
+    // CBR/VBR-Widerspruch des zuletzt vorbereiteten Encoders erklaert (#429).
+    val showPreflight = preflight.isNotEmpty() && !preflightDismissed &&
+        (streamingState is StreamingState.Idle || streamingState is StreamingState.Preparing ||
+            streamingState is StreamingState.Failed)
     StreamSessionFeedback(cameraModeStatus, targetStates, streamingState, startAttempt) { text, error ->
         showNotice(text, error, "session")
     }
@@ -245,6 +266,13 @@ fun StreamingScreen(
                 ) {
                     notice?.let { message ->
                         TransientPreviewMessage(message, onDismiss = { if (notice == message) notice = null })
+                    }
+                    if (showPreflight) {
+                        StreamPreflightPanel(
+                            findings = preflight,
+                            onDismiss = { preflightDismissed = true },
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
                     }
                 }
                 Column(
@@ -865,6 +893,79 @@ private fun StreamStartButton(streamingState: StreamingState, onStop: () -> Unit
 
 }
 
+/**
+ * Vor-Go-Live-Panel (#484): zeigt die Befunde des Selbst-Checks und die
+ * Encoder-Modus-Zeile dauerhaft an, bis es geschlossen wird. Scrollbar und
+ * hoehenbegrenzt, damit es auch bei 200 % Systemschrift nicht ueber die
+ * Startleiste laeuft.
+ */
+@Composable
+internal fun StreamPreflightPanel(
+    findings: List<PreflightFinding>,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hasError = findings.any { it.isError }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .widthIn(max = OverlayMaxWidth)
+                .heightIn(max = maxHeight)
+                .testTag("stream_preflight_panel"),
+            shape = MaterialTheme.shapes.medium,
+            color = if (hasError) {
+                MaterialTheme.colorScheme.errorContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+            contentColor = if (hasError) {
+                MaterialTheme.colorScheme.onErrorContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = VividSpacing.x4, end = VividSpacing.x2, top = VividSpacing.x2, bottom = VividSpacing.x3),
+                verticalArrangement = Arrangement.spacedBy(VividSpacing.x2),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.streaming_preflight_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    VividIconButton(
+                        icon = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.streaming_preflight_dismiss),
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("stream_preflight_dismiss"),
+                    )
+                }
+                findings.forEach { finding ->
+                    Row(
+                        modifier = Modifier.testTag("stream_preflight_issue"),
+                        horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Icon(
+                            imageVector = if (finding.isError) Icons.Filled.ErrorOutline else Icons.Filled.WarningAmber,
+                            contentDescription = null,
+                            modifier = Modifier.size(VividSizes.iconSm),
+                        )
+                        Text(
+                            text = resolveFindingText(finding),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 internal data class PreviewNotice(val text: String, val isError: Boolean, val source: String, val sequence: Int)
 
 /** Local, bounded feedback: it cannot cover the top buttons or the bottom selectors. */
@@ -1007,30 +1108,6 @@ private fun rememberStreamStartAction(
     }
 
     return ::requestPermissionsAndStart
-}
-
-@Composable
-private fun StreamConfigurationFeedback(
-    startAttempted: Boolean,
-    startAttempt: Int,
-    configIssues: List<StreamConfigIssue>,
-    streamingState: StreamingState,
-    onMessage: (String, Boolean) -> Unit,
-    onClear: () -> Unit,
-    onAttemptConsumed: () -> Unit,
-) {
-    val issues = configIssues.filter { it.messageRes != R.string.stream_error_no_url || startAttempted }
-    val message = issues.map { resolveIssueText(it) }.joinToString("\n")
-    // Consuming an attempt must not re-open the same message on the next recomposition.
-    LaunchedEffect(configIssues, streamingState, startAttempt) {
-        if (issues.isNotEmpty() && streamingState !is StreamingState.Streaming && streamingState !is StreamingState.Failed) {
-            onMessage(message, issues.any { it.severity == ConfigIssueSeverity.ERROR })
-            onAttemptConsumed()
-        } else {
-            onClear()
-            if (streamingState !is StreamingState.Idle) onAttemptConsumed()
-        }
-    }
 }
 
 @Composable
@@ -1190,7 +1267,7 @@ private const val TWITCH_REFRESH_INTERVAL_MS = 30_000L
 
 /** Löst einen Selbst-Check-Befund in die lokalisierte Meldung auf. */
 @Composable
-private fun resolveIssueText(issue: StreamConfigIssue): String {
-    val prefix = if (issue.prefixRes != 0) stringResource(issue.prefixRes) else ""
-    return prefix + stringResource(issue.messageRes, *issue.formatArgs.toTypedArray())
+private fun resolveFindingText(finding: PreflightFinding): String {
+    val prefix = if (finding.prefixRes != 0) stringResource(finding.prefixRes) else ""
+    return prefix + stringResource(finding.messageRes, *finding.formatArgs.toTypedArray())
 }

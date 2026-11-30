@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import com.vivid.core.ui.LocalWindowWidthClass
 import com.vivid.feature.chat.twitch.TwitchChannelUiState
@@ -66,6 +67,9 @@ private const val STOP_STREAM_LABEL = "Stop Streaming"
 private const val STOP_CONFIRM_LABEL = "Stop streaming?"
 private const val SETTINGS_BUTTON_TAG = "open_settings"
 private const val PREVIEW_NOTICE_TAG = "stream_preview_message"
+private const val PREFLIGHT_PANEL_TAG = "stream_preflight_panel"
+private const val PREFLIGHT_DISMISS_TAG = "stream_preflight_dismiss"
+private const val PREFLIGHT_ISSUE_TAG = "stream_preflight_issue"
 private const val CONNECTION_REFUSED = "connection refused"
 private const val SETTINGS_ROUTE = "settings_route"
 private const val CONTROLS_MENU_TAG = "controls_menu"
@@ -508,7 +512,7 @@ class StreamingScreenRobolectricTest {
     }
 
     @Test
-    fun `missing url is hidden until start and can be dismissed`() {
+    fun `missing url is hidden until start and then stays in the preflight panel`() {
         configIssues.value = listOf(
             com.vivid.feature.streaming.StreamConfigIssue(
                 com.vivid.feature.streaming.ConfigIssueSeverity.ERROR,
@@ -516,16 +520,87 @@ class StreamingScreenRobolectricTest {
             ),
         )
         setContent()
-        val warning = MISSING_URL_MESSAGE
-        composeRule.onNodeWithText(warning).assertDoesNotExist()
+        composeRule.onNodeWithText(MISSING_URL_MESSAGE).assertDoesNotExist()
         composeRule.onNodeWithTag(CONTROLS_BUTTON_TAG).assertIsDisplayed()
         composeRule.onNodeWithText(START_STREAMING_LABEL).performClick()
-        composeRule.onNodeWithText(warning).assertIsDisplayed()
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertIsDisplayed()
+        composeRule.onAllNodesWithTag(PREFLIGHT_ISSUE_TAG).assertCountEquals(1)
+        composeRule.onNodeWithText(MISSING_URL_MESSAGE).assertIsDisplayed()
         verify(exactly = 0) { viewModel.startStream() }
-        composeRule.onNodeWithTag(PREVIEW_NOTICE_TAG).performTouchInput { click() }
-        composeRule.onNodeWithText(warning).assertDoesNotExist()
+        // Kein Drei-Sekunden-Banner mehr: das Panel bleibt stehen.
+        composeRule.mainClock.advanceTimeBy(6_000)
+        composeRule.onNodeWithText(MISSING_URL_MESSAGE).assertIsDisplayed()
+        composeRule.onNodeWithTag(PREFLIGHT_DISMISS_TAG).performClick()
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertDoesNotExist()
         composeRule.onNodeWithText(START_STREAMING_LABEL).performClick()
-        composeRule.onNodeWithText(warning).assertIsDisplayed()
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun `warnings stay visible in the panel and do not block the start`() {
+        configIssues.value = listOf(
+            com.vivid.feature.streaming.StreamConfigIssue(
+                com.vivid.feature.streaming.ConfigIssueSeverity.WARNING,
+                com.vivid.feature.streaming.R.string.stream_error_no_key,
+            ),
+        )
+        grantRecordingPermissions()
+        org.robolectric.Shadows.shadowOf(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>())
+            .grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        setContent()
+
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText(NO_KEY_MESSAGE).assertIsDisplayed()
+        composeRule.onNodeWithText(START_STREAMING_LABEL).performClick()
+        verify(exactly = 1) { viewModel.startStream() }
+    }
+
+    @Test
+    fun `the panel surfaces a CBR mismatch the app only logged before`() {
+        every { engine.bitrateDiagnostics } returns MutableStateFlow(
+            com.vivid.feature.streaming.EncoderBitrateDiagnostics(
+                "c2.exynos.h264.encoder",
+                com.vivid.feature.streaming.EncoderBitrateMode.VBR,
+                cbrSupported = true,
+                targetKbps = 2_000,
+            ),
+        )
+        setContent()
+
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText(ENCODER_MISMATCH_MESSAGE).assertIsDisplayed()
+    }
+
+    @Test
+    fun `the encoder row survives a failed start`() {
+        every { engine.bitrateDiagnostics } returns MutableStateFlow(
+            com.vivid.feature.streaming.EncoderBitrateDiagnostics(
+                "c2.exynos.h264.encoder",
+                com.vivid.feature.streaming.EncoderBitrateMode.VBR,
+                cbrSupported = true,
+                targetKbps = 2_000,
+            ),
+        )
+        streamingState.value = StreamingState.Failed("connection refused")
+        setContent()
+
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText(ENCODER_MISMATCH_MESSAGE).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a CBR encoder adds no preflight panel`() {
+        every { engine.bitrateDiagnostics } returns MutableStateFlow(
+            com.vivid.feature.streaming.EncoderBitrateDiagnostics(
+                "c2.qti.hevc.encoder",
+                com.vivid.feature.streaming.EncoderBitrateMode.CBR,
+                cbrSupported = true,
+                targetKbps = 2_000,
+            ),
+        )
+        setContent()
+
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertDoesNotExist()
     }
 
     @Test
@@ -539,11 +614,11 @@ class StreamingScreenRobolectricTest {
         val missingUrlIssues = configIssues.value
         setContent()
         composeRule.onNodeWithText(START_STREAMING_LABEL).performClick()
-        composeRule.onNodeWithText(MISSING_URL_MESSAGE).assertIsDisplayed()
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertIsDisplayed()
         composeRule.runOnIdle { configIssues.value = emptyList() }
-        composeRule.onNodeWithText(MISSING_URL_MESSAGE).assertDoesNotExist()
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertDoesNotExist()
         composeRule.runOnIdle { configIssues.value = missingUrlIssues }
-        composeRule.onNodeWithText(MISSING_URL_MESSAGE).assertDoesNotExist()
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertDoesNotExist()
     }
 
     @Test
@@ -589,12 +664,12 @@ class StreamingScreenRobolectricTest {
             com.vivid.feature.streaming.StreamConfigIssue(com.vivid.feature.streaming.ConfigIssueSeverity.ERROR,
                 com.vivid.feature.streaming.R.string.stream_error_no_host))
         setContent()
-        val banner = composeRule.onNodeWithTag(PREVIEW_NOTICE_TAG).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val banner = composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val top = listOf(CONTROLS_BUTTON_TAG, SETTINGS_BUTTON_TAG).map { composeRule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
         val bottom = listOf(ZOOM_PICKER_TAG, SCENE_PICKER_TAG, "stream_start_stop")
             .map { composeRule.onNodeWithTag(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot }
-        org.junit.Assert.assertTrue("Message covers top controls", top.all { banner.top >= it.bottom })
-        org.junit.Assert.assertTrue("Message covers bottom controls", bottom.all { banner.bottom <= it.top })
+        org.junit.Assert.assertTrue("Panel covers top controls", top.all { banner.top >= it.bottom })
+        org.junit.Assert.assertTrue("Panel covers bottom controls", bottom.all { banner.bottom <= it.top })
         grantRecordingPermissions()
         org.robolectric.Shadows.shadowOf(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>())
             .grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -798,6 +873,9 @@ class StreamingScreenRobolectricTest {
         private const val SCENES_PANEL_TAG = "scenes_panel"
         private const val RECORD_ITEM_TAG = "replay_record"
         private const val MISSING_URL_MESSAGE = "No stream URL configured. Please add it in the settings."
+        private const val NO_KEY_MESSAGE = "No stream key set. Twitch, YouTube and Kick require a key."
+        private const val ENCODER_MISMATCH_MESSAGE =
+            "Encoder c2.exynos.h264.encoder runs VBR although CBR is advertised."
         private const val STREAM_URL = "rtmp://a.example/live"
         private const val CAMERA_PANEL_TAG = "camera_controls_panel"
         private const val ZONES_LABEL = "Zones"
