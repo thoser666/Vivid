@@ -71,18 +71,34 @@ jobs:
         run: |
           # Retry nur bei CLI-/Backend-Fehlern (Exit 2/3) — echte Befunde
           # (Exit 1) brechen sofort ab, damit kein Befund verschluckt wird.
+          # Auth-Fehler (SNYK-0005/401) sind NICHT transient: ein Snyk-PAT ist
+          # max. 90 Tage gültig (das Secret vom 28.08.2026 lief am 28.11. ab) —
+          # sofortiger Abbruch mit Rotationsanweisung statt 3 sinnloser Retries.
           max_attempts=3
           attempt=1
           delay=30
           rc=0
+          auth=0
+          log="${RUNNER_TEMP:-/tmp}/snyk-test.log"
           while true; do
-            snyk test --all-projects \
+            # Kein nacktes `snyk test; rc=$?`: der Step läuft unter `bash -e`,
+            # ein Exit 2 beendete ihn sofort — die Retry-Schleife lief nie und
+            # snyk_test_rc blieb leer (Run 46642947630). `if` fängt den Exit.
+            if snyk test --all-projects \
               --exclude=build,.gradle \
               --policy-path="$GITHUB_WORKSPACE/.snyk" \
               --severity-threshold=high \
-              --sarif-file-output=./snyk-results.sarif
-            rc=$?
+              --sarif-file-output=./snyk-results.sarif > "$log" 2>&1; then
+              rc=0
+            else
+              rc=$?
+            fi
+            cat "$log"
             if [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ]; then
+              break
+            fi
+            if grep -qE 'SNYK-(CLI-)?0005|Authentication error|401 Unauthorized' "$log"; then
+              auth=1
               break
             fi
             if [ "$attempt" -ge "$max_attempts" ]; then
@@ -93,7 +109,11 @@ jobs:
             attempt=$((attempt + 1))
             delay=$((delay * 2))
           done
-          echo "snyk_test_rc=$rc" >> "$GITHUB_OUTPUT"
+          {
+            echo "snyk_test_rc=$rc"
+            echo "snyk_attempts=$attempt"
+            echo "snyk_auth=$auth"
+          } >> "$GITHUB_OUTPUT"
           exit "$rc"
 
       # GitHub akzeptiert seit Ende September 2026 keine SARIF-Datei mit
@@ -147,14 +167,20 @@ jobs:
         if: steps.snyk-test.outcome == 'failure'
         env:
           SNYK_TEST_RC: ${{ steps.snyk-test.outputs.snyk_test_rc }}
+          SNYK_ATTEMPTS: ${{ steps.snyk-test.outputs.snyk_attempts }}
+          SNYK_AUTH: ${{ steps.snyk-test.outputs.snyk_auth }}
         run: |
-          # Exit 1 (Snyk-Konvention) = Befunde >= severity-threshold -> rot.
-          # Exit 2/3 = CLI-/Backend-Fehler: nach 3 Retry-Versuchen weiterhin
-          # vorhanden -> rot (sichtbar), aber SARIF bleibt fehlend.
+          # Exit 1 = Befunde >= severity-threshold -> rot. snyk_auth=1 = SNYK-0005/
+          # 401 (abgelaufenes PAT, max. 90 Tage) -> Rotationsanweisung statt der
+          # irreführenden „nach 3 Retries"-Meldung. Sonst CLI-Fehler nach
+          # $SNYK_ATTEMPTS Versuchen.
           if [ "$SNYK_TEST_RC" = "1" ]; then
             echo "Snyk hat hochkritische Schwachstellen gefunden (Exit 1)." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$SNYK_AUTH" = "1" ]; then
+            echo "::error::Snyk-Authentifizierung fehlgeschlagen (SNYK-0005, 401): SNYK_TOKEN ist ungültig oder abgelaufen (Snyk-PAT max. 90 Tage). Neuen Token unter https://app.snyk.io/account/personal-access-tokens erzeugen und Secret rotieren: gh secret set SNYK_TOKEN"
+            echo "Snyk-Auth-Fehler: SNYK_TOKEN ungültig/abgelaufen — Token neu erzeugen (max. 90 Tage) und Secret rotieren." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "Snyk CLI-Fehler nach 3 Retries persistiert (Exit $SNYK_TEST_RC)." >> "$GITHUB_STEP_SUMMARY"
+            echo "Snyk CLI-Fehler (Exit ${SNYK_TEST_RC:-unbekannt}) nach ${SNYK_ATTEMPTS:-?} Versuch(en) persistiert." >> "$GITHUB_STEP_SUMMARY"
           fi
           exit 1
 
@@ -183,15 +209,27 @@ jobs:
 
       - name: Run Snyk monitor
         run: |
+          # `rc=$?` NACH dem `if` liefert immer 0 (Run 46642947630 log „Exit 0");
+          # der Exit wird im else-Zweig festgehalten. Auth-Fehler (SNYK-0005/401)
+          # sind nicht transient und brechen sofort ab.
           max_attempts=3
           attempt=1
           delay=30
+          rc=0
+          log="${RUNNER_TEMP:-/tmp}/snyk-monitor.log"
           while [ "$attempt" -le "$max_attempts" ]; do
             if snyk monitor --all-projects --exclude=build,.gradle \
-                --policy-path="$GITHUB_WORKSPACE/.snyk"; then
+                --policy-path="$GITHUB_WORKSPACE/.snyk" > "$log" 2>&1; then
+              cat "$log"
               exit 0
+            else
+              rc=$?
+              cat "$log"
             fi
-            rc=$?
+            if grep -qE 'SNYK-(CLI-)?0005|Authentication error|401 Unauthorized' "$log"; then
+              echo "::error::Snyk-Authentifizierung fehlgeschlagen (SNYK-0005, 401): SNYK_TOKEN ist ungültig oder abgelaufen — Token neu erzeugen (max. 90 Tage) und Secret rotieren: gh secret set SNYK_TOKEN"
+              exit 1
+            fi
             if [ "$attempt" -ge "$max_attempts" ]; then
               echo "Snyk monitor nach $max_attempts Versuchen fehlgeschlagen (Exit $rc)."
               exit 1
