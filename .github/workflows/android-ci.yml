@@ -114,6 +114,12 @@ jobs:
       - name: Test changelog script
         run: bash scripts/test_update_changelog.sh
 
+      # Changelog-Automation (Workflow-Vertrag) — ein offener Bot-PR wird
+      # weitergeführt statt pro Release neu angelegt (#459/#487); Verhaltensprobe
+      # in einer Git-Sandbox mit gestubbtem gh.
+      - name: Test changelog automation workflow
+        run: bash scripts/test_changelog_automation_workflow.sh
+
       # Pre-Push-Gate (bash) — Dry-Run: alle Checks müssen aufgelistet sein
       - name: Test pre-push gate script
         run: bash scripts/test_pre_push.sh
