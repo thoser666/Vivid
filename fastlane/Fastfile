@@ -6,6 +6,7 @@ require_relative "stage_suffix"
 require_relative "release_safety"
 require_relative "build_retry"
 require_relative "sha256sums"
+require_relative "fdroid_metadata"
 
 # Projektstamm CWD-unabhaengig ableiten: fastlane setzt CWD auf fastlane/,
 # die FastlaneFolder-Ableitung liefert dann "./" - ein einstelliger
@@ -28,6 +29,66 @@ def release_artifact_path(path, root = fastlane_repo_root)
   return path if Pathname.new(path).absolute?
   File.expand_path(path, root)
 end
+# F-Droid-Metadata nachziehen (fdroid/metadata/com.vivid.foss.yml).
+# Der Builds-Block wurde bis 2026-11-23 von Hand gepflegt und stand deshalb noch
+# auf 0.5.20-beta, obwohl 0.5.49-beta laengst veroeffentlicht war; der Kommentar
+# in der yml nannte eine Lane `release_live`, die es nie gab. Jetzt schreibt die
+# Tag-erzeugende Lane den Eintrag selbst — VOR dem Tag-Push, damit der Commit im
+# Tag liegt und die Metadata genau den Baum beschreibt, den fdroidserver auscheckt.
+def record_fdroid_metadata!(tag)
+  # cwd ist beim Lane-Lauf das Fastfile-Verzeichnis (`fastlane/`), nicht der
+  # Projektstamm: ein relatives Pathspec loest dort zu `fastlane/fdroid/...` auf
+  # und git bricht mit 128 ab (`fatal: pathspec ... did not match any files`) —
+  # genau das passierte im ersten echten Lane-Lauf v0.5.50-beta am 2026-11-25,
+  # nachdem `record!` die Datei korrekt geschrieben hatte (Aenderung lag danach
+  # uncommittet im Baum, Tag wurde keiner gesetzt). Deshalb ALLE Git-Aufrufe mit
+  # `-C <root>`; der Selbsttest `scripts/test_fdroid_metadata_update.rb` (T9)
+  # haelt das fest, weil ein Test des Updaters allein diese Verdrahtung nicht
+  # abdeckt.
+  root = fastlane_repo_root
+  result = FdroidMetadata.record!(root, tag)
+  unless result[:changed]
+    UI.message("F-Droid-Metadata: #{tag} steht bereits im Builds-Block — nichts zu tun")
+    return false
+  end
+  added = result[:entry]
+  UI.message("F-Droid-Metadata: #{added['versionName']} (#{added['versionCode']}) eingetragen, #{result[:entries].size} Eintraege")
+  sh("git", "-C", root, "add", FdroidMetadata::RELATIVE_PATH)
+  sh("git", "-C", root, "commit", "-m", "chore(fdroid): record #{tag} in the Builds block")
+  # Bewusst KEIN Push hier — das uebernimmt `publish_release_tag!`: der Tag muss
+  # VOR dem develop-Push existieren, weil der Gate-Selbsttest M11 fuer jeden
+  # Builds-Eintrag eine existierende Tag-Ref verlangt.
+  true
+end
+
+# Metadata-Commit -> Tag LOKAL anlegen -> develop pushen -> Tag pushen.
+#
+# Die Reihenfolge ist der Kern: der Metadata-Commit traegt den neuen Tag bereits
+# im Builds-Block, und `scripts/test_fdroid_metadata.sh` (M11, im Pre-Push-Gate)
+# verlangt dafuer eine existierende Tag-Ref. Im ersten echten Lane-Lauf
+# (v0.5.50-beta, 2026-11-25) pushte der Helfer develop zuerst — das Gate wurde
+# mit „M11 Commit-Tag existiert im Repo: v0.5.50-beta" rot, der Push wurde
+# abgelehnt und es entstand nie ein Tag. Deshalb erst taggen, dann pushen; und
+# weil ein Push scheitern kann, wird der lokale Tag im Fehlerfall entfernt,
+# sonst blockiert der Existenz-Check („Tag already exists") den naechsten
+# Versuch.
+def publish_release_tag!(tag, message, root = fastlane_repo_root)
+  record_fdroid_metadata!(tag)
+  sh("git", "-C", root, "tag", "-a", tag, "-m", message)
+  begin
+    UI.message("Push develop + #{tag} (Pre-Push-Gate kann ~15 min laufen)")
+    sh("git", "-C", root, "push", "origin", "develop")
+    sh("git", "-C", root, "push", "origin", tag)
+  rescue StandardError
+    begin
+      sh("git", "-C", root, "tag", "-d", tag)
+    rescue StandardError
+      UI.message("Rollback: lokaler Tag #{tag} konnte nicht entfernt werden")
+    end
+    raise
+  end
+end
+
 default_platform(:android)
 
 platform :android do
@@ -153,8 +214,9 @@ platform :android do
     end
 
     UI.header "Step 4/4: Creating and pushing tag"
-    sh("git", "tag", "-a", tag, "-m", "Alpha release #{tag}")
-    sh("git", "push", "origin", tag)
+    # Metadata-Commit vor dem Tag: der Tag enthaelt damit seinen eigenen
+    # F-Droid-Builds-Eintrag — kein Handgriff mehr nach dem Release.
+    publish_release_tag!(tag, "Alpha release #{tag}")
 
     UI.success("✅ Pushed #{tag} — CI will build and publish the alpha release")
     UI.message("Monitor: https://github.com/thoser666/Vivid/actions")
@@ -241,8 +303,9 @@ platform :android do
     end
 
     UI.header "Step 4/5: Creating and pushing tag"
-    sh("git", "tag", "-a", tag, "-m", "Beta release #{tag}")
-    sh("git", "push", "origin", tag)
+    # Metadata-Commit vor dem Tag: der Tag enthaelt damit seinen eigenen
+    # F-Droid-Builds-Eintrag — kein Handgriff mehr nach dem Release.
+    publish_release_tag!(tag, "Beta release #{tag}")
 
     UI.header "Step 5/5: Done"
     UI.success("✅ Pushed #{tag} — CI will build and publish the beta release")
@@ -655,6 +718,26 @@ platform :android do
     end
   end
 
+  desc "Record an existing release tag in fdroid/metadata/com.vivid.foss.yml (idempotent, schreibt die Datei, committet nichts)"
+  lane :sync_fdroid_metadata do |options|
+    # Nachzieh-Werkzeug fuer Tages, die vor dieser Automatik entstanden sind
+    # (z. B. 0.5.49-beta) — bewusst ohne Commit/Push, damit die Aenderung im
+    # Diff pruefbar bleibt.
+    tag = options[:tag].to_s
+    tag = `git describe --tags --abbrev=0 --match "v*" 2>/dev/null`.strip if tag.empty?
+    UI.user_error!("Kein Release-Tag gefunden — Aufruf: fastlane sync_fdroid_metadata tag:v0.5.49-beta") if tag.empty?
+    unless system("git rev-parse -q --verify refs/tags/#{tag} >/dev/null 2>&1")
+      UI.user_error!("Tag #{tag} existiert nicht im Repo (refs/tags/#{tag})")
+    end
+    result = FdroidMetadata.record!(fastlane_repo_root, tag)
+    if result[:changed]
+      UI.success("✅ #{tag} eingetragen (#{result[:entry]['versionCode']}) — Datei geaendert, NICHT committet")
+      UI.message("Pruefen: git diff #{FdroidMetadata::RELATIVE_PATH}")
+    else
+      UI.success("✅ #{tag} stand bereits im Builds-Block — Datei unveraendert")
+    end
+  end
+
   desc "Capture the two Play Store screenshots via UI tests (fastlane screengrab) — requires a running emulator/device; replaces the placeholder PNGs under fastlane/metadata/android/images/phoneScreenshots/ and verifies the metadata gate"
   lane :capture_play_screenshots do
     # WICHTIG: fastlane läuft mit cwd = fastlane/ (Verzeichnis der Fastfile). Alle
@@ -666,7 +749,10 @@ platform :android do
     meta_dir = File.join(root, "fastlane/metadata/android/images/phoneScreenshots")
 
     UI.header "Step 1/3: Building debug + androidTest APKs"
-    gradle(task: "clean assembleDebug assembleDebugAndroidTest")
+    # Flavor-scharf: seit der Aufteilung standard/foss heisst die Debug-APK
+    # app-standard-debug.apk, und ein blosses "assembleDebugAndroidTest" gibt es
+    # nicht (nur assembleStandardDebugAndroidTest / assembleAndroidTest).
+    gradle(task: "clean assembleStandardDebug assembleStandardDebugAndroidTest")
 
     UI.header "Step 2/3: Capturing screenshots (fastlane screengrab)"
     # Library-only setup (tools.fastlane:screengrab, KEIN Screengrab-Gradle-Plugin —
@@ -674,9 +760,13 @@ platform :android do
     # APKs selbst, instrumentiert nur PlayScreenshotsTest (use_tests_in_classes)
     # und zieht die PNGs vom Geraet nach fastlane/screenshots/<locale>/images/phoneScreenshots/.
     # use_timestamp_suffix:false → stabile Dateinamen (1_live_stream.png, 2_settings.png).
+    # Absolute Pfade: fastlane laeuft mit cwd = fastlane/, deshalb loeste screengrab
+    # die relativen APK-Pfade gegen fastlane/app/... auf und brach ab ("Could not
+    # find APK file at path 'app/build/outputs/apk/debug/app-debug.apk'", Lauf
+    # 2026-11-23). root zeigt bereits auf den Projektstamm.
     screengrab(
-      app_apk_path: "app/build/outputs/apk/debug/app-debug.apk",
-      tests_apk_path: "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
+      app_apk_path: File.join(root, "app/build/outputs/apk/standard/debug/app-standard-debug.apk"),
+      tests_apk_path: File.join(root, "app/build/outputs/apk/androidTest/standard/debug/app-standard-debug-androidTest.apk"),
       app_package_name: "com.vivid.debug",
       tests_package_name: "com.vivid.debug.test",
       locales: ["en-US"],

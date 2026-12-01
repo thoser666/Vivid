@@ -66,7 +66,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up JDK 25 (LTS)
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 25
@@ -250,6 +250,14 @@ jobs:
       - name: Test Suppressions-Register-Workflow
         run: bash scripts/test_suppressions_register_workflow.sh
 
+      # Nightly-Instrumented (nightly-instrumented.yml): der nächtliche
+      # Emulator-Lauf für feature-streaming ist ein stiller Job — ein Cron auf
+      # einen gelöschten Gradle-Task meldet nie wieder etwas. Der Vertrag
+      # (Cron, Permissions, Emulator-Pin == Release-Gate, fail-loud script)
+      # wird hier bei jedem Push geprüft.
+      - name: Test nightly instrumented workflow
+        run: bash scripts/test_nightly_instrumented_workflow.sh
+
       # Dependabot Auto-Merge (dependabot-auto-merge.yml): die Fehlerursache
       # wird GELESEN statt geraten. Verweigerung wegen fehlendem `workflows`-
       # Scope endet gruen mit Warnung + Hinweiskommentar am PR, alles andere
@@ -287,6 +295,15 @@ jobs:
       # 8 Referenzfälle verhindern ein Auseinanderlaufen der beiden Pfade.
       - name: Test version-code fallback
         run: ruby scripts/test_version_fallback.rb
+
+      # Compose-Mapping-Kanonisierung (Ruby + Gradle-Probe): der Anhang, den AGP
+      # an mapping.txt haengt, muss reihenfolge-UNABHAENGIG sortiert werden —
+      # sonst kippen pg_map_hash, Sentry-ProguardUuid und damit das ganze
+      # Nightly-APK (#458). Der Guard laesst die ECHTE Implementierung
+      # (:app:composeMappingProbe) auf zwei Permutationen laufen und prueft
+      # Permutationsinvarianz, Idempotenz, Verlustfreiheit und UTF-8-Byte-Ordnung.
+      - name: Test compose mapping canonicalisation
+        run: ruby scripts/test_compose_mapping_canonical.rb
 
       # Wiki-Sync (Bash) — Selbsttest: sync_wiki.sh generiert alle drei
       # Wiki-Seiten (Home + User-Guide-EN + User-Guide-FR) CRLF-normalisiert
@@ -361,7 +378,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up JDK 25 (LTS)
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 25

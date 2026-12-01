@@ -1,5 +1,6 @@
 package com.vivid.feature.settings.ui
 
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.settings.R
 import android.content.Intent
 import android.provider.Settings
@@ -24,7 +25,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import com.vivid.core.data.AppSettings
 import com.vivid.core.data.ChatBotCommandScope
 import com.vivid.core.data.ChatBotMode
@@ -69,7 +69,7 @@ fun SettingsChatBotScreen(
         Text(
             text = stringResource(R.string.chatbot_mode_title),
             style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = VividSpacing.x2),
         )
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             ChatBotMode.entries.forEachIndexed { index, mode ->
@@ -183,7 +183,7 @@ fun SettingsChatBotScreen(
         Text(
             text = stringResource(R.string.chatbot_preset_title),
             style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = VividSpacing.x2),
         )
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             // Drei Voreinstellungen + „Eigene“. Auswahl = gespeicherter Preset
@@ -237,7 +237,7 @@ fun SettingsChatBotScreen(
         Text(
             text = stringResource(R.string.chatbot_usage_title),
             style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = VividSpacing.x2),
         )
         Text(
             text = stringResource(
@@ -289,7 +289,7 @@ fun SettingsChatBotScreen(
         Text(
             text = stringResource(R.string.chatbot_scope_title),
             style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = VividSpacing.x2),
         )
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             ChatBotCommandScope.entries.forEachIndexed { index, scope ->
@@ -425,7 +425,7 @@ fun SettingsChatBotScreen(
         Text(
             text = stringResource(R.string.chatbot_profanity_title),
             style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = VividSpacing.x2),
         )
         Text(
             text = stringResource(R.string.chatbot_profanity_desc),
@@ -444,7 +444,7 @@ fun SettingsChatBotScreen(
             Text(
                 text = stringResource(R.string.chatbot_profanity_categories),
                 style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.padding(top = 8.dp),
+                modifier = Modifier.padding(top = VividSpacing.x2),
             )
             ProfanityCategory.entries.forEach { cat ->
                 val catLabel = when (cat) {

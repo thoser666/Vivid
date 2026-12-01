@@ -1,6 +1,7 @@
 package com.vivid.feature.settings.ui
 
 import com.vivid.core.data.CameraMode
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.streaming.CameraModeNotice
 import androidx.compose.ui.platform.testTag
 import com.vivid.feature.settings.R
@@ -29,7 +30,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 
 /**
@@ -81,8 +81,8 @@ fun SettingsCameraScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(VividSpacing.x4),
+            verticalArrangement = Arrangement.spacedBy(VividSpacing.x4),
         ) {
             // --- Manual Focus ---
             Card(
@@ -92,8 +92,8 @@ fun SettingsCameraScreen(
                 ),
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(VividSpacing.x4),
+                    verticalArrangement = Arrangement.spacedBy(VividSpacing.x2),
                 ) {
                     Text(
                         text = stringResource(R.string.camera_focus_title),
@@ -148,8 +148,8 @@ fun SettingsCameraScreen(
                     ),
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(VividSpacing.x4),
+                        verticalArrangement = Arrangement.spacedBy(VividSpacing.x2),
                     ) {
                         Text(
                             text = stringResource(R.string.camera_lens_title),
@@ -162,11 +162,11 @@ fun SettingsCameraScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
 
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(VividSpacing.x1))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
                         ) {
                             availableLenses.forEach { lens ->
                                 FilterChip(
@@ -199,7 +199,7 @@ fun SettingsCameraRoute(onBack: () -> Unit) {
 @Composable
 internal fun CameraModeSection(state: CameraModeUiState, onChange: (CameraMode) -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(VividSpacing.x4), verticalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
             Text(stringResource(R.string.camera_mode_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Normal)
             Text(stringResource(R.string.camera_mode_description), style = MaterialTheme.typography.bodySmall)
             CameraMode.entries.forEach { mode ->

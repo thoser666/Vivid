@@ -22,8 +22,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.vivid.core.ui.theme.VividRadius
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.settings.R
 import com.vivid.core.data.StreamProfile
 
@@ -43,7 +44,7 @@ internal fun StreamProfilesList(
     val currentReorder by rememberUpdatedState(onReorder)
     ReorderAutoScroll(dragState, scrollState)
 
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    Surface(shape = RoundedCornerShape(VividRadius.xxl), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(
             Modifier.fillMaxWidth().testTag("stream_profiles_list")
                 .reorderGestures(dragState) { currentReorder(it) },
@@ -78,7 +79,7 @@ internal fun StreamProfilesList(
                                 .clickable { onOpen(id) },
                         )
                     }
-                    if (index < dragState.order.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    if (index < dragState.order.lastIndex) HorizontalDivider(Modifier.padding(horizontal = VividSpacing.x4))
                 }
             }
         }

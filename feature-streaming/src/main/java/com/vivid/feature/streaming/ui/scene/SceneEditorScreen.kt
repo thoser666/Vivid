@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.vivid.core.data.*
+import com.vivid.core.ui.components.VividIconButton
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.streaming.R
 import com.vivid.feature.streaming.StreamingEngine
 import com.vivid.feature.streaming.compositor.SceneProducerState
@@ -52,6 +54,12 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.roundToInt
 
+/**
+ * Screen-Geometrie dieser Seite — bewusst kein Design-Token (siehe
+ * `core/ui/theme/Spacing.kt`), sondern ein Maß, das nur hier gilt.
+ */
+private val PreviewMaxHeight = 320.dp
+private val SheetMaxHeight = 400.dp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SceneEditorScreen(
@@ -404,22 +412,31 @@ private fun SceneEditorDialogs.SceneEditorBody(
     BackHandler { if (!state.saving) onCancel() }
     Scaffold(topBar = {
         TopAppBar(title = { Text(stringResource(R.string.scene_editor_title)) }, navigationIcon = {
-            IconButton(onClick = onCancel, enabled = !state.saving) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.scene_editor_cancel))
-            }
+            VividIconButton(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.scene_editor_cancel),
+                onClick = onCancel,
+                enabled = !state.saving,
+            )
         }, actions = {
-            IconButton(onClick = { onEdit { undo() } }, enabled = state.canUndo && !state.saving) {
-                Icon(Icons.AutoMirrored.Filled.Undo, stringResource(R.string.scene_editor_undo))
-            }
-            IconButton(onClick = { onEdit { redo() } }, enabled = state.canRedo && !state.saving) {
-                Icon(Icons.AutoMirrored.Filled.Redo, stringResource(R.string.scene_editor_redo))
-            }
+            VividIconButton(
+                icon = Icons.AutoMirrored.Filled.Undo,
+                contentDescription = stringResource(R.string.scene_editor_undo),
+                onClick = { onEdit { undo() } },
+                enabled = state.canUndo && !state.saving,
+            )
+            VividIconButton(
+                icon = Icons.AutoMirrored.Filled.Redo,
+                contentDescription = stringResource(R.string.scene_editor_redo),
+                onClick = { onEdit { redo() } },
+                enabled = state.canRedo && !state.saving,
+            )
             TextButton(onClick = onSave, enabled = !state.saving) { Text(stringResource(R.string.scene_editor_save)) }
         })
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).testTag("scene_editor")) {
             Box(Modifier.fillMaxWidth().weight(0.42f).background(androidx.compose.ui.graphics.Color.Black), Alignment.Center) {
-                BoxWithConstraints(Modifier.heightIn(max = 320.dp).aspectRatio(output.first.toFloat() / output.second)) {
+                BoxWithConstraints(Modifier.heightIn(max = PreviewMaxHeight).aspectRatio(output.first.toFloat() / output.second)) {
                     val density = androidx.compose.ui.platform.LocalDensity.current
                     val previewSize = with(density) { IntSize(maxWidth.roundToPx(), maxHeight.roundToPx()) }
                     StreamingSourcePreview(engine, sourceKind, previewSize, 0)
@@ -428,9 +445,9 @@ private fun SceneEditorDialogs.SceneEditorBody(
                 }
             }
             LazyColumn(
-                Modifier.fillMaxWidth().weight(0.58f).padding(horizontal = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(vertical = 8.dp),
+                Modifier.fillMaxWidth().weight(0.58f).padding(horizontal = VividSpacing.x3),
+                verticalArrangement = Arrangement.spacedBy(VividSpacing.x2),
+                contentPadding = PaddingValues(vertical = VividSpacing.x2),
             ) {
                 editorHeading(state, privacyEnabled, this@SceneEditorBody)
                 editorLayerChips(state, onEdit)
@@ -450,12 +467,15 @@ private fun androidx.compose.foundation.lazy.LazyListScope.editorHeading(
     item {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(state.scene.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            IconButton(onClick = {
-                dialogs.textDialog = "scene"
-                dialogs.input = state.scene.name
-            }, enabled = !state.saving) {
-                Icon(Icons.Default.Edit, stringResource(R.string.scene_editor_rename))
-            }
+            VividIconButton(
+                icon = Icons.Default.Edit,
+                contentDescription = stringResource(R.string.scene_editor_rename),
+                onClick = {
+                    dialogs.textDialog = "scene"
+                    dialogs.input = state.scene.name
+                },
+                enabled = !state.saving,
+            )
             FilledTonalButton(
                 onClick = { dialogs.picker = "types" },
                 enabled = !state.saving && state.composition.layers.size < SceneComposition.MAX_LAYERS,
@@ -478,7 +498,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.editorLayerChips(
     onEdit: (SceneEditorSession.() -> Unit) -> Unit,
 ) {
     item {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
             state.composition.layers.asReversed().forEach { layer ->
                 val source = state.composition.sources.first { it.id == layer.sourceId }
                 FilterChip(
@@ -497,7 +517,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.editorLayouts(
     onEdit: (SceneEditorSession.() -> Unit) -> Unit,
 ) {
     item {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
             SceneLayoutPreset.entries.forEach { preset ->
                 TextButton(
                     onClick = { onEdit { layout(preset) } },
@@ -702,7 +722,7 @@ private fun SceneEditorDialogs.SceneEditorPicker(
             onDismissRequest = { picker = null },
             title = { Text(stringResource(R.string.scene_editor_add_source)) },
             text = {
-                Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.heightIn(max = SheetMaxHeight).verticalScroll(rememberScrollState())) {
                     when (picker) {
                         "types" -> SceneEditorSourceTypes(onEdit, actions)
                         SCENE_CAMERA -> SceneEditorCameraChoices(actions)
@@ -875,7 +895,12 @@ private fun EditorIcon(
     enabled: Boolean,
     click: () -> Unit,
 ) {
-    IconButton(onClick = click, enabled = enabled) { Icon(icon, stringResource(label)) }
+    VividIconButton(
+        icon = icon,
+        contentDescription = stringResource(label),
+        onClick = click,
+        enabled = enabled,
+    )
 }
 
 @Composable

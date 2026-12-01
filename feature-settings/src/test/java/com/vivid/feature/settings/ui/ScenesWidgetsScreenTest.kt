@@ -22,7 +22,6 @@ private const val TEXT_WIDGET_ID = "text"
 private const val TEXT_WIDGET_NAME = "My text"
 private const val IMAGE_WIDGET_NAME = "My logo"
 private const val TEXT_WIDGET_ROW_TAG = "scene_item_row_text"
-private const val DELETE_DIALOG_TAG = "library_widget_delete_dialog"
 private const val SAVE_LABEL = "Save"
 private const val ADD_WIDGET_LABEL = "Add widget"
 private const val FIRST_SCENE_TOGGLE_TAG = "widget_scene_toggle_a"
@@ -104,34 +103,30 @@ class ScenesWidgetsScreenTest {
         composeRule.onNodeWithTag(TEXT_WIDGET_ROW_TAG).performTouchInput { swipeLeft() }
         composeRule.waitForIdle()
         verify { vm.updateScene(match { it.id == "a" && it.widgets!!.isEmpty() }) }
-        composeRule.onNodeWithTag(DELETE_DIALOG_TAG).assertDoesNotExist()
         verify(exactly = 0) { vm.deleteWidget(any()) }
         org.junit.Assert.assertTrue(widgets.value.any { it.id == TEXT_WIDGET_ID })
     }
 
-    @Test fun `library warns about all scenes and deletion can be cancelled and retried`() {
+    @Test fun `library warns about all scenes and swipe deletion is undone from the snackbar`() {
         open()
         composeRule.onNodeWithTag("widget_library_hint").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Enabling, disabling or deleting a widget here affects every scene where it is used.")
             .assertIsDisplayed()
         scrollTo(TEXT_WIDGET_NAME)
         composeRule.onNodeWithTag(TEXT_WIDGET_ROW_TAG).performTouchInput { swipeLeft() }
-        composeRule.onNodeWithTag(DELETE_DIALOG_TAG).assertIsDisplayed()
-        composeRule.onNodeWithText("Remove “My text” from the widget library and every scene where it is used?")
-            .assertIsDisplayed()
-        verify(exactly = 0) { vm.deleteWidget(any()) }
-        composeRule.onNodeWithTag("library_widget_delete_cancel").performClick()
-        composeRule.onNodeWithTag(DELETE_DIALOG_TAG).assertDoesNotExist()
-        composeRule.onNodeWithTag(TEXT_WIDGET_ROW_TAG).assertIsDisplayed()
-        verify(exactly = 0) { vm.deleteWidget(any()) }
-
-        composeRule.onNodeWithTag(TEXT_WIDGET_ROW_TAG).performTouchInput { swipeLeft() }
-        composeRule.onNodeWithTag(DELETE_DIALOG_TAG).assertIsDisplayed()
-        verify(exactly = 0) { vm.deleteWidget(any()) }
-        composeRule.onNodeWithTag("library_widget_delete_confirm").performClick()
-        composeRule.onNodeWithTag(DELETE_DIALOG_TAG).assertDoesNotExist()
+        composeRule.waitForIdle()
+        // Undo statt Bestätigungsdialog: der Swipe löscht sofort …
         verify(exactly = 1) { vm.deleteWidget(TEXT_WIDGET_ID) }
         verify(exactly = 0) { vm.updateScene(any()) }
+
+        // … und die Snackbar holt Widget samt Platzierungen zurück.
+        composeRule.onNodeWithText("Undo").assertIsDisplayed().performClick()
+        verify {
+            vm.restoreWidget(
+                match { it.id == TEXT_WIDGET_ID },
+                match { snapshot -> snapshot.any { it.id == "a" && it.widgets!!.isNotEmpty() } },
+            )
+        }
     }
 
     @Test fun `placement drag saves scene coordinates and keeps shared content untouched`() {
@@ -160,6 +155,16 @@ class ScenesWidgetsScreenTest {
         composeRule.onNodeWithText(IMAGE_WIDGET_NAME).assertIsDisplayed()
     }
 
+    @Test fun `empty scene list shows a hint and a primary create action`() {
+        scenes.value = emptyList()
+        open()
+        composeRule.onNodeWithTag("scene_empty_state").assertExists()
+        composeRule.onNodeWithTag("scene_empty_action")
+            .assertExists()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
+        verify { vm.saveScene("Scene 1") }
+    }
+
     @Test fun `scene dropdown attaches an existing widget without duplicating the library`() {
         open()
         composeRule.onNodeWithText("Scene B").performClick()
@@ -176,11 +181,14 @@ class ScenesWidgetsScreenTest {
         verify { vm.updateWidget(match { it.id == "image" && !it.enabled }) }
     }
 
-    @Test fun `swiping a scene deletes it`() {
+    @Test fun `swiping a scene deletes it and the snackbar restores it`() {
         open()
         composeRule.onNodeWithTag("scene_item_row_b").performTouchInput { swipeLeft() }
         composeRule.waitForIdle()
         verify { vm.deleteScene("b") }
+
+        composeRule.onNodeWithText("Undo").assertIsDisplayed().performClick()
+        verify { vm.restoreScene(match { it.id == "b" }, false) }
     }
 
     @Test fun `browser editor saves a named page with its viewport`() {

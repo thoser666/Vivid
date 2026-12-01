@@ -27,7 +27,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -40,10 +39,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import com.vivid.core.ui.components.VividIconButton
+import com.vivid.core.ui.theme.VividSizes
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.playback.StreamPlayer
 import com.vivid.feature.streaming.R
 import com.vivid.feature.streaming.ReplayItem
@@ -73,21 +75,19 @@ fun ReplayLibraryScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.replay_library_title)) },
                 navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.replay_library_back),
-                        )
-                    }
+                    VividIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.replay_library_back),
+                        onClick = { navController.popBackStack() },
+                    )
                 },
                 actions = {
                     if (uiState.items.isNotEmpty()) {
-                        IconButton(onClick = viewModel::confirmDeleteAll) {
-                            Icon(
-                                imageVector = Icons.Filled.DeleteForever,
-                                contentDescription = stringResource(R.string.replay_library_delete_all),
-                            )
-                        }
+                        VividIconButton(
+                            icon = Icons.Filled.DeleteForever,
+                            contentDescription = stringResource(R.string.replay_library_delete_all),
+                            onClick = viewModel::confirmDeleteAll,
+                        )
                     }
                 },
             )
@@ -103,16 +103,35 @@ fun ReplayLibraryScreen(
                     modifier = Modifier.align(Alignment.Center),
                 )
 
-                uiState.items.isEmpty() -> Text(
-                    text = stringResource(R.string.replay_library_empty),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.align(Alignment.Center),
-                )
+                uiState.items.isEmpty() -> Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(VividSpacing.x4),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(VividSpacing.x3),
+                ) {
+                    Text(
+                        text = stringResource(R.string.replay_library_empty),
+                        style = MaterialTheme.typography.bodyLarge,
+                        textAlign = TextAlign.Center,
+                    )
+                    // Der leere Zustand nennt den naechsten Schritt und fuehrt
+                    // ihn auch aus (Aufnahme startet im Streaming-Screen).
+                    FilledTonalButton(onClick = { navController.popBackStack() }) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(VividSizes.iconSm),
+                        )
+                        Spacer(Modifier.width(VividSpacing.x1))
+                        Text(stringResource(R.string.replay_library_empty_action))
+                    }
+                }
 
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(VividSpacing.x4),
+                    verticalArrangement = Arrangement.spacedBy(VividSpacing.x3),
                 ) {
                     items(uiState.items, key = { it.file.absolutePath }) { item ->
                         ReplayItemCard(
@@ -208,49 +227,46 @@ private fun ReplayItemCard(
     onUseAsSource: () -> Boolean,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(VividSpacing.x3)) {
             Text(
                 text = item.name,
                 style = MaterialTheme.typography.titleMedium,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(VividSpacing.x05))
             Text(
                 text = formatReplayMetadata(item),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(VividSpacing.x2))
             Row {
                 FilledTonalButton(onClick = onPlay, enabled = item.sizeBytes > 0) {
                     Icon(
                         imageVector = Icons.Filled.PlayArrow,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(VividSizes.iconSm),
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(VividSpacing.x1))
                     Text(stringResource(R.string.replay_library_play))
                 }
-                Spacer(Modifier.width(8.dp))
-                IconButton(onClick = onShare) {
-                    Icon(
-                        imageVector = Icons.Filled.Share,
-                        contentDescription = stringResource(R.string.replay_library_share),
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                IconButton(onClick = { onUseAsSource() }) {
-                    Icon(
-                        imageVector = Icons.Filled.Cast,
-                        contentDescription = stringResource(R.string.replay_use_as_source),
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        imageVector = Icons.Filled.Delete,
-                        contentDescription = stringResource(R.string.replay_library_delete),
-                    )
-                }
+                Spacer(Modifier.width(VividSpacing.x2))
+                VividIconButton(
+                    icon = Icons.Filled.Share,
+                    contentDescription = stringResource(R.string.replay_library_share),
+                    onClick = onShare,
+                )
+                Spacer(Modifier.width(VividSpacing.x2))
+                VividIconButton(
+                    icon = Icons.Filled.Cast,
+                    contentDescription = stringResource(R.string.replay_use_as_source),
+                    onClick = { onUseAsSource() },
+                )
+                Spacer(Modifier.width(VividSpacing.x2))
+                VividIconButton(
+                    icon = Icons.Filled.Delete,
+                    contentDescription = stringResource(R.string.replay_library_delete),
+                    onClick = onDelete,
+                )
             }
         }
     }

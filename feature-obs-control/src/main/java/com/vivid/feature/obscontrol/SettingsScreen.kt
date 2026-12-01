@@ -16,8 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.vivid.core.ui.theme.VividSpacing
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -30,8 +30,8 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(VividSpacing.x4),
+        verticalArrangement = Arrangement.spacedBy(VividSpacing.x4),
     ) {
         // The OutlinedTextFields now get their labels from strings.xml.
         OutlinedTextField(
@@ -118,7 +118,7 @@ fun SettingsScreen(
         ) {
             if (uiState.isSaving) {
                 // Show a progress indicator during the save operation.
-                CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                CircularProgressIndicator(modifier = Modifier.size(VividSpacing.x6))
             } else {
                 Text(stringResource(id = R.string.obs_settings_save_button))
             }

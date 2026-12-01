@@ -1,14 +1,20 @@
 package com.vivid.feature.settings.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasAnyChild
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -17,6 +23,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.vivid.core.data.AppSettings
@@ -269,12 +279,155 @@ class SettingsSubScreensRobolectricTest {
     fun `logs errors-only chip toggles the viewmodel state`() {
         val viewModel = logsViewModel(dir = "logs_ui_test2")
         composeRule.setContent { SettingsLogsScreen(onBack = {}, viewModel = viewModel) }
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText("Errors & crashes").fetchSemanticsNodes().isNotEmpty()
-        }
+        // Der Kopf ist der erste Eintrag der LazyColumn; auf der kleinen
+        // Testflaeche liegen die Chips unterhalb des Viewports.
+        composeRule.onNodeWithTag("logs_list").performScrollToNode(hasText("Errors & crashes"))
         composeRule.onAllNodesWithText("Errors & crashes")[0].performClick()
         composeRule.waitUntil(5_000) { viewModel.uiState.value.errorsOnly }
         org.junit.Assert.assertTrue(viewModel.uiState.value.errorsOnly)
+    }
+
+    @Test
+    fun `empty logs state offers reset filters when a filter hides every entry`() {
+        val viewModel = mockk<SettingsLogsViewModel>(relaxed = true) {
+            every { uiState } returns MutableStateFlow(LogsUiState(searchQuery = "nichts"))
+        }
+
+        composeRule.setContent { SettingsLogsScreen(onBack = {}, viewModel = viewModel) }
+        // Kopf und Leerzustand liegen in einer LazyColumn; bei kleiner Testfläche
+        // muss der Leerzustand herangescrollt werden (er ist ein eigener Eintrag).
+        composeRule.onNodeWithTag("logs_list").performScrollToNode(hasTestTag("logs_empty_action"))
+        composeRule.onNodeWithTag("logs_empty_action").assertExists()
+        composeRule.onNodeWithText("Reset filters").assertExists()
+        composeRule.onNodeWithTag("logs_empty_action")
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
+
+        verify(exactly = 1) { viewModel.resetFilters() }
+        verify(exactly = 0) { viewModel.reload() }
+    }
+
+    @Test
+    fun `empty logs state refreshes the day files when no filter is active`() {
+        val viewModel = mockk<SettingsLogsViewModel>(relaxed = true) {
+            every { uiState } returns MutableStateFlow(LogsUiState())
+        }
+
+        composeRule.setContent { SettingsLogsScreen(onBack = {}, viewModel = viewModel) }
+        composeRule.onNodeWithTag("logs_list").performScrollToNode(hasTestTag("logs_empty_action"))
+        composeRule.onNodeWithText("Refresh").assertExists()
+        composeRule.onNodeWithTag("logs_empty_action")
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
+
+        verify(exactly = 1) { viewModel.reload() }
+        verify(exactly = 0) { viewModel.resetFilters() }
+    }
+
+    /**
+     * Große Systemschrift (fontScale 2) auf dem Logs-Screen: der Eintrag bleibt
+     * vollständig lesbar (keine verlorene Zeile, keine Ellipse, Unterkante
+     * innerhalb der Textbox) und die Copy-/Share-Aktionen bleiben erreichbar.
+     *
+     * Der Screen ist bewusst nicht scrollbar — Retention-Feld, Suche, Chips und
+     * Crash-Zusammenfassung stehen über der Liste. Bei doppelter Schrift zeigt
+     * dieser Test, ob die Liste noch Platz bekommt.
+     */
+    @Test
+    fun `large system font keeps log entries uncut`() {
+        val viewModel = mockk<SettingsLogsViewModel>(relaxed = true) {
+            every { uiState } returns MutableStateFlow(
+                LogsUiState(
+                    entries = listOf(
+                        LogEntry(
+                            timestampMillis = System.currentTimeMillis(),
+                            level = LogLevel.INFO,
+                            tag = "Test",
+                            message = FAILURE_SENTINEL,
+                        ),
+                    ),
+                ),
+            )
+        }
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+                SettingsLogsScreen(onBack = {}, viewModel = viewModel)
+            }
+        }
+
+        // Kopfbereich und Eintraege teilen sich die LazyColumn; bei doppelter
+        // Schrift liegt der Eintrag unter dem Kopf und muss herangescrollt
+        // werden — vorher blieb dafuer gar kein Platz.
+        composeRule.onNodeWithTag("logs_list").performScrollToNode(hasText(FAILURE_SENTINEL, substring = true))
+        val entry = composeRule.onAllNodesWithText(FAILURE_SENTINEL, substring = true)[0]
+        entry.assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        entry.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        org.junit.Assert.assertTrue("kein TextLayout fuer den Log-Eintrag", layouts.isNotEmpty())
+        layouts.forEach { layout ->
+            org.junit.Assert.assertFalse("Log-Eintrag verliert Zeilen", layout.multiParagraph.didExceedMaxLines)
+            for (line in 0 until layout.lineCount) {
+                org.junit.Assert.assertFalse("Log-Eintrag ist gekuerzt", layout.isLineEllipsized(line))
+                org.junit.Assert.assertTrue(
+                    "Log-Eintrag wird unten abgeschnitten",
+                    layout.getLineBottom(line) <= layout.size.height + 1f,
+                )
+            }
+        }
+        composeRule.onAllNodesWithText("Copy")[0].assertExists()
+        composeRule.onAllNodesWithText("Share")[0].assertExists()
+    }
+
+    /**
+     * Breitenfehler bei `fontScale = 2f` (Emulator-Befund bei 200 %): die drei
+     * Punkte brechen bei doppelter Schrift an zu wenig Breite, nicht an zu
+     * wenig Hoehe.
+     *
+     * 1. "Share" brach im Button mitten im Wort um ("Shar/e") — die drei
+     *    gewichteten Buttons passen nicht mehr nebeneinander.
+     * 2. Die Crash-Zusammenfassung teilte sich die Zeile mit zwei Filterchips
+     *    und zerfiel in eine Wortspalte.
+     * 3. "Retention (days)" lief als Label aus dem 120-dp-Feld heraus.
+     */
+    @Test
+    fun `large system font keeps the log actions, crash summary and retention row intact`() {
+        val viewModel = mockk<SettingsLogsViewModel>(relaxed = true) {
+            every { uiState } returns MutableStateFlow(LogsUiState(retentionDays = 7, crashCount = 0))
+        }
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+                SettingsLogsScreen(onBack = {}, viewModel = viewModel)
+            }
+        }
+
+        val share = composeRule.onAllNodesWithText("Share")[0].textLayout()
+        org.junit.Assert.assertEquals("Share bricht um", 1, share.lineCount)
+        org.junit.Assert.assertFalse("Share ist gekuerzt", share.isLineEllipsized(0))
+        org.junit.Assert.assertFalse("Share verliert Text", share.multiParagraph.didExceedMaxLines)
+
+        // Kopf liegt in der LazyColumn: bei doppelter Schrift erst heranscrollen.
+        composeRule.onNodeWithTag("logs_list")
+            .performScrollToNode(hasText("0 crashes in the last 7 days"))
+        composeRule.onAllNodesWithText("0 crashes in the last 7 days")[0]
+            .assertWidthIsAtLeast(200.dp)
+
+        composeRule.onNodeWithTag("logs_list")
+            .performScrollToNode(hasText("Retention (days)"))
+        val label = composeRule.onNodeWithText("Retention (days)").assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val field = composeRule.onNodeWithTag("logs_retention_field").assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        org.junit.Assert.assertTrue(
+            "Beschriftung steckt wieder im schmalen Feld",
+            (label.right - label.left) >= (field.right - field.left),
+        )
+    }
+
+    /** Textlayout eines Knotens (Zeilen, Ellipsen) für Schriftgrößen-Prüfungen. */
+    private fun SemanticsNodeInteraction.textLayout(): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        return layouts.first()
     }
 
     // Streaming profile navigation is covered by StreamProfilesScreenTest.

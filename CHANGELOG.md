@@ -9,6 +9,64 @@ Alle Änderungen an Vivid — **automatisch aus den GitHub-Releases gespiegelt**
 - 🎯 Feature-Tracking: [PARITY.md](PARITY.md)
 
 <!-- CHANGELOG-START -->
+## 🌙 **Nightly** 0.5.51-nightly.792 — 2026-11-28
+
+[GitHub-Release](https://github.com/thoser666/Vivid/releases/tag/nightly-20261128-150903)
+
+Nightly feature build — installable via Obtainium (enable pre-releases).
+
+**Artefakte:** `app-standard-release.apk` · `SHA256SUMS.txt` · `mapping.txt` · `output-metadata.json`
+
+## 🌙 **Nightly** 0.5.51-nightly.784 — 2026-11-27
+
+[GitHub-Release](https://github.com/thoser666/Vivid/releases/tag/nightly-20261127-161536)
+
+Nightly feature build — installable via Obtainium (enable pre-releases).
+
+**Artefakte:** `app-standard-release.apk` · `SHA256SUMS.txt` · `mapping.txt` · `output-metadata.json`
+
+## 🟡 **Beta** v0.5.51-beta — 2026-11-27
+
+[GitHub-Release](https://github.com/thoser666/Vivid/releases/tag/v0.5.51-beta)
+
+## What's Changed
+* docs: Update CHANGELOG from GitHub releases by @thoser666 in https://github.com/thoser666/Vivid/pull/472
+
+
+**Full Changelog**: https://github.com/thoser666/Vivid/compare/nightly-20261126-162307...v0.5.51-beta
+
+## 🌙 **Nightly** 0.5.50-nightly.770 — 2026-11-26
+
+[GitHub-Release](https://github.com/thoser666/Vivid/releases/tag/nightly-20261126-162307)
+
+Nightly feature build — installable via Obtainium (enable pre-releases).
+
+**Artefakte:** `app-standard-release.apk` · `SHA256SUMS.txt` · `mapping.txt` · `output-metadata.json`
+
+## 🌙 **Nightly** 0.5.50-nightly.768 — 2026-11-25
+
+[GitHub-Release](https://github.com/thoser666/Vivid/releases/tag/nightly-20261125-165240)
+
+Nightly feature build — installable via Obtainium (enable pre-releases).
+
+**Artefakte:** `app-standard-release.apk` · `SHA256SUMS.txt` · `mapping.txt` · `output-metadata.json`
+
+## 🌙 **Nightly** 0.5.49-nightly.758 — 2026-11-23
+
+[GitHub-Release](https://github.com/thoser666/Vivid/releases/tag/nightly-20261123-171741)
+
+Nightly feature build — installable via Obtainium (enable pre-releases).
+
+**Artefakte:** `app-standard-release.apk` · `SHA256SUMS.txt` · `mapping.txt` · `output-metadata.json`
+
+## 🌙 **Nightly** 0.5.49-nightly.753 — 2026-11-22
+
+[GitHub-Release](https://github.com/thoser666/Vivid/releases/tag/nightly-20261122-141102)
+
+Nightly feature build — installable via Obtainium (enable pre-releases).
+
+**Artefakte:** `app-standard-release.apk` · `SHA256SUMS.txt` · `mapping.txt` · `output-metadata.json`
+
 ## 🌙 **Nightly** 0.5.49-nightly.750 — 2026-11-21
 
 [GitHub-Release](https://github.com/thoser666/Vivid/releases/tag/nightly-20261121-141930)

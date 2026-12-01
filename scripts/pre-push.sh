@@ -40,6 +40,8 @@ echo "▶ [pre-push] Suppressions-Register-Guard (scripts/check_suppressions_reg
 bash scripts/check_suppressions_register.sh
 echo "▶ [pre-push] Suppressions-Register-Workflow-Selbsttest (scripts/test_suppressions_register_workflow.sh)"
 bash scripts/test_suppressions_register_workflow.sh
+echo "▶ [pre-push] Nightly-Instrumented-Workflow-Selbsttest (scripts/test_nightly_instrumented_workflow.sh)"
+bash scripts/test_nightly_instrumented_workflow.sh
 
 # R8-Keep-Rules für Gson/OBS (#320 / VIVID-3V): ohne die Keep-Rules entfernt R8
 # die Security-Datenklassen und das Request-Interface, und Gson scheitert erst
@@ -92,6 +94,8 @@ bash scripts/test_distribution_stable.sh
 
 echo "▶ [pre-push] F-Droid-/Izzy-Submissions-Metadata-Selbsttest (scripts/test_fdroid_metadata.sh)"
 bash scripts/test_fdroid_metadata.sh
+echo "▶ [pre-push] F-Droid-Builds-Block-Updater-Selbsttest (scripts/test_fdroid_metadata_update.rb)"
+ruby scripts/test_fdroid_metadata_update.rb
 
 echo "▶ [pre-push] SHA-256-Prüfsummen-Selbsttest (scripts/test_sha256sums.sh)"
 bash scripts/test_sha256sums.sh
@@ -217,6 +221,14 @@ run bash scripts/test_emulator_gate_retry.sh
 # "app-release.apk fehlt im Release" — Asset heißt app-standard-release.apk).
 echo "▶ [pre-push] Verify-Reproducibility-Selbsttest (scripts/test_verify_reproducibility.sh)"
 run bash scripts/test_verify_reproducibility.sh
+
+# Compose-Mapping-Kanonisierung (Ruby + Gradle-Probe): der Anhang, den AGP an
+# mapping.txt haengt, muss reihenfolge-UNABHAENGIG sortiert werden — sonst kippen
+# pg_map_hash, Sentry-ProguardUuid und damit das ganze Nightly-APK (#458). Der
+# Guard prueft die EIGENSCHAFT (Permutationsinvarianz, Idempotenz,
+# UTF-8-Byte-Ordnung) gegen die echte Implementierung, nicht gegen eine Kopie.
+echo "▶ [pre-push] Compose-Mapping-Kanonisierung (scripts/test_compose_mapping_canonical.rb)"
+run ruby scripts/test_compose_mapping_canonical.rb
 
 # Distributions-Quick-Wins (grep-basiert, offline): permanenter Latest-APK-
 # Permalink im README + Prüfsummen-Anhang in beiden Publikations-Zweigen.

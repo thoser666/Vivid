@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
+import com.vivid.core.ui.theme.VividSizes
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.settings.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,7 +48,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.vivid.core.data.AccentColor
 import com.vivid.core.data.AppSettings
 import com.vivid.core.data.AppOrientation
@@ -79,8 +80,8 @@ fun SettingsAppearanceScreen(
         Text(stringResource(R.string.appearance_orientation_title), style = MaterialTheme.typography.titleLarge)
         FlowRow(
             modifier = Modifier.fillMaxWidth().selectableGroup().testTag("orientation_picker"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
+            verticalArrangement = Arrangement.spacedBy(VividSpacing.x2),
         ) {
             AppOrientation.entries.forEach { orientation ->
                 FilterChip(
@@ -170,8 +171,8 @@ fun SettingsAppearanceScreen(
         )
         FlowRow(
             modifier = Modifier.fillMaxWidth().selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
+            verticalArrangement = Arrangement.spacedBy(VividSpacing.x2),
         ) {
             ThemeMode.entries.forEach { mode ->
                 FilterChip(
@@ -198,7 +199,7 @@ fun SettingsAppearanceScreen(
         ExposedDropdownMenuBox(
             expanded = accentMenuExpanded,
             onExpandedChange = { accentMenuExpanded = it },
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = VividSpacing.x2),
         ) {
             OutlinedTextField(
                 value = stringResource(uiState.themeAccent.displayNameRes),
@@ -255,8 +256,8 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 /** Decorative color sample; the adjacent localized name supplies the accessible label. */
 @Composable
 private fun AccentColorSample(accent: AccentColor) {
-    Box(Modifier.size(24.dp).testTag("accent_sample_${accent.name}")
+    Box(Modifier.size(VividSpacing.x6).testTag("accent_sample_${accent.name}")
         .clip(CircleShape)
         .background(accent.seedColor)
-        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape))
+        .border(VividSizes.border, MaterialTheme.colorScheme.outlineVariant, CircleShape))
 }

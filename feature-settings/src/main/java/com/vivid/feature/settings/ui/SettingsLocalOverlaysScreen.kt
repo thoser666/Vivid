@@ -13,8 +13,14 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vivid.core.data.LocalOverlaySettings
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.settings.R
 
+/**
+ * Screen-Geometrie dieser Seite — bewusst kein Design-Token (siehe
+ * `core/ui/theme/Spacing.kt`), sondern ein Maß, das nur hier gilt.
+ */
+private val OverlaySwitchMinHeight = 64.dp
 @Composable
 fun SettingsLocalOverlaysRoute(onBack: () -> Unit, viewModel: SettingsLocalOverlaysViewModel = hiltViewModel()) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -32,7 +38,7 @@ internal fun SettingsLocalOverlaysScreen(
         Text(stringResource(R.string.local_overlays_description), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(horizontal = 16.dp)) {
+            Column(Modifier.padding(horizontal = VividSpacing.x4)) {
                 OverlaySwitch(stringResource(R.string.local_overlays_scenes), current.showScenes, settings != null,
                     "local_overlay_scenes") { enabled -> onChange { it.copy(showScenes = enabled) } }
                 HorizontalDivider()
@@ -54,10 +60,10 @@ internal fun SettingsLocalOverlaysScreen(
 
 @Composable
 private fun OverlaySwitch(label: String, checked: Boolean, enabled: Boolean, tag: String, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag(tag)
+    Row(Modifier.fillMaxWidth().heightIn(min = OverlaySwitchMinHeight).testTag(tag)
         .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-        .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        .padding(vertical = VividSpacing.x2), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(VividSpacing.x4)) {
         Text(label, Modifier.weight(1f))
         Switch(checked, onCheckedChange = null, enabled = enabled)
     }

@@ -1,7 +1,9 @@
 package com.vivid.feature.streaming.ui
 
 import android.content.Context
+import android.content.Intent
 import android.Manifest
+import android.provider.Settings
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
@@ -16,8 +18,12 @@ import android.view.ViewTreeObserver
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,10 +43,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Lock
@@ -64,13 +73,16 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import com.vivid.core.data.SceneVideoSource
+import com.vivid.core.ui.components.VividFilledIconButton
+import com.vivid.core.ui.components.VividIconButton
+import com.vivid.core.ui.theme.VividSizes
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.streaming.ui.scene.SceneEditorScreen
 import com.vivid.feature.streaming.CameraModeStatus
 import com.vivid.feature.streaming.CameraModeNotice
-import com.vivid.core.data.CameraMode
 import com.vivid.feature.streaming.StreamingEngine
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
@@ -87,10 +99,15 @@ import androidx.navigation.NavController
 import com.vivid.core.ui.LocalWindowWidthClass
 import com.vivid.core.ui.adaptiveControlsMaxWidth
 import com.vivid.feature.chat.twitch.TwitchChannelViewModel
-import com.vivid.feature.streaming.ConfigIssueSeverity
 import com.vivid.feature.streaming.FocusMode
 import com.vivid.feature.streaming.ReplayState
-import com.vivid.feature.streaming.StreamConfigIssue
+import com.vivid.feature.streaming.PreflightFinding
+import com.vivid.feature.streaming.PreflightFix
+import com.vivid.feature.streaming.PreflightPermissions
+import com.vivid.feature.streaming.PreflightPreconditions
+import com.vivid.feature.streaming.PreflightSession
+import com.vivid.feature.streaming.preflightFindings
+import com.vivid.feature.streaming.preflightPrompt
 import com.vivid.feature.streaming.StreamTargetState
 import com.vivid.feature.streaming.StreamTargetStatus
 import com.vivid.feature.streaming.StreamingState
@@ -98,6 +115,15 @@ import com.vivid.feature.streaming.StreamingViewModel
 import com.vivid.feature.streaming.source.VideoSourceKind
 import com.vivid.feature.streaming.R
 import kotlin.math.abs
+
+/**
+ * Screen-Geometrie dieser Seite — bewusst kein Design-Token (siehe
+ * `core/ui/theme/Spacing.kt`), sondern ein Maß, das nur hier gilt.
+ */
+private val TopBarInset = 72.dp
+private val ControlPanelMaxWidth = 720.dp
+private val ControlPanelTopInset = 64.dp
+private val OverlayMaxWidth = 560.dp
 
 /** Keep the camera's native output proportions, then crop equally to cover the viewport. */
 internal fun cameraPreviewZoom(
@@ -139,22 +165,52 @@ fun StreamingScreen(
     val measuredFps by streamingEngine.measuredEncoderFps.collectAsStateWithLifecycle()
     val streamStartedAtMs by streamingEngine.streamStartedAtMs.collectAsStateWithLifecycle()
     val cameraModeStatus by streamingEngine.cameraModeStatus.collectAsStateWithLifecycle()
+    val bitrateDiagnostics by streamingEngine.bitrateDiagnostics.collectAsStateWithLifecycle()
     val activeSourceKind by streamingEngine.activeSourceKind.collectAsStateWithLifecycle()
     val appSettings by viewModel.appSettings.collectAsStateWithLifecycle(com.vivid.core.data.AppSettings())
     val scenes by viewModel.scenes.collectAsStateWithLifecycle(emptyList())
     val activeSceneId by viewModel.activeSceneId.collectAsStateWithLifecycle(null)
     val configIssues by viewModel.configIssues.collectAsStateWithLifecycle()
     var startAttempt by remember { mutableIntStateOf(0) }
-    var startAttempted by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<PreviewNotice?>(null) }
     var noticeSequence by remember { mutableIntStateOf(0) }
     fun showNotice(text: String, error: Boolean, source: String) {
         notice = PreviewNotice(text, error, source, ++noticeSequence)
     }
-    StreamConfigurationFeedback(startAttempted, startAttempt, configIssues, streamingState,
-        onMessage = { text, error -> showNotice(text, error, "configuration") },
-        onClear = { if (notice?.source == "configuration") notice = null },
-        onAttemptConsumed = { startAttempted = false })
+    // Der Selbst-Check bleibt als Panel stehen, statt nach drei Sekunden zu
+    // verschwinden: vor dem Go-Live schaut niemand auf ein kurzes Banner (#484).
+    val context = LocalContext.current
+    var permissions by remember { mutableStateOf(readPreflightPermissions(context)) }
+    // Ein Start oeffnet das Panel auch dann, wenn nur Laufzeit-Zeilen
+    // (Berechtigungen, Preconditions) etwas zu sagen haben.
+    var preflightOpen by remember { mutableStateOf(false) }
+    val activeScene = scenes.firstOrNull { it.id == activeSceneId }
+    // Preconditions vor dem Go-Live (#484): Videoquelle, letzter Zielzustand und
+    // ob schon eine Uebertragung laeuft. Nur der laufende Stream blockiert.
+    val preflightPreconditions = remember(activeScene, targetStates, streamingState) {
+        PreflightPreconditions(
+            hasVideoSource = activeScene?.videoSource != SceneVideoSource.EMPTY,
+            targetReachable = targetStates.none { it.status == StreamTargetStatus.FAILED },
+            streamAlreadyRunning = streamingState is StreamingState.Streaming,
+        )
+    }
+    val preflight = remember(configIssues, bitrateDiagnostics, permissions, preflightPreconditions) {
+        preflightFindings(configIssues, bitrateDiagnostics, permissions, preflightPreconditions)
+    }
+    val preflightBlocking = preflight.any { it.isError }
+    // Fehler blockieren den Start; Warnungen verlangen einmal pro App-Session
+    // ein bewusstes "Trotzdem starten" (#484).
+    val preflightNeedsAcknowledgement = preflight.any { it.isWarning && !PreflightSession.warningsAcknowledged }
+    // Selbst-Check- und Encoder-Befunde oeffnen das Panel von selbst; ein
+    // geschlossenes Panel bleibt zu, bis sich die Befunde aendern.
+    LaunchedEffect(preflight) {
+        preflightOpen = preflightPrompt(preflight, PreflightSession.warningsAcknowledged)
+    }
+    // Auch im Failed-Zustand: dort steht die Encoder-Zeile noch, die den
+    // CBR/VBR-Widerspruch des zuletzt vorbereiteten Encoders erklaert (#429).
+    val showPreflight = preflightOpen && preflight.isNotEmpty() &&
+        (streamingState is StreamingState.Idle || streamingState is StreamingState.Preparing ||
+            streamingState is StreamingState.Failed)
     StreamSessionFeedback(cameraModeStatus, targetStates, streamingState, startAttempt) { text, error ->
         showNotice(text, error, "session")
     }
@@ -176,12 +232,11 @@ fun StreamingScreen(
     // MainActivity requests capture permissions once on the first app launch.
     // Navigation to this screen never repeats a denied request; Start can retry.
     // The idle preview still requires an actual camera grant.
-    val context = LocalContext.current
     val displayRotationDegrees = rememberDisplayRotation()
     var permissionDenied by remember { mutableStateOf(false) }
     val requestPermissionsAndStart = rememberStreamStartAction(viewModel, streamingEngine) { granted ->
         permissionDenied = !granted
-        startAttempted = startAttempted && granted
+        permissions = readPreflightPermissions(context)
     }
 
     val permissionMessage = stringResource(R.string.streaming_permission_required)
@@ -200,7 +255,9 @@ fun StreamingScreen(
     val requestVideoPicker = rememberVideoPickerAction(streamingEngine)
     val selectScene = rememberSceneSelectionAction(viewModel, scenes)
 
-    RefreshStreamingScreenOnResume(viewModel, streamingEngine)
+    RefreshStreamingScreenOnResume(viewModel, streamingEngine) {
+        permissions = readPreflightPermissions(context)
+    }
 
     var controlsExpanded by remember { mutableStateOf(false) }
     val previewFullscreen = !controlsExpanded
@@ -223,33 +280,65 @@ fun StreamingScreen(
             BoxWithConstraints(
                 modifier = Modifier.fillMaxSize().zIndex(1f).windowInsetsPadding(WindowInsets.displayCutout),
             ) {
-                val topButtonMaxWidth = maxWidth / 2 - 20.dp
+                val topButtonMaxWidth = maxWidth / 2 - VividSpacing.x5
                 var bottomControlsHeight by remember { mutableIntStateOf(0) }
                 Box(
-                    Modifier.fillMaxSize().padding(top = 72.dp,
+                    Modifier.fillMaxSize().padding(top = TopBarInset,
                         bottom = with(density) { bottomControlsHeight.toDp() }),
                     contentAlignment = Alignment.Center,
                 ) {
                     notice?.let { message ->
                         TransientPreviewMessage(message, onDismiss = { if (notice == message) notice = null })
                     }
+                    if (showPreflight) {
+                        StreamPreflightPanel(
+                            findings = preflight,
+                            canStartAnyway = !preflightBlocking && preflight.any { it.isWarning },
+                            onStartAnyway = {
+                                PreflightSession.warningsAcknowledged = true
+                                preflightOpen = false
+                                requestPermissionsAndStart()
+                            },
+                            onFix = { fix ->
+                                when (fix) {
+                                    PreflightFix.STREAM_SETTINGS -> {
+                                        preflightOpen = false
+                                        navController.navigate("settings_route")
+                                    }
+                                    PreflightFix.APP_SETTINGS -> context.startActivity(
+                                        Intent(
+                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            Uri.fromParts("package", context.packageName, null),
+                                        ),
+                                    )
+                                }
+                            },
+                            onDismiss = { preflightOpen = false },
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
                 }
                 Column(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                         .onSizeChanged { bottomControlsHeight = it.height }
-                        .padding(start = 16.dp, end = 16.dp, bottom = if (maxWidth > maxHeight) 16.dp else 48.dp),
+                        .padding(start = VividSpacing.x4, end = VividSpacing.x4, bottom = if (maxWidth > maxHeight) VividSpacing.x4 else VividSizes.touchTargetMin),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(VividSpacing.x3),
                 ) {
                     PreviewSelectionControls(scenes, activeSceneId, appSettings.cameraControls,
                         streamingEngine, activeSourceKind, selectScene,
                         showZoom = appSettings.localOverlays.showZoom,
                         showScenes = appSettings.localOverlays.showScenes,
-                        modifier = Modifier.align(Alignment.End).widthIn(max = 720.dp))
+                        modifier = Modifier.align(Alignment.End).widthIn(max = ControlPanelMaxWidth))
                     StreamStartButton(streamingState, onStop = viewModel::stopStream) {
-                        startAttempted = true
                         startAttempt++
-                        if (configIssues.none { it.messageRes == R.string.stream_error_no_url }) requestPermissionsAndStart()
+                        // #484: Fehler blockieren den Start, Warnungen verlangen
+                        // einmal pro Session ein bewusstes "Trotzdem starten".
+                        if (preflightBlocking || preflightNeedsAcknowledgement) {
+                            preflightOpen = true
+                        } else {
+                            requestPermissionsAndStart()
+                        }
                     }
                 }
 
@@ -258,14 +347,14 @@ fun StreamingScreen(
                     Surface(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = 12.dp),
+                            .padding(top = VividSpacing.x3),
                         shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurface,
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(horizontal = VividSpacing.x3, vertical = VividSpacing.x2),
+                            horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(pluralStringResource(R.plurals.twitch_viewers_count, info.viewerCount, info.viewerCount))
@@ -287,9 +376,9 @@ fun StreamingScreen(
                     onVideoPicker = { requestVideoPicker() },
                     onEditScene = { scenes.firstOrNull { it.id == activeSceneId }?.let(viewModel::openSceneEditor) },
                 )
-                FilledIconButton(
+                VividFilledIconButton(
                     onClick = { navController.navigate("settings_route") },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 16.dp).testTag("open_settings"),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = VividSpacing.x3, end = VividSpacing.x4).testTag("open_settings"),
                 ) {
                     Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.streaming_settings_content_desc))
                 }
@@ -309,10 +398,9 @@ fun StreamingScreen(
                     showBitrate = appSettings.localOverlays.showBitrate,
                     modifier = Modifier.align(Alignment.TopStart)
                         .windowInsetsPadding(WindowInsets.displayCutout)
-                        .padding(start = 16.dp, top = 64.dp),
+                        .padding(start = VividSpacing.x4, top = ControlPanelTopInset),
                 )
             }
-
 
         }
     }
@@ -384,7 +472,7 @@ private fun BoxScope.StreamingControlsMenu(
 ) {
     fun dismissControls() { onControlsExpandedChange(false) }
     Box(
-        modifier = Modifier.align(Alignment.TopStart).padding(top = 12.dp, start = 16.dp),
+        modifier = Modifier.align(Alignment.TopStart).padding(top = VividSpacing.x3, start = VividSpacing.x4),
     ) {
         Button(
             onClick = { onControlsExpandedChange(true) },
@@ -393,7 +481,7 @@ private fun BoxScope.StreamingControlsMenu(
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             ),
             modifier = Modifier.widthIn(max = topButtonMaxWidth).testTag("open_controls"),
-            contentPadding = PaddingValues(horizontal = 12.dp),
+            contentPadding = PaddingValues(horizontal = VividSpacing.x3),
         ) {
             Text(stringResource(R.string.streaming_controls), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -538,9 +626,9 @@ private fun CameraToggleItems(streamingEngine: StreamingEngine, navController: N
                 Icon(
                     imageVector = if (isLocked) Icons.Filled.Lock else Icons.Filled.LockOpen,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(VividSizes.iconSm),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(VividSpacing.x15))
                 Text(
                     stringResource(
                         if (isLocked) R.string.streaming_focus_inf else R.string.streaming_focus_auto,
@@ -638,7 +726,7 @@ private fun ExposureMenuItems(streamingEngine: StreamingEngine) {
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("camera_controls_panel"),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(VividSpacing.x1),
         ) {
             // A11y: Zustandstexte für die Auto-Toggles (TalkBack).
             val autoOn = stringResource(R.string.streaming_a11y_state_on)
@@ -647,14 +735,14 @@ private fun ExposureMenuItems(streamingEngine: StreamingEngine) {
                 // A11y: aktueller EV-Wert als Zustand des Sliders.
                 val exposureState = stringResource(R.string.streaming_exposure_label, exposure)
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.padding(horizontal = VividSpacing.x4),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = stringResource(R.string.streaming_exposure_label, exposure),
                         style = MaterialTheme.typography.labelSmall,
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(VividSpacing.x2))
                     Slider(
                         value = exposure.toFloat(),
                         onValueChange = { streamingEngine.setExposure(it.toInt()) },
@@ -726,6 +814,20 @@ private fun ControlsNavigationItems(navController: NavController, onDismiss: () 
 
 @Composable
 internal fun StreamingSourcePreview(streamingEngine: StreamingEngine, activeSourceKind: VideoSourceKind, previewSize: IntSize, displayRotationDegrees: Int) {
+    // Screenshot-/UI-Tests setzen ein Standbild (die Emulator-Kamera liefert nur
+    // ein farbiges Testmuster, siehe PreviewFrameOverride). Ist eines gesetzt,
+    // entfaellt die komplette Kamera-Anbindung — der Play-Screenshot zeigt dann
+    // eine Szene statt eines Testbilds. Produktion: null, unveraendert.
+    val stillFrame = PreviewFrameOverride.frame
+    if (stillFrame != null) {
+        Image(
+            bitmap = stillFrame.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        return
+    }
     // Every source previews the same composed GL output that reaches the encoder.
     AndroidView(
         factory = { context ->
@@ -839,6 +941,118 @@ private fun StreamStartButton(streamingState: StreamingState, onStop: () -> Unit
 
 }
 
+/**
+ * Vor-Go-Live-Panel (#484): zeigt die Befunde des Selbst-Checks und die
+ * Encoder-Modus-Zeile dauerhaft an, bis es geschlossen wird. Scrollbar und
+ * hoehenbegrenzt, damit es auch bei 200 % Systemschrift nicht ueber die
+ * Startleiste laeuft.
+ */
+@Composable
+internal fun StreamPreflightPanel(
+    findings: List<PreflightFinding>,
+    canStartAnyway: Boolean,
+    onStartAnyway: () -> Unit,
+    onFix: (PreflightFix) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hasError = findings.any { it.isError }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .widthIn(max = OverlayMaxWidth)
+                .heightIn(max = maxHeight)
+                .testTag("stream_preflight_panel"),
+            shape = MaterialTheme.shapes.medium,
+            color = if (hasError) {
+                MaterialTheme.colorScheme.errorContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+            contentColor = if (hasError) {
+                MaterialTheme.colorScheme.onErrorContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = VividSpacing.x4, end = VividSpacing.x2, top = VividSpacing.x2, bottom = VividSpacing.x3),
+                verticalArrangement = Arrangement.spacedBy(VividSpacing.x2),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.streaming_preflight_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    VividIconButton(
+                        icon = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.streaming_preflight_dismiss),
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("stream_preflight_dismiss"),
+                    )
+                }
+                if (hasError) {
+                    Text(
+                        text = stringResource(R.string.streaming_preflight_blocked),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                // Die Aktion steht vor der Liste, damit sie auch bei 200 %
+                // Systemschrift ohne Scrollen erreichbar bleibt.
+                if (canStartAnyway) {
+                    TextButton(
+                        onClick = onStartAnyway,
+                        modifier = Modifier
+                            .align(Alignment.End)
+                            .testTag("stream_preflight_start_anyway"),
+                    ) {
+                        Text(stringResource(R.string.streaming_preflight_start_anyway))
+                    }
+                }
+                findings.forEach { finding ->
+                    Column(Modifier.testTag("stream_preflight_issue")) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Icon(
+                                imageVector = when {
+                                    finding.isError -> Icons.Filled.ErrorOutline
+                                    finding.isWarning -> Icons.Filled.WarningAmber
+                                    else -> Icons.Filled.CheckCircle
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(VividSizes.iconSm),
+                            )
+                            Text(
+                                text = resolveFindingText(finding),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        // Jeder Befund nennt den Screen, der ihn behebt (#484).
+                        finding.fix?.let { fix ->
+                            TextButton(
+                                onClick = { onFix(fix) },
+                                modifier = Modifier.testTag("stream_preflight_fix"),
+                                contentPadding = PaddingValues(horizontal = VividSpacing.x2),
+                            ) {
+                                Text(
+                                    text = stringResource(fix.labelRes),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 internal data class PreviewNotice(val text: String, val isError: Boolean, val source: String, val sequence: Int)
 
 /** Local, bounded feedback: it cannot cover the top buttons or the bottom selectors. */
@@ -849,17 +1063,17 @@ internal fun TransientPreviewMessage(notice: PreviewNotice, onDismiss: () -> Uni
         kotlinx.coroutines.delay(3_000)
         dismiss()
     }
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = VividSpacing.x4)) {
         Surface(
             onClick = onDismiss,
-            modifier = Modifier.align(Alignment.Center).widthIn(max = 560.dp).heightIn(max = maxHeight)
+            modifier = Modifier.align(Alignment.Center).widthIn(max = OverlayMaxWidth).heightIn(max = maxHeight)
                 .testTag("stream_preview_message"),
             shape = MaterialTheme.shapes.medium,
             color = if (notice.isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = if (notice.isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
         ) {
             Text(notice.text, style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp))
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = VividSpacing.x4, vertical = VividSpacing.x25))
         }
     }
 }
@@ -984,30 +1198,6 @@ private fun rememberStreamStartAction(
 }
 
 @Composable
-private fun StreamConfigurationFeedback(
-    startAttempted: Boolean,
-    startAttempt: Int,
-    configIssues: List<StreamConfigIssue>,
-    streamingState: StreamingState,
-    onMessage: (String, Boolean) -> Unit,
-    onClear: () -> Unit,
-    onAttemptConsumed: () -> Unit,
-) {
-    val issues = configIssues.filter { it.messageRes != R.string.stream_error_no_url || startAttempted }
-    val message = issues.map { resolveIssueText(it) }.joinToString("\n")
-    // Consuming an attempt must not re-open the same message on the next recomposition.
-    LaunchedEffect(configIssues, streamingState, startAttempt) {
-        if (issues.isNotEmpty() && streamingState !is StreamingState.Streaming && streamingState !is StreamingState.Failed) {
-            onMessage(message, issues.any { it.severity == ConfigIssueSeverity.ERROR })
-            onAttemptConsumed()
-        } else {
-            onClear()
-            if (streamingState !is StreamingState.Idle) onAttemptConsumed()
-        }
-    }
-}
-
-@Composable
 private fun StreamSessionFeedback(
     cameraStatus: CameraModeStatus,
     targets: List<StreamTargetState>,
@@ -1125,7 +1315,11 @@ private fun rememberVideoPickerAction(streamingEngine: StreamingEngine): () -> U
 }
 
 @Composable
-private fun RefreshStreamingScreenOnResume(viewModel: StreamingViewModel, streamingEngine: StreamingEngine) {
+private fun RefreshStreamingScreenOnResume(
+    viewModel: StreamingViewModel,
+    streamingEngine: StreamingEngine,
+    onResume: () -> Unit,
+) {
     // Re-validiert die Konfiguration, sobald der Screen wieder sichtbar wird
     // (z. B. nach der Rückkehr aus den Einstellungen).
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1134,6 +1328,7 @@ private fun RefreshStreamingScreenOnResume(viewModel: StreamingViewModel, stream
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.runConfigCheck()
                 streamingEngine.startIdlePreviewIfReady()
+                onResume()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -1162,9 +1357,20 @@ private fun SceneLocationPermission(viewModel: SceneWidgetsOverlayViewModel = hi
 
 private const val TWITCH_REFRESH_INTERVAL_MS = 30_000L
 
+/** Liest den Berechtigungsstand fuer die Preflight-Zeilen (#484). */
+private fun readPreflightPermissions(context: Context) = PreflightPermissions(
+    camera = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+        PackageManager.PERMISSION_GRANTED,
+    microphone = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+        PackageManager.PERMISSION_GRANTED,
+    notifications = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+        PackageManager.PERMISSION_GRANTED,
+)
+
 /** Löst einen Selbst-Check-Befund in die lokalisierte Meldung auf. */
 @Composable
-private fun resolveIssueText(issue: StreamConfigIssue): String {
-    val prefix = if (issue.prefixRes != 0) stringResource(issue.prefixRes) else ""
-    return prefix + stringResource(issue.messageRes, *issue.formatArgs.toTypedArray())
+private fun resolveFindingText(finding: PreflightFinding): String {
+    val prefix = if (finding.prefixRes != 0) stringResource(finding.prefixRes) else ""
+    return prefix + stringResource(finding.messageRes, *finding.formatArgs.toTypedArray())
 }
