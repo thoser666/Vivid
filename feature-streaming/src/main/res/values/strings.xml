@@ -130,6 +130,19 @@
     <string name="streaming_preflight_dismiss">Panel schließen</string>
     <string name="streaming_preflight_encoder_cbr_mismatch">Encoder %1$s läuft %2$s, obwohl CBR angeboten wird.</string>
     <string name="streaming_preflight_encoder_vbr_only">Encoder %1$s läuft %2$s — CBR wird nicht unterstützt.</string>
+    <string name="streaming_preflight_start_anyway">Trotzdem starten</string>
+    <string name="streaming_preflight_blocked">Start blockiert: Bitte zuerst die Fehler beheben.</string>
+    <string name="streaming_preflight_fix_settings">In den Einstellungen beheben</string>
+    <string name="streaming_preflight_fix_permissions">Berechtigungen öffnen</string>
+    <string name="streaming_preflight_permission_camera_granted">Kamera-Berechtigung: erteilt</string>
+    <string name="streaming_preflight_permission_camera_missing">Kamera-Berechtigung: fehlt, wird beim Start angefragt</string>
+    <string name="streaming_preflight_permission_microphone_granted">Mikrofon-Berechtigung: erteilt</string>
+    <string name="streaming_preflight_permission_microphone_missing">Mikrofon-Berechtigung: fehlt, wird beim Start angefragt</string>
+    <string name="streaming_preflight_permission_notifications_granted">Benachrichtigungs-Berechtigung: erteilt</string>
+    <string name="streaming_preflight_permission_notifications_missing">Benachrichtigungs-Berechtigung: fehlt, wird beim Start angefragt</string>
+    <string name="streaming_preflight_precondition_stream_running">Eine Übertragung läuft bereits. Bitte zuerst beenden.</string>
+    <string name="streaming_preflight_precondition_no_source">Die aktive Szene hat keine Videoquelle, der Stream zeigt nur ein Standbild.</string>
+    <string name="streaming_preflight_precondition_target_failed">Das Stream-Ziel hat den letzten Verbindungsversuch nicht erreicht, der Start versucht es erneut.</string>
 
     <!-- A11y: Zustandstexte für die Streaming-Steuerungen (TalkBack) -->
     <string name="streaming_a11y_state_on">An</string>

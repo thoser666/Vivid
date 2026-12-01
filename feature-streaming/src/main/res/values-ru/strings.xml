@@ -132,6 +132,19 @@
     <string name="streaming_preflight_dismiss">Закрыть панель</string>
     <string name="streaming_preflight_encoder_cbr_mismatch">Кодировщик %1$s работает в режиме %2$s, хотя CBR поддерживается.</string>
     <string name="streaming_preflight_encoder_vbr_only">Кодировщик %1$s работает в режиме %2$s — CBR не поддерживается.</string>
+    <string name="streaming_preflight_start_anyway">Всё равно начать</string>
+    <string name="streaming_preflight_blocked">Запуск заблокирован: сначала исправьте ошибки.</string>
+    <string name="streaming_preflight_fix_settings">Исправить в настройках</string>
+    <string name="streaming_preflight_fix_permissions">Открыть разрешения</string>
+    <string name="streaming_preflight_permission_camera_granted">Разрешение камеры: предоставлено</string>
+    <string name="streaming_preflight_permission_camera_missing">Разрешение камеры: отсутствует, будет запрошено при запуске</string>
+    <string name="streaming_preflight_permission_microphone_granted">Разрешение микрофона: предоставлено</string>
+    <string name="streaming_preflight_permission_microphone_missing">Разрешение микрофона: отсутствует, будет запрошено при запуске</string>
+    <string name="streaming_preflight_permission_notifications_granted">Разрешение на уведомления: предоставлено</string>
+    <string name="streaming_preflight_permission_notifications_missing">Разрешение на уведомления: отсутствует, будет запрошено при запуске</string>
+    <string name="streaming_preflight_precondition_stream_running">Трансляция уже идёт. Сначала остановите её.</string>
+    <string name="streaming_preflight_precondition_no_source">В активной сцене нет видеоисточника, трансляция покажет статичный кадр.</string>
+    <string name="streaming_preflight_precondition_target_failed">Цель трансляции не ответила при последней попытке, запуск повторит её.</string>
 
     <!-- A11y: state descriptions for the streaming controls (TalkBack) -->
     <string name="streaming_a11y_state_on">Включено</string>

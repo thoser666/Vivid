@@ -130,6 +130,19 @@
     <string name="streaming_preflight_dismiss">Dismiss panel</string>
     <string name="streaming_preflight_encoder_cbr_mismatch">Encoder %1$s runs %2$s although CBR is advertised.</string>
     <string name="streaming_preflight_encoder_vbr_only">Encoder %1$s runs %2$s — CBR is not supported.</string>
+    <string name="streaming_preflight_start_anyway">Start anyway</string>
+    <string name="streaming_preflight_blocked">Start blocked: fix the errors first.</string>
+    <string name="streaming_preflight_fix_settings">Fix in settings</string>
+    <string name="streaming_preflight_fix_permissions">Open permissions</string>
+    <string name="streaming_preflight_permission_camera_granted">Camera permission: granted</string>
+    <string name="streaming_preflight_permission_camera_missing">Camera permission: missing, requested on start</string>
+    <string name="streaming_preflight_permission_microphone_granted">Microphone permission: granted</string>
+    <string name="streaming_preflight_permission_microphone_missing">Microphone permission: missing, requested on start</string>
+    <string name="streaming_preflight_permission_notifications_granted">Notification permission: granted</string>
+    <string name="streaming_preflight_permission_notifications_missing">Notification permission: missing, requested on start</string>
+    <string name="streaming_preflight_precondition_stream_running">A stream is already running. Stop it first.</string>
+    <string name="streaming_preflight_precondition_no_source">The active scene has no video source, the stream shows a still frame.</string>
+    <string name="streaming_preflight_precondition_target_failed">The stream target did not answer on the last attempt, the start retries it.</string>
 
     <!-- A11y: state descriptions for the streaming controls (TalkBack) -->
     <string name="streaming_a11y_state_on">On</string>

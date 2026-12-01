@@ -7,8 +7,9 @@ import org.junit.jupiter.api.Test
 
 /**
  * Deckt die Abbildung des Selbst-Checks auf die Panel-Zeilen ab (#484):
- * Fehler vor Warnungen, und die Encoder-Zeile genau dann, wenn der Encoder CBR
- * anbietet und trotzdem VBR faehrt (Exynos/Tensor, #429) oder CBR nicht kann.
+ * Fehler vor Warnungen, die Encoder-Zeile genau dann, wenn der Encoder CBR
+ * anbietet und trotzdem VBR faehrt (Exynos/Tensor, #429) oder CBR nicht kann,
+ * und welche Zeilen das Panel von selbst oeffnen.
  */
 class StreamPreflightTest {
 
@@ -83,5 +84,137 @@ class StreamPreflightTest {
         ).single()
 
         assertEquals(R.string.stream_secondary_label, row.prefixRes)
+    }
+
+    private fun granted() = PreflightPermissions(camera = true, microphone = true, notifications = true)
+
+    @Test
+    fun `a missing permission is a dismissible warning that opens the app settings`() {
+        val rows = preflightFindings(
+            emptyList(),
+            diagnostics = null,
+            permissions = granted().copy(microphone = false),
+        )
+        val row = rows.single {
+            it.messageRes == R.string.streaming_preflight_permission_microphone_missing
+        }
+
+        assertEquals(3, rows.size)
+        assertEquals(PreflightState.WARNING, row.state)
+        assertEquals(R.string.streaming_preflight_permission_microphone_missing, row.messageRes)
+        assertEquals(PreflightFix.APP_SETTINGS, row.fix)
+        assertFalse(row.surfacesUnprompted, "a permission row must not open the panel on entry")
+    }
+
+    @Test
+    fun `granted permissions are listed as ok rows without a fix`() {
+        val rows = preflightFindings(emptyList(), diagnostics = null, permissions = granted())
+
+        assertEquals(3, rows.size)
+        assertTrue(rows.all { it.state == PreflightState.OK && it.fix == null })
+    }
+
+    @Test
+    fun `every configuration finding links to the stream settings`() {
+        val rows = preflightFindings(
+            listOf(
+                StreamConfigIssue(ConfigIssueSeverity.ERROR, R.string.stream_error_no_url),
+                StreamConfigIssue(ConfigIssueSeverity.ERROR, R.string.stream_error_bad_scheme, listOf("http")),
+                StreamConfigIssue(ConfigIssueSeverity.WARNING, R.string.stream_error_no_key),
+            ),
+            diagnostics = null,
+        )
+
+        assertTrue(rows.all { it.fix == PreflightFix.STREAM_SETTINGS })
+    }
+
+    @Test
+    fun `a failed target is a warning with a settings shortcut`() {
+        val row = preflightFindings(
+            emptyList(),
+            diagnostics = null,
+            preconditions = PreflightPreconditions(targetReachable = false),
+        ).single()
+
+        assertEquals(PreflightState.WARNING, row.state)
+        assertEquals(R.string.streaming_preflight_precondition_target_failed, row.messageRes)
+        assertEquals(PreflightFix.STREAM_SETTINGS, row.fix)
+    }
+
+    @Test
+    fun `a scene without a video source is a warning`() {
+        val row = preflightFindings(
+            emptyList(),
+            diagnostics = null,
+            preconditions = PreflightPreconditions(hasVideoSource = false),
+        ).single()
+
+        assertEquals(PreflightState.WARNING, row.state)
+        assertEquals(R.string.streaming_preflight_precondition_no_source, row.messageRes)
+    }
+
+    @Test
+    fun `another running stream is a blocking error`() {
+        val row = preflightFindings(
+            emptyList(),
+            diagnostics = null,
+            preconditions = PreflightPreconditions(streamAlreadyRunning = true),
+        ).single()
+
+        assertEquals(PreflightState.ERROR, row.state)
+        assertTrue(row.isError)
+        assertEquals(R.string.streaming_preflight_precondition_stream_running, row.messageRes)
+    }
+
+    @Test
+    fun `only self-check and encoder findings open the panel on their own`() {
+        val configError = preflightFindings(
+            listOf(StreamConfigIssue(ConfigIssueSeverity.ERROR, R.string.stream_error_bad_scheme, listOf("http"))),
+            diagnostics = null,
+        )
+        assertTrue(preflightPrompt(configError, warningsAcknowledged = false))
+        assertTrue(preflightPrompt(configError, warningsAcknowledged = true), "errors always surface")
+
+        val encoder = preflightFindings(emptyList(), diagnostics(EncoderBitrateMode.VBR, cbr = true))
+        assertTrue(preflightPrompt(encoder, warningsAcknowledged = false))
+        assertFalse(preflightPrompt(encoder, warningsAcknowledged = true), "quittierte Warnungen fragen nicht erneut")
+
+        // Berechtigungen und Preconditions warten auf den Startversuch.
+        val runtimeOnly = preflightFindings(
+            emptyList(),
+            diagnostics = null,
+            permissions = PreflightPermissions(camera = false, microphone = false, notifications = false),
+            preconditions = PreflightPreconditions(hasVideoSource = false, targetReachable = false),
+        )
+        assertEquals(5, runtimeOnly.size)
+        assertTrue(runtimeOnly.none { it.surfacesUnprompted })
+        assertFalse(preflightPrompt(runtimeOnly, warningsAcknowledged = false))
+    }
+
+    @Test
+    fun `a missing url waits for the start attempt while other findings surface`() {
+        val rows = preflightFindings(
+            listOf(
+                StreamConfigIssue(ConfigIssueSeverity.ERROR, R.string.stream_error_no_url),
+                StreamConfigIssue(ConfigIssueSeverity.ERROR, R.string.stream_error_no_host),
+            ),
+            diagnostics = null,
+        )
+
+        assertEquals(listOf(false, true), rows.map { it.surfacesUnprompted })
+        assertTrue(preflightPrompt(rows, warningsAcknowledged = false), "der andere Fehler oeffnet weiterhin")
+    }
+
+    @Test
+    fun `permission rows follow the configuration findings`() {
+        val rows = preflightFindings(
+            listOf(StreamConfigIssue(ConfigIssueSeverity.WARNING, R.string.stream_error_no_key)),
+            diagnostics = null,
+            permissions = PreflightPermissions(camera = true, microphone = false, notifications = true),
+        )
+
+        assertEquals(R.string.stream_error_no_key, rows.first().messageRes)
+        assertEquals(R.string.streaming_preflight_permission_microphone_missing, rows[1].messageRes)
+        assertTrue(rows.drop(2).all { it.state == PreflightState.OK })
     }
 }

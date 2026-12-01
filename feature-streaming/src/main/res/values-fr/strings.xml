@@ -131,6 +131,19 @@
     <string name="streaming_preflight_dismiss">Fermer le panneau</string>
     <string name="streaming_preflight_encoder_cbr_mismatch">L\'encodeur %1$s fonctionne en %2$s alors que le CBR est annoncé.</string>
     <string name="streaming_preflight_encoder_vbr_only">L\'encodeur %1$s fonctionne en %2$s — le CBR n\'est pas pris en charge.</string>
+    <string name="streaming_preflight_start_anyway">Démarrer quand même</string>
+    <string name="streaming_preflight_blocked">Démarrage bloqué : corrigez d\'abord les erreurs.</string>
+    <string name="streaming_preflight_fix_settings">Corriger dans les réglages</string>
+    <string name="streaming_preflight_fix_permissions">Ouvrir les autorisations</string>
+    <string name="streaming_preflight_permission_camera_granted">Autorisation caméra : accordée</string>
+    <string name="streaming_preflight_permission_camera_missing">Autorisation caméra : manquante, demandée au démarrage</string>
+    <string name="streaming_preflight_permission_microphone_granted">Autorisation micro : accordée</string>
+    <string name="streaming_preflight_permission_microphone_missing">Autorisation micro : manquante, demandée au démarrage</string>
+    <string name="streaming_preflight_permission_notifications_granted">Autorisation de notification : accordée</string>
+    <string name="streaming_preflight_permission_notifications_missing">Autorisation de notification : manquante, demandée au démarrage</string>
+    <string name="streaming_preflight_precondition_stream_running">Une diffusion est déjà en cours. Arrêtez-la d\'abord.</string>
+    <string name="streaming_preflight_precondition_no_source">La scène active ne contient aucune source vidéo, le direct affiche une image fixe.</string>
+    <string name="streaming_preflight_precondition_target_failed">La cible de diffusion n\'a pas répondu au dernier essai, le démarrage réessaie.</string>
 
     <!-- A11y : descriptions d'état pour les contrôles de streaming (TalkBack) -->
     <string name="streaming_a11y_state_on">Activé</string>

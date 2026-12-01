@@ -1,7 +1,9 @@
 package com.vivid.feature.streaming.ui
 
 import android.content.Context
+import android.content.Intent
 import android.Manifest
+import android.provider.Settings
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
@@ -17,6 +19,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Settings
@@ -72,6 +75,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import com.vivid.core.data.SceneVideoSource
 import com.vivid.core.ui.components.VividFilledIconButton
 import com.vivid.core.ui.components.VividIconButton
 import com.vivid.core.ui.theme.VividSizes
@@ -98,7 +102,12 @@ import com.vivid.feature.chat.twitch.TwitchChannelViewModel
 import com.vivid.feature.streaming.FocusMode
 import com.vivid.feature.streaming.ReplayState
 import com.vivid.feature.streaming.PreflightFinding
+import com.vivid.feature.streaming.PreflightFix
+import com.vivid.feature.streaming.PreflightPermissions
+import com.vivid.feature.streaming.PreflightPreconditions
+import com.vivid.feature.streaming.PreflightSession
 import com.vivid.feature.streaming.preflightFindings
+import com.vivid.feature.streaming.preflightPrompt
 import com.vivid.feature.streaming.StreamTargetState
 import com.vivid.feature.streaming.StreamTargetStatus
 import com.vivid.feature.streaming.StreamingState
@@ -163,7 +172,6 @@ fun StreamingScreen(
     val activeSceneId by viewModel.activeSceneId.collectAsStateWithLifecycle(null)
     val configIssues by viewModel.configIssues.collectAsStateWithLifecycle()
     var startAttempt by remember { mutableIntStateOf(0) }
-    var startAttempted by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<PreviewNotice?>(null) }
     var noticeSequence by remember { mutableIntStateOf(0) }
     fun showNotice(text: String, error: Boolean, source: String) {
@@ -171,22 +179,36 @@ fun StreamingScreen(
     }
     // Der Selbst-Check bleibt als Panel stehen, statt nach drei Sekunden zu
     // verschwinden: vor dem Go-Live schaut niemand auf ein kurzes Banner (#484).
-    // Der fehlende-URL-Befund erscheint erst nach einem Startversuch; sobald
-    // wieder eine URL existiert, gilt der Versuch als erledigt.
-    var preflightDismissed by remember { mutableStateOf(false) }
-    LaunchedEffect(configIssues) {
-        if (configIssues.none { it.messageRes == R.string.stream_error_no_url }) startAttempted = false
+    val context = LocalContext.current
+    var permissions by remember { mutableStateOf(readPreflightPermissions(context)) }
+    // Ein Start oeffnet das Panel auch dann, wenn nur Laufzeit-Zeilen
+    // (Berechtigungen, Preconditions) etwas zu sagen haben.
+    var preflightOpen by remember { mutableStateOf(false) }
+    val activeScene = scenes.firstOrNull { it.id == activeSceneId }
+    // Preconditions vor dem Go-Live (#484): Videoquelle, letzter Zielzustand und
+    // ob schon eine Uebertragung laeuft. Nur der laufende Stream blockiert.
+    val preflightPreconditions = remember(activeScene, targetStates, streamingState) {
+        PreflightPreconditions(
+            hasVideoSource = activeScene?.videoSource != SceneVideoSource.EMPTY,
+            targetReachable = targetStates.none { it.status == StreamTargetStatus.FAILED },
+            streamAlreadyRunning = streamingState is StreamingState.Streaming,
+        )
     }
-    val preflightIssues = remember(configIssues, startAttempted) {
-        configIssues.filter { it.messageRes != R.string.stream_error_no_url || startAttempted }
+    val preflight = remember(configIssues, bitrateDiagnostics, permissions, preflightPreconditions) {
+        preflightFindings(configIssues, bitrateDiagnostics, permissions, preflightPreconditions)
     }
-    val preflight = remember(preflightIssues, bitrateDiagnostics) {
-        preflightFindings(preflightIssues, bitrateDiagnostics)
+    val preflightBlocking = preflight.any { it.isError }
+    // Fehler blockieren den Start; Warnungen verlangen einmal pro App-Session
+    // ein bewusstes "Trotzdem starten" (#484).
+    val preflightNeedsAcknowledgement = preflight.any { it.isWarning && !PreflightSession.warningsAcknowledged }
+    // Selbst-Check- und Encoder-Befunde oeffnen das Panel von selbst; ein
+    // geschlossenes Panel bleibt zu, bis sich die Befunde aendern.
+    LaunchedEffect(preflight) {
+        preflightOpen = preflightPrompt(preflight, PreflightSession.warningsAcknowledged)
     }
-    LaunchedEffect(startAttempt) { if (startAttempt > 0) preflightDismissed = false }
     // Auch im Failed-Zustand: dort steht die Encoder-Zeile noch, die den
     // CBR/VBR-Widerspruch des zuletzt vorbereiteten Encoders erklaert (#429).
-    val showPreflight = preflight.isNotEmpty() && !preflightDismissed &&
+    val showPreflight = preflightOpen && preflight.isNotEmpty() &&
         (streamingState is StreamingState.Idle || streamingState is StreamingState.Preparing ||
             streamingState is StreamingState.Failed)
     StreamSessionFeedback(cameraModeStatus, targetStates, streamingState, startAttempt) { text, error ->
@@ -210,12 +232,11 @@ fun StreamingScreen(
     // MainActivity requests capture permissions once on the first app launch.
     // Navigation to this screen never repeats a denied request; Start can retry.
     // The idle preview still requires an actual camera grant.
-    val context = LocalContext.current
     val displayRotationDegrees = rememberDisplayRotation()
     var permissionDenied by remember { mutableStateOf(false) }
     val requestPermissionsAndStart = rememberStreamStartAction(viewModel, streamingEngine) { granted ->
         permissionDenied = !granted
-        startAttempted = startAttempted && granted
+        permissions = readPreflightPermissions(context)
     }
 
     val permissionMessage = stringResource(R.string.streaming_permission_required)
@@ -234,7 +255,9 @@ fun StreamingScreen(
     val requestVideoPicker = rememberVideoPickerAction(streamingEngine)
     val selectScene = rememberSceneSelectionAction(viewModel, scenes)
 
-    RefreshStreamingScreenOnResume(viewModel, streamingEngine)
+    RefreshStreamingScreenOnResume(viewModel, streamingEngine) {
+        permissions = readPreflightPermissions(context)
+    }
 
     var controlsExpanded by remember { mutableStateOf(false) }
     val previewFullscreen = !controlsExpanded
@@ -270,7 +293,27 @@ fun StreamingScreen(
                     if (showPreflight) {
                         StreamPreflightPanel(
                             findings = preflight,
-                            onDismiss = { preflightDismissed = true },
+                            canStartAnyway = !preflightBlocking && preflight.any { it.isWarning },
+                            onStartAnyway = {
+                                PreflightSession.warningsAcknowledged = true
+                                preflightOpen = false
+                                requestPermissionsAndStart()
+                            },
+                            onFix = { fix ->
+                                when (fix) {
+                                    PreflightFix.STREAM_SETTINGS -> {
+                                        preflightOpen = false
+                                        navController.navigate("settings_route")
+                                    }
+                                    PreflightFix.APP_SETTINGS -> context.startActivity(
+                                        Intent(
+                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            Uri.fromParts("package", context.packageName, null),
+                                        ),
+                                    )
+                                }
+                            },
+                            onDismiss = { preflightOpen = false },
                             modifier = Modifier.align(Alignment.BottomCenter),
                         )
                     }
@@ -288,9 +331,14 @@ fun StreamingScreen(
                         showScenes = appSettings.localOverlays.showScenes,
                         modifier = Modifier.align(Alignment.End).widthIn(max = ControlPanelMaxWidth))
                     StreamStartButton(streamingState, onStop = viewModel::stopStream) {
-                        startAttempted = true
                         startAttempt++
-                        if (configIssues.none { it.messageRes == R.string.stream_error_no_url }) requestPermissionsAndStart()
+                        // #484: Fehler blockieren den Start, Warnungen verlangen
+                        // einmal pro Session ein bewusstes "Trotzdem starten".
+                        if (preflightBlocking || preflightNeedsAcknowledgement) {
+                            preflightOpen = true
+                        } else {
+                            requestPermissionsAndStart()
+                        }
                     }
                 }
 
@@ -902,6 +950,9 @@ private fun StreamStartButton(streamingState: StreamingState, onStop: () -> Unit
 @Composable
 internal fun StreamPreflightPanel(
     findings: List<PreflightFinding>,
+    canStartAnyway: Boolean,
+    onStartAnyway: () -> Unit,
+    onFix: (PreflightFix) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -944,21 +995,57 @@ internal fun StreamPreflightPanel(
                         modifier = Modifier.testTag("stream_preflight_dismiss"),
                     )
                 }
-                findings.forEach { finding ->
-                    Row(
-                        modifier = Modifier.testTag("stream_preflight_issue"),
-                        horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
-                        verticalAlignment = Alignment.Top,
+                if (hasError) {
+                    Text(
+                        text = stringResource(R.string.streaming_preflight_blocked),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                // Die Aktion steht vor der Liste, damit sie auch bei 200 %
+                // Systemschrift ohne Scrollen erreichbar bleibt.
+                if (canStartAnyway) {
+                    TextButton(
+                        onClick = onStartAnyway,
+                        modifier = Modifier
+                            .align(Alignment.End)
+                            .testTag("stream_preflight_start_anyway"),
                     ) {
-                        Icon(
-                            imageVector = if (finding.isError) Icons.Filled.ErrorOutline else Icons.Filled.WarningAmber,
-                            contentDescription = null,
-                            modifier = Modifier.size(VividSizes.iconSm),
-                        )
-                        Text(
-                            text = resolveFindingText(finding),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+                        Text(stringResource(R.string.streaming_preflight_start_anyway))
+                    }
+                }
+                findings.forEach { finding ->
+                    Column(Modifier.testTag("stream_preflight_issue")) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Icon(
+                                imageVector = when {
+                                    finding.isError -> Icons.Filled.ErrorOutline
+                                    finding.isWarning -> Icons.Filled.WarningAmber
+                                    else -> Icons.Filled.CheckCircle
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(VividSizes.iconSm),
+                            )
+                            Text(
+                                text = resolveFindingText(finding),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        // Jeder Befund nennt den Screen, der ihn behebt (#484).
+                        finding.fix?.let { fix ->
+                            TextButton(
+                                onClick = { onFix(fix) },
+                                modifier = Modifier.testTag("stream_preflight_fix"),
+                                contentPadding = PaddingValues(horizontal = VividSpacing.x2),
+                            ) {
+                                Text(
+                                    text = stringResource(fix.labelRes),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1228,7 +1315,11 @@ private fun rememberVideoPickerAction(streamingEngine: StreamingEngine): () -> U
 }
 
 @Composable
-private fun RefreshStreamingScreenOnResume(viewModel: StreamingViewModel, streamingEngine: StreamingEngine) {
+private fun RefreshStreamingScreenOnResume(
+    viewModel: StreamingViewModel,
+    streamingEngine: StreamingEngine,
+    onResume: () -> Unit,
+) {
     // Re-validiert die Konfiguration, sobald der Screen wieder sichtbar wird
     // (z. B. nach der Rückkehr aus den Einstellungen).
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1237,6 +1328,7 @@ private fun RefreshStreamingScreenOnResume(viewModel: StreamingViewModel, stream
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.runConfigCheck()
                 streamingEngine.startIdlePreviewIfReady()
+                onResume()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -1264,6 +1356,17 @@ private fun SceneLocationPermission(viewModel: SceneWidgetsOverlayViewModel = hi
 }
 
 private const val TWITCH_REFRESH_INTERVAL_MS = 30_000L
+
+/** Liest den Berechtigungsstand fuer die Preflight-Zeilen (#484). */
+private fun readPreflightPermissions(context: Context) = PreflightPermissions(
+    camera = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+        PackageManager.PERMISSION_GRANTED,
+    microphone = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+        PackageManager.PERMISSION_GRANTED,
+    notifications = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+        PackageManager.PERMISSION_GRANTED,
+)
 
 /** Löst einen Selbst-Check-Befund in die lokalisierte Meldung auf. */
 @Composable
