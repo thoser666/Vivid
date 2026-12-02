@@ -57,7 +57,9 @@ jobs:
       # der Author bleibt daher github-actions[bot].)
       # Branch Protection verbietet direkte Bot-Pushes auf develop → Branch +
       # PR; gemergt wird manuell (der Solo-Betreuer kann mit Admin-Bypass
-      # direkt pushen).
+      # direkt pushen). Existiert schon ein offener Changelog-PR, wird dieser
+      # weitergeführt statt pro Release ein neuer — daraus entstanden die
+      # Duplikate #459/#487.
       # Push + PR-Open laufen über das USER-Credential (AUTOMATION_TOKEN),
       # damit die Pflicht-Checks auf dem PR laufen — siehe Checkout oben.
       - name: Commit to PR if changed
@@ -74,6 +76,36 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Offenen Changelog-PR weiterführen statt neu anlegen (#459/#487): der
+          # Bot-Branch wird aus develop neu aufgebaut, der Generator ist idempotent
+          # → derselbe Block plus neue Releases, kein Konflikt mit develop.
+          EXISTING=$(gh api "repos/${{ github.repository }}/pulls?state=open&base=develop&per_page=100" \
+            --jq '[.[] | select(.head.ref | startswith("chore/changelog"))] | sort_by(.number) | (.[0] // empty) | "\(.number) \(.head.ref)"')
+          if [ -n "$EXISTING" ]; then
+            PR="${EXISTING%% *}"
+            BRANCH="${EXISTING#* }"
+            # Die develop-Generierung verwerfen — auf dem Bot-Branch neu erzeugen.
+            git checkout -- CHANGELOG.md
+            git fetch origin develop "$BRANCH"
+            git checkout -B "$BRANCH" origin/develop
+            bash scripts/update_changelog.sh
+            git add CHANGELOG.md
+            if git diff --cached --quiet; then
+              # develop hat den Block schon: der PR fügt nichts hinzu → KEIN
+              # .pr_number (sonst mergt der Auto-Merge einen leeren PR-Stand).
+              echo "::notice::Offener Bot-PR #$PR ist bereits vollständig in develop enthalten — kein Update, kein Auto-Merge"
+              exit 0
+            fi
+            git commit -m "docs: Update CHANGELOG from GitHub releases"
+            # Kein Fast-Forward (Neuaufbau) → --force-with-lease gegen parallele
+            # Pushes auf denselben Bot-Branch.
+            git push --force-with-lease="refs/heads/$BRANCH:$(git rev-parse "origin/$BRANCH")" origin "HEAD:$BRANCH"
+            echo "$PR" > "$GITHUB_WORKSPACE/.pr_number"
+            echo "✅ Offenen Bot-PR #$PR weitergeführt ($BRANCH auf develop neu aufgebaut) — Auto-Merge folgt (separater Step)"
+            exit 0
+          fi
+
           BRANCH="chore/changelog-update-$(date +%Y%m%d%H%M%S)"
           git checkout -b "$BRANCH"
           git add CHANGELOG.md
