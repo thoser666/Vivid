@@ -26,7 +26,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -44,10 +43,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
+import com.vivid.core.ui.components.VividIconButton
+import com.vivid.core.ui.theme.VividSizes
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.core.update.AppVersion
 import com.vivid.core.update.UpdateCheckResult
 import com.vivid.core.update.ReleaseChannel
 import com.vivid.R
+
+/**
+ * Screen-Geometrie dieser Seite — bewusst kein Design-Token (siehe
+ * `core/ui/theme/Spacing.kt`), sondern ein Maß, das nur hier gilt.
+ */
+private val ReleaseNotesMaxHeight = 160.dp
+
+/**
+ * Mindesthöhe der antippbaren Zeilen (Hilfe, Links). Kein `height`: die Zeile
+ * ist bei Standard-Schrift 60 dp hoch und muss bei grosser Systemschrift
+ * mitwachsen, statt den Text abzuschneiden.
+ */
+private val TappableRowMinHeight = 60.dp
 
 /** Einstiegs-Link-Ziele für den About-Screen. */
 private object Links {
@@ -71,12 +86,11 @@ fun AboutScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.about_title)) },
                 navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.about_back),
-                        )
-                    }
+                    VividIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.about_back),
+                        onClick = { navController.popBackStack() },
+                    )
                 },
             )
         },
@@ -86,8 +100,8 @@ fun AboutScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(paddingValues)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(VividSpacing.x4),
+            verticalArrangement = Arrangement.spacedBy(VividSpacing.x4),
         ) {
             VersionCard(
                 versionName = viewModel.installedVersionName,
@@ -119,8 +133,8 @@ fun AboutScreen(
 private fun VersionCard(versionName: String, versionCode: Int) {
     val channel = AppVersion.parse(versionName)?.channel ?: ReleaseChannel.STABLE
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(VividSpacing.x4), verticalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
                 Text(
                     text = stringResource(R.string.app_name),
                     style = MaterialTheme.typography.headlineSmall,
@@ -156,7 +170,7 @@ private fun ChannelBadge(channel: ReleaseChannel) {
     ) {
         Text(
             text = channel.label,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = VividSpacing.x2, vertical = VividSpacing.x05),
             style = MaterialTheme.typography.labelMedium,
         )
     }
@@ -170,7 +184,7 @@ private fun UpdateCheckCard(
     onOpenRelease: (String) -> Unit,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier = Modifier.padding(VividSpacing.x4), verticalArrangement = Arrangement.spacedBy(VividSpacing.x3)) {
             Text(stringResource(R.string.about_updates_title), style = MaterialTheme.typography.titleMedium)
             Button(
                 onClick = onCheck,
@@ -179,15 +193,15 @@ private fun UpdateCheckCard(
             ) {
                 if (checking) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(VividSizes.iconSm),
+                        strokeWidth = VividSpacing.x05,
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(VividSpacing.x2))
                     Text(stringResource(R.string.about_checking))
                 } else {
-                    Icon(Icons.Default.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Icon(Icons.Default.SystemUpdate, contentDescription = null, modifier = Modifier.size(VividSizes.iconSm))
+                    Spacer(modifier = Modifier.width(VividSpacing.x2))
                     Text(
                         stringResource(
                             if (result == null) R.string.about_check_button else R.string.about_recheck_button,
@@ -204,7 +218,7 @@ private fun UpdateCheckCard(
 private fun UpdateResultRow(result: UpdateCheckResult, onOpenRelease: (String) -> Unit) {
     when (result) {
         is UpdateCheckResult.UpToDate -> {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
                 Icon(
                     Icons.Default.CheckCircle,
                     contentDescription = null,
@@ -214,8 +228,8 @@ private fun UpdateResultRow(result: UpdateCheckResult, onOpenRelease: (String) -
             }
         }
         is UpdateCheckResult.UpdateAvailable -> {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
                     Icon(
                         Icons.Default.SystemUpdate,
                         contentDescription = null,
@@ -232,8 +246,8 @@ private fun UpdateResultRow(result: UpdateCheckResult, onOpenRelease: (String) -
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(VividSpacing.x3),
+                            verticalArrangement = Arrangement.spacedBy(VividSpacing.x15),
                         ) {
                             Text(
                                 text = stringResource(R.string.about_whats_new),
@@ -243,20 +257,20 @@ private fun UpdateResultRow(result: UpdateCheckResult, onOpenRelease: (String) -
                             Text(
                                 text = notes,
                                 style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.heightIn(max = 160.dp).verticalScroll(rememberScrollState()),
+                                modifier = Modifier.heightIn(max = ReleaseNotesMaxHeight).verticalScroll(rememberScrollState()),
                             )
                         }
                     }
                 }
                 OutlinedButton(onClick = { onOpenRelease(result.releaseUrl) }) {
                     Text(stringResource(R.string.about_release_page))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(VividSpacing.x1))
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(VividSpacing.x4))
                 }
             }
         }
         is UpdateCheckResult.Error -> {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
                 Icon(
                     Icons.Default.ErrorOutline,
                     contentDescription = null,
@@ -274,7 +288,7 @@ private fun UpdateResultRow(result: UpdateCheckResult, onOpenRelease: (String) -
 @Composable
 private fun LinksCard(onOpenUri: (String) -> Unit, onOpenHelp: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(vertical = 4.dp)) {
+        Column(modifier = Modifier.padding(vertical = VividSpacing.x1)) {
             HelpRow(stringResource(R.string.about_link_help), onOpenHelp)
             HorizontalDivider()
             LinkRow(stringResource(R.string.about_link_releases), Links.RELEASES, onOpenUri)
@@ -304,8 +318,9 @@ private fun HelpRow(label: String, onOpenHelp: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = TappableRowMinHeight)
             .clickable(onClick = onOpenHelp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = VividSpacing.x4, vertical = VividSpacing.x3),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -313,7 +328,7 @@ private fun HelpRow(label: String, onOpenHelp: () -> Unit) {
         Icon(
             Icons.AutoMirrored.Filled.Help,
             contentDescription = null,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(VividSizes.iconSm),
             tint = MaterialTheme.colorScheme.primary,
         )
     }
@@ -324,7 +339,8 @@ private fun LinkRow(label: String, url: String, onOpenUri: (String) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .heightIn(min = TappableRowMinHeight)
+            .padding(horizontal = VividSpacing.x4, vertical = VividSpacing.x3),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -332,7 +348,7 @@ private fun LinkRow(label: String, url: String, onOpenUri: (String) -> Unit) {
         Icon(
             Icons.AutoMirrored.Filled.OpenInNew,
             contentDescription = stringResource(R.string.about_link_open, label),
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(VividSizes.iconSm),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

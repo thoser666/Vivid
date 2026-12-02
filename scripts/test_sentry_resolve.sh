@@ -33,7 +33,7 @@
 #   R17 --ids + --dry-run: meldet die IDs, ohne PUT (Fixture-status bleibt
 #       unbenutzt) und ohne inNextRelease-Wortlaut
 #   R18 Header-Haertung: Token ohne CR/LF vor der Header-Nutzung (415-Befund)
-#   R19 --ids + --in-next-release: der PUT-Body traegt statusDetails.inNextRelease
+#   R19 --ids + --in-next-release: der PUT-Body traegt status=resolvedInNextRelease
 #       und das Verdict nennt es (Fix 1b74d05 erstmals in v0.5.51-beta, #429)
 #   R20 Gegenprobe: --ids ohne Flag sendet weiter nur "resolved"
 #   R21 --in-next-release ohne --ids ist ein Aufruffehler (exit 1), kein Fallback
@@ -42,6 +42,14 @@
 #       wird es nachgeladen und auf inNextRelease hochgezogen (#429)
 #   R24 Gegenprobe: bereits resolved/inNextRelease -> HINWEIS, kein PUT
 #   R25 Plain-Vertrag: resolved Issue ohne Flag wird nicht angefasst
+#   R27 HTTP 200 ohne Statuswechsel -> FEHLER (Sentry nahm den PUT an, setzte nichts)
+#   R28 vom PUT zurueckgemeldeter Status resolvedInNextRelease -> OK
+#   R29 geschlossenes Issue: oeffnen, resolve ignoriert, eigener Status greift
+#   R30 der Pfad laeuft ueber den Projekt-Bulk-Endpunkt (nur er nimmt die Details)
+#   R31 Release-Anker (resolved + statusDetails.inRelease) gilt als erledigt
+#   R32 Zustand zuerst: ein OFFENES Issue wird nicht geoeffnet (ein PUT, kein reopen)
+#   R33 Fehlerfall: vorheriger Zustand (resolved + alter Anker) wird wiederhergestellt
+#   R34 Wiederherstellen scheitert -> WARNUNG "jetzt OFFEN", exit 1 (kein stiller Rest)
 #   R26 Sentry-Status "resolvedInNextRelease" gilt als erledigt (kein PUT); sonst
 #       meldet ein Dry-Run die ID nach erfolgreichem PUT weiter als offen
 #   R13 VIVID_REPO_ROOT (#250): der Guard darf aus $RUNNER_TEMP aufgerufen
@@ -178,7 +186,9 @@ grep -q "project:write" <<<"$out_r11" && fail "R11: dry-run darf den Fixture-sta
 # R12 Windows-Coding-Sicherheitsnetz (strukturtreu, hostunabhängig): beide
 # Python-Heredocs müssen mit `python -X utf8` laufen.
 utf8_calls=$(grep -c "python -X utf8 - " "$guard" || true)
-[ "$utf8_calls" -eq 3 ] || fail "R12: alle drei Python-Heredocs müssen 'python -X utf8' nutzen (gefunden: $utf8_calls)"
+heredocs=$(grep -c "<<'PY'" "$guard" || true)
+[ "$utf8_calls" -eq "$heredocs" ] || \
+  fail "R12: jeder der $heredocs Python-Heredocs muss 'python -X utf8' nutzen (gefunden: $utf8_calls)"
 if grep -E "python - (2>/dev/null )?<<'PY'" "$guard" >/dev/null; then
   fail "R12: es existiert noch ein Heredoc ohne -X utf8 (cp1252-Crash-Risiko)"
 fi
@@ -267,8 +277,11 @@ out_r19=$(SENTRY_RESOLVE_FIXTURE="$tmp/match" SENTRY_RESOLVE_BODY_OUT="$body_r19
   bash "$guard" --ids 100 --in-next-release) || fail "R19: --in-next-release darf nicht scheitern"
 grep -q "^OK: 1 Issue(s) als resolved (inNextRelease) markiert — IDs: 100" <<<"$out_r19" || \
   fail "R19: inNextRelease-Verdict fuer --ids erwartet"
-grep -q '"inNextRelease": true' "$body_r19" || fail "R19: PUT-Body ohne statusDetails.inNextRelease"
-grep -q '"status": "resolved"' "$body_r19" || fail "R19: PUT-Body ohne status=resolved"
+grep -q '"status":"resolved"' "$body_r19" || fail "R19: PUT-Body ohne status=resolved"
+grep -q '"inNextRelease":true' "$body_r19" || \
+  fail "R19: PUT-Body ohne statusDetails.inNextRelease (nur der Projekt-Bulk-Endpunkt uebernimmt das)"
+grep -q '"substatus":null' "$body_r19" || \
+  fail "R19: PUT-Body ohne substatus=null (die Sentry-UI sendet das Feld mit)"
 
 # R20 Gegenprobe: ohne Flag bleibt es beim blossen resolved (der bisherige
 # Vertrag fuer "kein Defekt"-Entscheide darf nicht mitkippen).
@@ -306,12 +319,21 @@ cat > "$tmp/upgrade/issue-100.json" <<'JSON'
 {"id": "100", "shortId": "VIVID-5Q", "title": "Schon geschlossen", "status": "resolved",
  "statusDetails": {"inNextRelease": false}, "tags": []}
 JSON
+cat > "$tmp/upgrade/put-response-100-1.json" <<'JSON'
+{"id": "100", "status": "unresolved", "statusDetails": {}}
+JSON
+cat > "$tmp/upgrade/put-response-100-2.json" <<'JSON'
+{"id": "100", "status": "resolved", "statusDetails": {"inNextRelease": true}}
+JSON
 body_r23="$tmp/body-r23.json"
 out_r23=$(SENTRY_RESOLVE_FIXTURE="$tmp/upgrade" SENTRY_RESOLVE_BODY_OUT="$body_r23" \
   bash "$guard" --ids 100 --in-next-release) || fail "R23: Upgrade eines resolved Issues darf nicht scheitern"
 grep -q "^OK: 1 Issue(s) als resolved (inNextRelease) markiert — IDs: 100" <<<"$out_r23" || \
   fail "R23: resolved Issue muss mit --in-next-release nachgezogen werden"
-grep -q '"inNextRelease": true' "$body_r23" || fail "R23: PUT-Body ohne statusDetails.inNextRelease"
+grep -q '"inNextRelease":true' "$body_r23" || \
+  fail "R23: PUT-Body ohne statusDetails.inNextRelease"
+grep -q "PUT 100 (Versuch 1, reopen)" <<<"$out_r23" || \
+  fail "R23: ein geschlossenes Issue muss zuerst geoeffnet werden"
 grep -q "nicht unter den unresolved Issues" <<<"$out_r23" && fail "R23: nachgeladene ID darf nicht als fehlend gemeldet werden"
 
 # R24 Gegenprobe: schon inNextRelease -> nichts zu tun, kein PUT.
@@ -357,4 +379,202 @@ grep -q "[resolvedInNextRelease]" <<<"$out_r26" || \
   fail "R26: HINWEIS muss den beobachteten Sentry-Status nennen"
 [ -f "$tmp/body-r26.json" ] && fail "R26: es darf kein PUT-Body entstehen"
 
-echo "✅ [sentry-resolve-test] Sentry-Resolve-Guard vertragstreu (R1–R26)."
+# R27 Der HTTP-Code belegt nichts: Run 46116859157 quittierte den PUT mit 200,
+# waehrend Sentry den Status nicht setzte (#429/VIVID-5Q blieb "resolved").
+# Meldet die PUT-Antwort den gewuenschten Status nicht, ist das ein FEHLER und
+# kein "OK" — sonst behauptet der Guard eine Schliessung, die es nicht gibt.
+mkdir -p "$tmp/ignored"
+echo 200 > "$tmp/ignored/status"
+echo '[]' > "$tmp/ignored/issues.json"
+cat > "$tmp/ignored/issue-100.json" <<'JSON'
+{"id": "100", "shortId": "VIVID-5Q", "title": "Schon geschlossen", "status": "resolved",
+ "statusDetails": {}, "tags": []}
+JSON
+cat > "$tmp/ignored/put-response-100-1.json" <<'JSON'
+{"id": "100", "status": "unresolved", "statusDetails": {}}
+JSON
+cat > "$tmp/ignored/put-response-100-2.json" <<'JSON'
+{"id": "100", "status": "resolved", "statusDetails": {}}
+JSON
+cp "$tmp/ignored/put-response-100-2.json" "$tmp/ignored/put-response-100-3.json"
+cp "$tmp/ignored/put-response-100-2.json" "$tmp/ignored/put-response-100-4.json"
+if out_r27=$(SENTRY_RESOLVE_FIXTURE="$tmp/ignored" bash "$guard" --ids 100 --in-next-release 2>&1); then
+  fail "R27: HTTP 200 ohne Statuswechsel muss exit 1 sein"
+fi
+grep -q "Sentry hat resolvedInNextRelease nicht uebernommen" <<<"$out_r27" || \
+  fail "R27: FEHLER auf nicht uebernommenen Status erwartet"
+grep -q "SENTRY-STATUS: 100 → resolved" <<<"$out_r27" || \
+  fail "R27: der beobachtete Status muss im Log stehen"
+grep -q "WIEDERHERGESTELLT: 100 → resolved$" <<<"$out_r27" || \
+  fail "R27: der vorherige Zustand (resolved) muss wiederhergestellt werden"
+grep -q "kein Issue bleibt offen" <<<"$out_r27" || \
+  fail "R27: das Wiederherstellen muss im Urteil stehen"
+
+# R28 Gegenprobe: meldet die PUT-Antwort den inNextRelease-Status, ist der Lauf
+# erledigt und meldet OK.
+mkdir -p "$tmp/taken"
+echo 200 > "$tmp/taken/status"
+echo '[]' > "$tmp/taken/issues.json"
+cat > "$tmp/taken/issue-100.json" <<'JSON'
+{"id": "100", "shortId": "VIVID-5Q", "title": "Schon geschlossen", "status": "resolved",
+ "statusDetails": {}, "tags": []}
+JSON
+cat > "$tmp/taken/put-response-100-1.json" <<'JSON'
+{"id": "100", "status": "unresolved", "statusDetails": {}}
+JSON
+cat > "$tmp/taken/put-response-100-2.json" <<'JSON'
+{"id": "100", "status": "resolvedInNextRelease", "statusDetails": {"inNextRelease": true}}
+JSON
+out_r28=$(SENTRY_RESOLVE_FIXTURE="$tmp/taken" bash "$guard" --ids 100 --in-next-release) || \
+  fail "R28: vom PUT bestaetigter inNextRelease-Status darf nicht scheitern"
+grep -q "^OK: 1 Issue(s) als resolved (inNextRelease) markiert — IDs: 100" <<<"$out_r28" || \
+  fail "R28: OK-Verdict fuer den uebernommenen Status erwartet"
+grep -q "PUT 100 (Versuch 3" <<<"$out_r28" && \
+  fail "R28: nach dem Treffer darf kein weiterer PUT folgen"
+
+# R29 Rueckfall am geschlossenen Issue: oeffnen greift (Versuch 1), die
+# inNextRelease-Nutzlast wird ignoriert (Versuch 2), erst der eigene Status-Wert
+# setzt das Ziel (Versuch 3) — danach kein weiterer PUT.
+mkdir -p "$tmp/fallback"
+echo 200 > "$tmp/fallback/status"
+echo '[]' > "$tmp/fallback/issues.json"
+cat > "$tmp/fallback/issue-100.json" <<'JSON'
+{"id": "100", "shortId": "VIVID-5Q", "title": "Schon geschlossen", "status": "resolved",
+ "statusDetails": {}, "tags": []}
+JSON
+cat > "$tmp/fallback/put-response-100-1.json" <<'JSON'
+{"id": "100", "status": "unresolved", "statusDetails": {}}
+JSON
+cat > "$tmp/fallback/put-response-100-2.json" <<'JSON'
+{"id": "100", "status": "resolved", "statusDetails": {}}
+JSON
+cat > "$tmp/fallback/put-response-100-3.json" <<'JSON'
+{"id": "100", "status": "resolvedInNextRelease", "statusDetails": {"inNextRelease": true}}
+JSON
+out_r29=$(SENTRY_RESOLVE_FIXTURE="$tmp/fallback" bash "$guard" --ids 100 --in-next-release) || \
+  fail "R29: Oeffnen und erneut resolven darf nicht scheitern"
+grep -q "^OK: 1 Issue(s) als resolved (inNextRelease) markiert — IDs: 100" <<<"$out_r29" || \
+  fail "R29: OK-Verdict nach Oeffnen und erneutem Resolve erwartet"
+grep -q "PUT 100 (Versuch 1, reopen)" <<<"$out_r29" || \
+  fail "R29: das Oeffnen muss der erste Schritt sein"
+grep -q "PUT 100 (Versuch 3, own-status)" <<<"$out_r29" || \
+  fail "R29: der dritte Versuch muss das Ziel setzen"
+grep -q "PUT 100 (Versuch 4" <<<"$out_r29" && \
+  fail "R29: nach dem Treffer darf kein weiterer PUT folgen"
+
+# R30 Der Endpunkt entscheidet: nur der Projekt-Bulk-Endpunkt uebernimmt
+# statusDetails.inNextRelease, der Org-Einzel-Endpunkt verwirft es (#66422).
+# Ohne diese Zeile waere ein Rueckfall auf /organizations/{org}/issues/{id}/
+# still moeglich, ohne dass ein Test rot wird.
+grep -qF 'bulk_url="$API/projects/$ORG/$PROJECT_SLUG/issues/?id="' "$guard" || \
+  fail "R30: inNextRelease muss ueber den Projekt-Bulk-Endpunkt laufen"
+grep -qF '"$API/organizations/$ORG/issues/$id/"' "$guard" && \
+  fail "R30: der Org-Einzel-Endpunkt verwirft statusDetails.inNextRelease"
+
+# R31 Sentry legt "in der naechsten Version erledigt" als Release-Anker ab:
+# status "resolved" mit statusDetails.inRelease. Ohne diesen Zweig meldet der
+# Guard die ID bei jedem Lauf erneut als offen und PUTtet endlos (Run
+# 46123378210: der PUT wirkte, der naechste Dry-Run wollte ihn wiederholen).
+mkdir -p "$tmp/anchor"
+echo 200 > "$tmp/anchor/status"
+echo '[]' > "$tmp/anchor/issues.json"
+cat > "$tmp/anchor/issue-100.json" <<'JSON'
+{"id": "100", "shortId": "VIVID-5Q", "title": "Schon geschlossen", "status": "resolved",
+ "statusDetails": {"inRelease": "0.5.52-beta", "actor": {"id": "1", "name": "maintainer"}}, "tags": []}
+JSON
+out_r31=$(SENTRY_RESOLVE_FIXTURE="$tmp/anchor" SENTRY_RESOLVE_BODY_OUT="$tmp/body-r31.json" \
+  bash "$guard" --ids 100 --in-next-release) || fail "R31: Release-Anker darf nicht scheitern"
+grep -q "^OK: 0 Issues aus --ids" <<<"$out_r31" || fail "R31: kein PUT fuer einen Release-Anker erwartet"
+grep -q "HINWEIS: 1 ID(s) sind bereits resolved/inNextRelease" <<<"$out_r31" || \
+  fail "R31: HINWEIS auf den Release-Anker erwartet"
+grep -qF "[resolved, inRelease 0.5.52-beta]" <<<"$out_r31" || \
+  fail "R31: HINWEIS muss den Release-Anker nennen"
+[ -f "$tmp/body-r31.json" ] && fail "R31: es darf kein PUT-Body entstehen"
+
+# R32 Zustand zuerst: ein bereits OFFENES Issue wird nicht geoeffnet — genau ein
+# PUT (resolve), kein reopen davor. Die fruehere Blind-Kette begann immer mit
+# "resolve" und oeffnete ein geschlossenes Issue erst danach.
+mkdir -p "$tmp/openfirst"
+echo 200 > "$tmp/openfirst/status"
+echo '[]' > "$tmp/openfirst/issues.json"
+cat > "$tmp/openfirst/issue-100.json" <<'JSON'
+{"id": "100", "shortId": "VIVID-5Q", "title": "Offen", "status": "unresolved",
+ "statusDetails": {}, "tags": []}
+JSON
+cat > "$tmp/openfirst/put-response-100-1.json" <<'JSON'
+{"id": "100", "status": "resolved", "statusDetails": {"inNextRelease": true}}
+JSON
+body_r32="$tmp/body-r32.json"
+out_r32=$(SENTRY_RESOLVE_FIXTURE="$tmp/openfirst" SENTRY_RESOLVE_BODY_OUT="$body_r32" \
+  bash "$guard" --ids 100 --in-next-release) || fail "R32: offenes Issue darf nicht scheitern"
+grep -q "^OK: 1 Issue(s) als resolved (inNextRelease) markiert — IDs: 100" <<<"$out_r32" || \
+  fail "R32: OK fuer das offene Issue erwartet"
+grep -q "PUT 100 (Versuch 1, resolve)" <<<"$out_r32" || \
+  fail "R32: der einzige PUT muss der resolve-Schritt sein"
+grep -q "Versuch 2" <<<"$out_r32" && fail "R32: ein offenes Issue braucht keinen zweiten PUT"
+grep -q "reopen\|unresolved" "$body_r32" && \
+  fail "R32: ein offenes Issue darf nicht geoeffnet/auf unresolved gesetzt werden"
+grep -q '"inNextRelease":true' "$body_r32" || fail "R32: resolve-Body ohne statusDetails.inNextRelease"
+
+# R33 Fehlerfall: nach dem Oeffnen setzt keine der dokumentierten Formen den
+# Status. Der Guard darf das Issue nicht offen zuruecklassen und muss den
+# vorherigen Zustand (resolved) wiederherstellen (dann FEHLER).
+mkdir -p "$tmp/restoreok"
+echo 200 > "$tmp/restoreok/status"
+echo '[]' > "$tmp/restoreok/issues.json"
+cat > "$tmp/restoreok/issue-100.json" <<'JSON'
+{"id": "100", "shortId": "VIVID-5Q", "title": "Schon geschlossen", "status": "resolved",
+ "statusDetails": {"actor": {"id": "1", "name": "m"}}, "tags": []}
+JSON
+cat > "$tmp/restoreok/put-response-100-1.json" <<'JSON'
+{"id": "100", "status": "unresolved", "statusDetails": {}}
+JSON
+cat > "$tmp/restoreok/put-response-100-2.json" <<'JSON'
+{"id": "100", "status": "resolved", "statusDetails": {}}
+JSON
+cp "$tmp/restoreok/put-response-100-2.json" "$tmp/restoreok/put-response-100-3.json"
+cat > "$tmp/restoreok/put-response-100-4.json" <<'JSON'
+{"id": "100", "status": "resolved", "statusDetails": {}}
+JSON
+body_r33="$tmp/body-r33.json"
+if out_r33=$(SENTRY_RESOLVE_FIXTURE="$tmp/restoreok" SENTRY_RESOLVE_BODY_OUT="$body_r33" \
+  bash "$guard" --ids 100 --in-next-release 2>&1); then
+  fail "R33: nicht uebernommener Status muss exit 1 sein"
+fi
+grep -q "FEHLER: Sentry hat resolvedInNextRelease nicht uebernommen" <<<"$out_r33" || \
+  fail "R33: FEHLER-Urtell erwartet"
+grep -qF "WIEDERHERGESTELLT: 100 → resolved" <<<"$out_r33" || \
+  fail "R33: der vorherige Zustand (resolved) muss wiederhergestellt werden"
+grep -q '"inNextRelease"' "$body_r33" && \
+  fail "R33: der Wiederherstellungs-PUT darf kein inNextRelease senden"
+grep -Eq '"status"[[:space:]]*:[[:space:]]*"resolved"' "$body_r33" || \
+  fail "R33: der Wiederherstellungs-PUT muss status=resolved senden"
+grep -q "kein Issue bleibt offen" <<<"$out_r33" || \
+  fail "R33: das Urteil muss das Wiederherstellen nennen"
+
+# R34 Auch das Wiederherstellen kann scheitern: dann bleibt das Issue offen und
+# der Guard muss das ausdruecklich sagen (WARNUNG + exit 1) — kein stiller Rest.
+mkdir -p "$tmp/restorefail"
+echo 200 > "$tmp/restorefail/status"
+echo '[]' > "$tmp/restorefail/issues.json"
+cat > "$tmp/restorefail/issue-100.json" <<'JSON'
+{"id": "100", "shortId": "VIVID-5Q", "title": "Schon geschlossen", "status": "resolved",
+ "statusDetails": {}, "tags": []}
+JSON
+cat > "$tmp/restorefail/put-response-100-1.json" <<'JSON'
+{"id": "100", "status": "unresolved", "statusDetails": {}}
+JSON
+cat > "$tmp/restorefail/put-response-100-2.json" <<'JSON'
+{"id": "100", "status": "resolved", "statusDetails": {}}
+JSON
+cp "$tmp/restorefail/put-response-100-2.json" "$tmp/restorefail/put-response-100-3.json"
+cp "$tmp/restorefail/put-response-100-1.json" "$tmp/restorefail/put-response-100-4.json"
+if out_r34=$(SENTRY_RESOLVE_FIXTURE="$tmp/restorefail" bash "$guard" --ids 100 --in-next-release 2>&1); then
+  fail "R34: gescheitertes Wiederherstellen muss exit 1 sein"
+fi
+grep -q "WARNUNG: Wiederherstellen von 100 nicht bestaetigt" <<<"$out_r34" || \
+  fail "R34: WARNUNG auf das misslungene Wiederherstellen erwartet"
+grep -q "sind jetzt OFFEN (unresolved)" <<<"$out_r34" || \
+  fail "R34: der offene Zustand muss ausdruecklich gemeldet werden"
+
+echo "✅ [sentry-resolve-test] Sentry-Resolve-Guard vertragstreu (R1–R34)."

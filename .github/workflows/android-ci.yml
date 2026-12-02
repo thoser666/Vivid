@@ -114,6 +114,12 @@ jobs:
       - name: Test changelog script
         run: bash scripts/test_update_changelog.sh
 
+      # Changelog-Automation (Workflow-Vertrag) — ein offener Bot-PR wird
+      # weitergeführt statt pro Release neu angelegt (#459/#487); Verhaltensprobe
+      # in einer Git-Sandbox mit gestubbtem gh.
+      - name: Test changelog automation workflow
+        run: bash scripts/test_changelog_automation_workflow.sh
+
       # Pre-Push-Gate (bash) — Dry-Run: alle Checks müssen aufgelistet sein
       - name: Test pre-push gate script
         run: bash scripts/test_pre_push.sh
@@ -249,6 +255,14 @@ jobs:
       # Minimalprivilegien, SHA-Pins, Live-Modus, Idempotenz, Issue-Close).
       - name: Test Suppressions-Register-Workflow
         run: bash scripts/test_suppressions_register_workflow.sh
+
+      # Nightly-Instrumented (nightly-instrumented.yml): der nächtliche
+      # Emulator-Lauf für feature-streaming ist ein stiller Job — ein Cron auf
+      # einen gelöschten Gradle-Task meldet nie wieder etwas. Der Vertrag
+      # (Cron, Permissions, Emulator-Pin == Release-Gate, fail-loud script)
+      # wird hier bei jedem Push geprüft.
+      - name: Test nightly instrumented workflow
+        run: bash scripts/test_nightly_instrumented_workflow.sh
 
       # Dependabot Auto-Merge (dependabot-auto-merge.yml): die Fehlerursache
       # wird GELESEN statt geraten. Verweigerung wegen fehlendem `workflows`-

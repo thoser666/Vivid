@@ -267,6 +267,69 @@ class SettingsLogsViewModelTest {
     }
 
     @Test
+    fun `resetFilters setzt Such- und Fehlerfilter zurueck`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val buffer = LogBuffer()
+        buffer.add(entry("nur-info"))
+        buffer.add(entry("echter-fehler", level = LogLevel.ERROR))
+        val viewModel = createViewModel(buffer, LogStore(File("unused")))
+        advanceUntilIdle()
+        viewModel.toggleErrorsOnly()
+        viewModel.setSearchQuery("nur")
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.entries.isEmpty())
+
+        viewModel.resetFilters()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.errorsOnly)
+        assertEquals("", viewModel.uiState.value.searchQuery)
+        assertEquals(2, viewModel.uiState.value.entries.size)
+    }
+
+    @Test
+    fun `undoClearLogs holt Puffer und Store zurueck`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val buffer = LogBuffer()
+        val store = LogStore(File.createTempFile("logs", "").parentFile!!.resolve("vm_undo"))
+        val now = System.currentTimeMillis()
+        store.add(entry("persistiert", timestampMillis = now))
+        buffer.add(entry(MSG_LIVE, timestampMillis = now))
+
+        val viewModel = createViewModel(buffer, store)
+        advanceUntilIdle()
+        viewModel.clearLogs()
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.entries.isEmpty())
+
+        viewModel.undoClearLogs()
+        advanceUntilIdle()
+
+        assertEquals(
+            setOf("persistiert", MSG_LIVE),
+            viewModel.uiState.value.entries.map { it.message }.toSet(),
+        )
+        assertEquals(2, store.load(retentionDays = 30).size)
+        store.clear()
+    }
+
+    @Test
+    fun `undoClearLogs ohne vorheriges Leeren ist wirkungslos`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val buffer = LogBuffer()
+        val store = LogStore(File.createTempFile("logs", "").parentFile!!.resolve("vm_undo_empty"))
+        buffer.add(entry(MSG_LIVE))
+
+        val viewModel = createViewModel(buffer, store)
+        advanceUntilIdle()
+        viewModel.undoClearLogs()
+        advanceUntilIdle()
+
+        assertEquals(listOf(MSG_LIVE), viewModel.uiState.value.entries.map { it.message })
+        store.clear()
+    }
+
+    @Test
     fun `clearLogs leert Puffer und Store`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val buffer = LogBuffer()

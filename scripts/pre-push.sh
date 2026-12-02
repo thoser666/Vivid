@@ -40,6 +40,10 @@ echo "▶ [pre-push] Suppressions-Register-Guard (scripts/check_suppressions_reg
 bash scripts/check_suppressions_register.sh
 echo "▶ [pre-push] Suppressions-Register-Workflow-Selbsttest (scripts/test_suppressions_register_workflow.sh)"
 bash scripts/test_suppressions_register_workflow.sh
+echo "▶ [pre-push] Nightly-Instrumented-Workflow-Selbsttest (scripts/test_nightly_instrumented_workflow.sh)"
+bash scripts/test_nightly_instrumented_workflow.sh
+echo "▶ [pre-push] Changelog-Automation-Workflow-Selbsttest (scripts/test_changelog_automation_workflow.sh)"
+bash scripts/test_changelog_automation_workflow.sh
 
 # R8-Keep-Rules für Gson/OBS (#320 / VIVID-3V): ohne die Keep-Rules entfernt R8
 # die Security-Datenklassen und das Request-Interface, und Gson scheitert erst

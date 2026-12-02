@@ -17,8 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,8 +35,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.vivid.core.data.PrivacyZone
+import com.vivid.core.ui.components.VividFilledTonalIconButton
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.streaming.R
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -74,7 +73,7 @@ fun BoxScope.ZoneEditorOverlay(
     Surface(
         modifier = Modifier
             .align(Alignment.Center)
-            .padding(12.dp)
+            .padding(VividSpacing.x3)
             .testTag("zone_editor"),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
@@ -83,9 +82,9 @@ fun BoxScope.ZoneEditorOverlay(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(VividSpacing.x3),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(VividSpacing.x2),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -96,7 +95,7 @@ fun BoxScope.ZoneEditorOverlay(
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.weight(1f),
                 )
-                FilledTonalIconButton(
+                VividFilledTonalIconButton(
                     onClick = {
                         if (zones.size < PrivacyZone.MAX_ZONES) {
                             onZonesChange(
@@ -118,7 +117,7 @@ fun BoxScope.ZoneEditorOverlay(
                     )
                 }
                 if (selected >= 0 && selected < zones.size) {
-                    FilledTonalIconButton(
+                    VividFilledTonalIconButton(
                         onClick = {
                             onZonesChange(
                                 zones.filterIndexed { index, _ -> index != selected },
@@ -132,7 +131,7 @@ fun BoxScope.ZoneEditorOverlay(
                         )
                     }
                 }
-                FilledTonalIconButton(onClick = onClose) {
+                VividFilledTonalIconButton(onClick = onClose) {
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = stringResource(R.string.privacy_zone_editor_close),

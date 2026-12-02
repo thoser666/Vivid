@@ -74,6 +74,7 @@ class StreamingScreenPermissionContractTest {
 
     @Before
     fun setUp() {
+        com.vivid.feature.streaming.PreflightSession.warningsAcknowledged = false
         engine = mockk(relaxed = true)
         every { engine.cameraModeStatus } returns MutableStateFlow(com.vivid.feature.streaming.CameraModeStatus())
         every { engine.streamingState } returns streamingState
@@ -172,10 +173,11 @@ class StreamingScreenPermissionContractTest {
     }
 
     @Test
-    fun `go live without camera permission requests permission instead of starting the stream`() {
+    fun `go live without camera permission shows the gap before requesting`() {
         // Spiegelbild der Emulator-Matrix-Grants: OHNE die drei Go-Live-Permissions
-        // fordert der Go-Live-Pfad exakt die fehlenden drei an (POST_NOTIFICATIONS
-        // ab API 33 — die Robolectric-Config pinnt SDK 34).
+        // zeigt der Go-Live-Pfad sie erst als Panel-Zeilen (#484); erst
+        // "Trotzdem starten" fordert exakt die fehlenden drei an
+        // (POST_NOTIFICATIONS ab API 33 — die Robolectric-Config pinnt SDK 34).
         deny(
             Manifest.permission.CAMERA,
             Manifest.permission.RECORD_AUDIO,
@@ -184,6 +186,16 @@ class StreamingScreenPermissionContractTest {
 
         setContent()
         composeRule.onNodeWithText(START_STREAM_LABEL).performClick()
+        composeRule.waitForIdle()
+
+        org.junit.Assert.assertNull(
+            "Der erste Startversuch zeigt erst das Panel statt anzufragen",
+            lastRequestedPermission(),
+        )
+        composeRule.onNodeWithTag("stream_preflight_panel").assertIsDisplayed()
+        verify(exactly = 0) { viewModel.startStream() }
+
+        composeRule.onNodeWithText("Start anyway").performClick()
         composeRule.waitForIdle()
 
         val request = lastRequestedPermission()
@@ -201,9 +213,6 @@ class StreamingScreenPermissionContractTest {
         )
         // Aber der Stream startet nicht, bevor gegranted wurde.
         verify(exactly = 0) { viewModel.startStream() }
-        composeRule.onNodeWithText(
-            appContext.getString(com.vivid.feature.streaming.R.string.streaming_permission_required),
-        ).assertIsDisplayed()
     }
 
     @Test
