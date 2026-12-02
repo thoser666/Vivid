@@ -27,6 +27,15 @@ set -euo pipefail  # FRUEH: jede Guard-Sektion muss fail-closed sein (Gateway: Z
 echo "▶ [pre-push] Fail-Closed-Selbsttest (scripts/test_pre_push_fail_closed.sh)"
 bash scripts/test_pre_push_fail_closed.sh
 
+# Dashboard-Guard: die generierte .freebuff/vivid-status.html bleibt untracked
+# (.gitignore). Ein `git add -f` holt sie zurück in jeden Branch und erzeugt
+# beim Merge Konflikte (#473) — der Guard steht deshalb ganz am Anfang und
+# blockt in Sekunden, nicht erst nach dem Netzwerk-/Gradle-Block.
+echo "▶ [pre-push] Dashboard-Guard (scripts/check_generated_dashboard_staged.sh)"
+bash scripts/check_generated_dashboard_staged.sh
+echo "▶ [pre-push] Dashboard-Guard-Selbsttest (scripts/test_generated_dashboard_staged.sh)"
+bash scripts/test_generated_dashboard_staged.sh
+
 echo "▶ [pre-push] Play-Checklisten-Selbsttest (scripts/test_play_checklist.sh)"
 bash scripts/test_play_checklist.sh
 

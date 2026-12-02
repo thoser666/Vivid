@@ -120,6 +120,13 @@ jobs:
       - name: Test changelog automation workflow
         run: bash scripts/test_changelog_automation_workflow.sh
 
+      # Dashboard-Guard — die generierte .freebuff/vivid-status.html bleibt
+      # untracked (.gitignore). Ein `git add -f` holt sie zurück in jeden
+      # Branch; bei #473 waren Dashboard und PARITY.md zwei von vier
+      # Konfliktdateien. Selbsttest: fünf Git-Sandbox-Szenarien + Mutationen.
+      - name: Test generated dashboard guard
+        run: bash scripts/test_generated_dashboard_staged.sh
+
       # Pre-Push-Gate (bash) — Dry-Run: alle Checks müssen aufgelistet sein
       - name: Test pre-push gate script
         run: bash scripts/test_pre_push.sh
