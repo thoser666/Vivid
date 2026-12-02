@@ -382,6 +382,41 @@ class StreamingScreenRobolectricTest {
         composeRule.onNodeWithTag(STATUS_OVERLAY_TAG).assertIsDisplayed()
     }
 
+    // #473: Die Konfliktaufloesung hat develops Vor-Go-Live-Panel in den
+    // Easy-Pfad uebernommen. Der reduzierte Modus darf die Start-Sperre nicht
+    // umgehen, sonst startet ein Anfaenger mit kaputter URL in den Encoder.
+    @Test
+    fun `easy mode still gates the start through the preflight panel`() {
+        configIssues.value = listOf(
+            com.vivid.feature.streaming.StreamConfigIssue(
+                com.vivid.feature.streaming.ConfigIssueSeverity.ERROR,
+                com.vivid.feature.streaming.R.string.stream_error_bad_scheme,
+                listOf("http"),
+            ),
+        )
+        grantPreflightPermissions()
+        appSettings.value = com.vivid.core.data.AppSettings(uiMode = com.vivid.core.data.UiMode.EASY)
+        setContent()
+
+        composeRule.onNodeWithText(START_STREAMING_LABEL).performClick()
+
+        verify(exactly = 0) { viewModel.startStream() }
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText(START_BLOCKED_MESSAGE).assertIsDisplayed()
+        composeRule.onNodeWithTag(PREFLIGHT_FIX_TAG).performClick()
+        verify(exactly = 1) { navController.navigate(SETTINGS_ROUTE) }
+    }
+
+    @Test
+    fun `easy mode controls omit the studio-only entries`() {
+        appSettings.value = com.vivid.core.data.AppSettings(uiMode = com.vivid.core.data.UiMode.EASY)
+        setContent()
+        openControls()
+
+        composeRule.onNodeWithText("Open OBS Control").assertDoesNotExist()
+        composeRule.onNodeWithTag(RECORD_ITEM_TAG).assertDoesNotExist()
+    }
+
     @Test
     fun `idle shows controls without an app bar`() {
         setContent()
