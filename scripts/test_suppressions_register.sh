@@ -61,6 +61,12 @@ setup_repo() {
     } > "$dir/docs/security-suppressions.md"
     printf '%s\n' "$VALID_SNYK" > "$dir/.snyk"
     printf 'annotations:\n  - checks: [binary-artifacts]\n' > "$dir/.github/scorecard.yml"
+    # G5 liest per `git grep` den Index (kein `grep -r` über den Worktree,
+    # das an Named Pipes haengt) — die Sandbox muss dafuer ein Repository
+    # mit getrackten Dateien sein, sonst meldet git grep nichts und die
+    # NOSONAR-Proben (T6/T7) sind stumm gruen.
+    git -C "$dir" init -q
+    git -C "$dir" add -A
 }
 
 run_guard() {
@@ -108,10 +114,12 @@ printf '\n| SNYK-JAVA-OTHERPKG-8888888 | java-pkg |\n' >> "$TMP/t5/docs/security
 # T6: unbegründeter NOSONAR im Code
 mkdir -p "$TMP/t6/feature-x"
 echo 'val url = "rtmp://x" // NOSONAR' > "$TMP/t6/feature-x/S.kt"
+git -C "$TMP/t6" add -A
 
 # T7: NOSONAR nur als Prosa-Erwähnung
 mkdir -p "$TMP/t7/feature-x"
 echo ' * Deshalb `// NOSONAR` später — siehe Register.' > "$TMP/t7/feature-x/S.kt"
+git -C "$TMP/t7" add -A
 
 # T8: Registerdatei löschen
 rm "$TMP/t8/docs/security-suppressions.md"
