@@ -36,6 +36,15 @@ bash scripts/check_generated_dashboard_staged.sh
 echo "▶ [pre-push] Dashboard-Guard-Selbsttest (scripts/test_generated_dashboard_staged.sh)"
 bash scripts/test_generated_dashboard_staged.sh
 
+# Freebuff-Sandbox-Guard: prüft den GESAMTEN getrackten Baum, nicht nur den
+# Index des laufenden Push-Vorgangs — eine in einem anderen Branch/PR bereits
+# committete .freebuff-Datei (bei #473 war das Dashboard eine der vier
+# Konfliktdateien) fällt erst hier auf.
+echo "▶ [pre-push] Freebuff-Sandbox-Guard (scripts/check_freebuff_untracked.sh)"
+bash scripts/check_freebuff_untracked.sh
+echo "▶ [pre-push] Freebuff-Sandbox-Guard-Selbsttest (scripts/test_freebuff_untracked.sh)"
+bash scripts/test_freebuff_untracked.sh
+
 echo "▶ [pre-push] Play-Checklisten-Selbsttest (scripts/test_play_checklist.sh)"
 bash scripts/test_play_checklist.sh
 

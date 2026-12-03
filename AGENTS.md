@@ -84,3 +84,9 @@ vorher die Entscheidung einholen.
   stagen: `scripts/check_generated_dashboard_staged.sh` meldet ein
   gestagtes Dashboard im Pre-Push-Gate rot, weil es sonst in jedem Branch
   mitwandert und beim Merge kollidiert (#473).
+- **`.freebuff/` bleibt im GESAMTEN Index untracked.** Der Staging-Guard
+  sieht nur den Index des laufenden Push-Vorgangs; eine Datei, die in einem
+  anderen Branch/PR schon committet ist, erkennt
+  `scripts/check_freebuff_untracked.sh` per `git ls-files -- .freebuff`
+  (Pre-Push-Gate + CI). Selbsttest: `scripts/test_freebuff_untracked.sh`
+  (vier Git-Sandbox-Szenarien + zwei Mutationen).
