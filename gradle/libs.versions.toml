@@ -3,7 +3,10 @@ androidxTest = "1.7.0"
 agp = "9.5.3"
 kover = "0.9.11"
 # SDK Versionen
+# Compile-SDK 37.1 (Issue #488): AGP 9.5+ drückt ein Minor-API-Level über
+# compileSdkMinor aus — Compose 1.13 verlangt AAR-Metadaten gegen 37.1.
 compileSdk = "37"
+compileSdkMinor = "1"
 minSdk = "24"
 targetSdk = "37"
 
