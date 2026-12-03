@@ -18,4 +18,14 @@ ignore:
           nichts davon landet im APK. Reassess, sobald fastlane 3.x zulässt oder
           ein CVE/GHSA publiziert wird.
         expires: '2026-12-10T00:00:00.000Z'
+  SNYK-JAVA-ORGCONSCRYPT-23051945:
+    - '*':
+        reason: >-
+          conscrypt-android 2.8.0 kommt ausschließlich über Robolectric
+          4.18.1 in die Test-Runtime (JVM-Unit-Tests); Robolectric zieht noch
+          keine Version >= 2.10.0 (den Fix), und die Bibliothek landet nie im
+          APK. Risiko bewusst akzeptiert: kein Angreifer-kontrollierter
+          TLS-Pfad im Release. Neu bewerten, sobald Robolectric conscrypt
+          >= 2.10.0 zieht oder eine App-Runtime-Abhängigkeit entsteht.
+        expires: '2027-03-01T00:00:00.000Z'
 patch: {}
