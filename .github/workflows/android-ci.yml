@@ -85,12 +85,25 @@ jobs:
       # Compile-SDK 37.1 (Issue #488): die Module bauen gegen android-37.1
       # (compileSdkMinor = 1; die Compose-1.13-AAR-Metadaten verlangen 37.1).
       # Das Runner-Image bringt nur android-37.0 mit — die Plattform wird
-      # explizit nachinstalliert; sdkmanager liegt im GitHub-Image auf dem
-      # PATH und die Lizenzen sind dort bereits akzeptiert.
+      # explizit nachinstalliert. `sdkmanager` liegt dort NICHT auf dem PATH
+      # (Lauf 47048679627: „command not found", Exit 127), deshalb wird der
+      # Pfad unter $ANDROID_HOME/$ANDROID_SDK_ROOT aufgeloest; fehlt er, bricht
+      # der Step laut ab statt die Tests gegen die alte Plattform zu fahren.
       - name: Install Android SDK platform 37.1
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager --install "platforms;android-37.1"
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$sdk_root" ] || [ ! -d "$sdk_root" ]; then
+            echo "ANDROID_HOME/ANDROID_SDK_ROOT fehlt oder zeigt nicht auf ein Verzeichnis." >&2
+            exit 1
+          fi
+          sdkmanager="$(find "$sdk_root" -path '*/cmdline-tools/*/bin/sdkmanager' -type f | sort | tail -n1)"
+          if [ -z "$sdkmanager" ]; then
+            echo "sdkmanager nicht unter $sdk_root gefunden." >&2
+            find "$sdk_root" -maxdepth 4 -type d -name 'cmdline-tools' >&2
+            exit 1
+          fi
+          yes 2>/dev/null | "$sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$sdkmanager" --install "platforms;android-37.1"
 
       # Debug-Variante deckt alle Module ab (app, core, data, domain, feature-*);
       # Tests liegen in src/test — keine Release-Varianten-Tests im Projekt.
