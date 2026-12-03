@@ -82,6 +82,16 @@ jobs:
       - name: Validate Gradle Wrapper
         uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
+      # Compile-SDK 37.1 (Issue #488): die Module bauen gegen android-37.1
+      # (compileSdkMinor = 1; die Compose-1.13-AAR-Metadaten verlangen 37.1).
+      # Das Runner-Image bringt nur android-37.0 mit — die Plattform wird
+      # explizit nachinstalliert; sdkmanager liegt im GitHub-Image auf dem
+      # PATH und die Lizenzen sind dort bereits akzeptiert.
+      - name: Install Android SDK platform 37.1
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager --install "platforms;android-37.1"
+
       # Debug-Variante deckt alle Module ab (app, core, data, domain, feature-*);
       # Tests liegen in src/test — keine Release-Varianten-Tests im Projekt.
       - name: Run unit tests (all modules)
@@ -126,6 +136,15 @@ jobs:
       # Konfliktdateien. Selbsttest: fünf Git-Sandbox-Szenarien + Mutationen.
       - name: Test generated dashboard guard
         run: bash scripts/test_generated_dashboard_staged.sh
+      # Freebuff-Sandbox-Guard — der Staging-Guard sieht nur den Index eines
+      # Push-Vorgangs; eine bereits in einem Branch/PR committete .freebuff-
+      # Datei erkennt erst der Baum-Check (git ls-files). Vier Git-Sandbox-
+      # Szenarien + Mutationen: scripts/test_freebuff_untracked.sh.
+      - name: Check generated freebuff files stay untracked
+        run: bash scripts/check_freebuff_untracked.sh
+
+      - name: Test freebuff untracked guard
+        run: bash scripts/test_freebuff_untracked.sh
 
       # Pre-Push-Gate (bash) — Dry-Run: alle Checks müssen aufgelistet sein
       - name: Test pre-push gate script
