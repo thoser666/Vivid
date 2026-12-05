@@ -181,7 +181,7 @@ echo "== T12: cosign-Signierung im publish-release-Pfad (#262) =="
 # Struktur statt Text: die Steps werden über Name/uses gefunden, nicht über eine
 # Zeilenposition. Assertions bewusst exakt — ein zweiter, abweichend gepinnter
 # cosign-installer wäre eine neue Supply-Chain-Lücke und soll auffallen.
-COSIGN_INSTALLER='sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6'
+COSIGN_INSTALLER='sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab'
 check "T12.1 cosign-installer gepinnt (identisch zu distribution-stable)" \
   test "$(wf_step_uses "$WORKFLOW" publish-release 'Install cosign')" = "$COSIGN_INSTALLER"
 check "T12.2 cosign v3 als cosign-release gepinnt" \
