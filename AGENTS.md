@@ -78,6 +78,15 @@ vorher die Entscheidung einholen.
   **7-stelligen** Hash (`git rev-parse --short=7`), angehängt als erste Zeile
   in `## 🔄 Aktualisierungslog` plus eine Zeile in
   `## 🔍 Zuordnung der Log-Commit-Hashes`. Die Datei ist **LF**.
-- `.freebuff/vivid-status.html` wird per
-  `bash scripts/generate_status_dashboard.sh` regeneriert und mit `-f`
-  gestaged; nach dem Commit mit `git checkout --` zurücksetzen.
+- `.freebuff/vivid-status.html` ist **generiert und bleibt untracked**
+  (`.freebuff/` steht in `.gitignore`), lokal erzeugen mit
+  `bash scripts/generate_status_dashboard.sh`. Nicht mit `git add -f`
+  stagen: `scripts/check_generated_dashboard_staged.sh` meldet ein
+  gestagtes Dashboard im Pre-Push-Gate rot, weil es sonst in jedem Branch
+  mitwandert und beim Merge kollidiert (#473).
+- **`.freebuff/` bleibt im GESAMTEN Index untracked.** Der Staging-Guard
+  sieht nur den Index des laufenden Push-Vorgangs; eine Datei, die in einem
+  anderen Branch/PR schon committet ist, erkennt
+  `scripts/check_freebuff_untracked.sh` per `git ls-files -- .freebuff`
+  (Pre-Push-Gate + CI). Selbsttest: `scripts/test_freebuff_untracked.sh`
+  (vier Git-Sandbox-Szenarien + zwei Mutationen).

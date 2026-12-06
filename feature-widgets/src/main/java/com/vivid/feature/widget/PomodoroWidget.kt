@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,6 +25,7 @@ import com.vivid.core.data.PomodoroPhase
 import com.vivid.core.data.PomodoroUiState
 import com.vivid.core.data.StreamWidget
 import com.vivid.core.data.formatMmSs
+import com.vivid.core.ui.components.VividIconButton
 import com.vivid.feature.widgets.R
 
 @Composable
@@ -54,12 +53,18 @@ fun PomodoroWidgetContent(
                 TextButton(onClick = onToggle, enabled = state.enabled, modifier = Modifier.testTag("pomodoro_toggle")) {
                     Text(stringResource(if (state.running) R.string.pomodoro_pause else startLabelRes))
                 }
-                IconButton(onClick = onSkip, enabled = state.enabled) {
-                    Icon(Icons.Default.SkipNext, stringResource(R.string.pomodoro_skip))
-                }
-                IconButton(onClick = onReset, enabled = state.enabled) {
-                    Icon(Icons.Default.RestartAlt, stringResource(R.string.pomodoro_reset))
-                }
+                VividIconButton(
+                    icon = Icons.Default.SkipNext,
+                    contentDescription = stringResource(R.string.pomodoro_skip),
+                    onClick = onSkip,
+                    enabled = state.enabled,
+                )
+                VividIconButton(
+                    icon = Icons.Default.RestartAlt,
+                    contentDescription = stringResource(R.string.pomodoro_reset),
+                    onClick = onReset,
+                    enabled = state.enabled,
+                )
             }
         }
     }

@@ -37,6 +37,7 @@ class ReplayLibraryScreenRobolectricTest {
     val composeRule = createComposeRule()
 
     private lateinit var viewModel: ReplayLibraryViewModel
+    private lateinit var navController: androidx.navigation.NavController
     private val uiState = MutableStateFlow(ReplayLibraryUiState())
 
     private fun item(name: String, sizeBytes: Long = 1024L): ReplayItem {
@@ -47,9 +48,10 @@ class ReplayLibraryScreenRobolectricTest {
 
     private fun setContent() {
         viewModel = mockk(relaxed = true)
+        navController = mockk(relaxed = true)
         every { viewModel.uiState } returns uiState
         composeRule.setContent {
-            ReplayLibraryScreen(navController = mockk(relaxed = true), viewModel = viewModel)
+            ReplayLibraryScreen(navController = navController, viewModel = viewModel)
         }
     }
 
@@ -60,6 +62,9 @@ class ReplayLibraryScreenRobolectricTest {
         composeRule.onNodeWithText("Replays").assertIsDisplayed()
         composeRule.onNodeWithText("No replays yet", substring = true).assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Delete all").assertDoesNotExist()
+        // Leerer Zustand mit primärer Aktion: führt zurück zum Streaming-Screen.
+        composeRule.onNodeWithText("Go to the streaming screen").assertIsDisplayed().performClick()
+        verify(exactly = 1) { navController.popBackStack() }
     }
 
     @Test

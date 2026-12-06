@@ -6,6 +6,7 @@ import android.hardware.camera2.CameraManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.streaming.source.VideoSourceKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -19,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -35,6 +37,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vivid.core.data.*
 import com.vivid.feature.settings.R
+import kotlinx.coroutines.launch
 import com.vivid.feature.streaming.StreamingState
 import com.vivid.feature.streaming.StreamingViewModel
 import com.vivid.feature.streaming.ui.ZoneEditorOverlay
@@ -44,6 +47,11 @@ import com.vivid.feature.widgets.R as WidgetR
 import com.vivid.feature.streaming.R as StreamingR
 import java.util.UUID
 
+/**
+ * Screen-Geometrie dieser Seite — bewusst kein Design-Token (siehe
+ * `core/ui/theme/Spacing.kt`), sondern ein Maß, das nur hier gilt.
+ */
+private val ZoneEditorHeight = 500.dp
 @Composable
 fun SettingsOverlaysScreen(
     onBack: () -> Unit,
@@ -60,7 +68,6 @@ fun SettingsOverlaysScreen(
     var widgetId by rememberSaveable { mutableStateOf<String?>(null) }
     var placementId by rememberSaveable { mutableStateOf<String?>(null) }
     var zonesEditing by rememberSaveable { mutableStateOf(false) }
-    var deletingWidgetId by rememberSaveable { mutableStateOf<String?>(null) }
     val names = WidgetType.entries.associateWith { stringResource(it.titleRes) }
     val defaultSceneName = stringResource(StreamingR.string.scene_default_name, 1)
     LaunchedEffect(Unit) { scenesViewModel.initializeWidgets(defaultSceneName, names) }
@@ -77,15 +84,13 @@ fun SettingsOverlaysScreen(
     val placement = scene?.widgets?.find { it.widgetId == placementId }
     val placedWidget = widgets.find { it.id == placementId }
     var draftLayout by remember(sceneId, placementId) { mutableStateOf<SceneWidget?>(null) }
-    val deletingWidget = widgets.find { it.id == deletingWidgetId }
-    deletingWidget?.let {
-        DeleteLibraryWidgetDialog(it, { deletingWidgetId = null }, scenesViewModel::deleteWidget)
-    }
     when {
         zonesEditing -> {
             val zones by scenesViewModel.privacyZones.collectAsStateWithLifecycle(emptyList())
             SettingsSectionScaffold(stringResource(StreamingR.string.privacy_zone_editor_title), back, null) {
-                Box(Modifier.fillMaxWidth().height(500.dp)) {
+                // Mindesthöhe statt Fixhöhe: der Zonen-Editor wächst bei grosser
+                // Systemschrift mit, statt die Legende abzuschneiden.
+                Box(Modifier.fillMaxWidth().heightIn(min = ZoneEditorHeight)) {
                     ZoneEditorOverlay(zones, scenesViewModel::savePrivacyZones) { zonesEditing = false }
                 }
             }
@@ -107,8 +112,8 @@ fun SettingsOverlaysScreen(
         )
         else -> SceneWidgetLibrary(scenes, widgets, names, initialized,
             streaming !is StreamingState.Streaming && streaming !is StreamingState.Preparing,
-            scenesViewModel, onBack, { sceneId = it }, { widgetId = it },
-            { deletingWidgetId = it }, { zonesEditing = true })
+            activeId, scenesViewModel, onBack, { sceneId = it }, { widgetId = it },
+            { zonesEditing = true })
     }
 }
 
@@ -126,48 +131,82 @@ private fun StreamScene.withPlacement(updated: SceneWidget) = copy(widgets = wid
 })
 
 @Composable
-private fun DeleteLibraryWidgetDialog(widget: StreamWidget, onDismiss: () -> Unit, onDelete: (String) -> Unit) {
-    AlertDialog(
-        modifier = Modifier.testTag("library_widget_delete_dialog"),
-        onDismissRequest = { onDismiss() },
-        title = { Text(stringResource(R.string.scene_widget_delete_title)) },
-        text = { Text(stringResource(R.string.scene_widget_delete_message, widget.name)) },
-        confirmButton = {
-            TextButton(modifier = Modifier.testTag("library_widget_delete_confirm"), onClick = {
-                onDelete(widget.id)
-                onDismiss()
-            }) { Text(stringResource(R.string.scene_widget_delete)) }
-        },
-        dismissButton = {
-            TextButton(modifier = Modifier.testTag("library_widget_delete_cancel"),
-                onClick = { onDismiss() }) { Text(stringResource(android.R.string.cancel)) }
-        },
-    )
-}
-
-@Composable
 private fun SceneWidgetLibrary(
     scenes: List<StreamScene>, widgets: List<StreamWidget>, names: Map<WidgetType, String>,
-    initialized: Boolean, idle: Boolean, scenesViewModel: StreamingViewModel, onBack: () -> Unit,
-    onScene: (String) -> Unit, onWidget: (String) -> Unit, onDeleteWidget: (String) -> Unit,
+    initialized: Boolean, idle: Boolean, activeId: String?,
+    scenesViewModel: StreamingViewModel, onBack: () -> Unit,
+    onScene: (String) -> Unit, onWidget: (String) -> Unit,
     onZones: () -> Unit,
 ) {
     val scroll = rememberScrollState()
-    SettingsSectionScaffold(stringResource(R.string.cat_overlays_title), onBack, null, scrollState = scroll) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    // Konfigurationsbewusst gelesen (Lint: LocalContextGetResourceValueCall):
+    // context.getString() neben LocalContext.current liefert nach einem
+    // Konfigurationswechsel (z. B. Systemschrift) veraltete Strings.
+    val resources = LocalResources.current
+    val undoLabel = stringResource(R.string.undo_action)
+
+    // Löschen wirkt sofort und ist über die Snackbar rückgängig zu machen —
+    // der Snappschuss hält Szene bzw. Widget samt Platzierungen fest, statt
+    // vorher einen Bestätigungsdialog zu zeigen.
+    fun deleteSceneWithUndo(sceneId: String) {
+        val scene = scenes.find { it.id == sceneId } ?: return
+        val wasActive = scene.id == activeId
+        scenesViewModel.deleteScene(scene.id)
+        scope.launch {
+            if (snackbarHostState.showUndoSnackbar(resources.getString(R.string.scene_deleted, scene.name), undoLabel)) {
+                scenesViewModel.restoreScene(scene, wasActive)
+            }
+        }
+    }
+    fun deleteWidgetWithUndo(widgetId: String) {
+        val widget = widgets.find { it.id == widgetId } ?: return
+        val scenesAtDeletion = scenes
+        scenesViewModel.deleteWidget(widget.id)
+        scope.launch {
+            if (snackbarHostState.showUndoSnackbar(resources.getString(R.string.widget_deleted, widget.name), undoLabel)) {
+                scenesViewModel.restoreWidget(widget, scenesAtDeletion)
+            }
+        }
+    }
+
+    SettingsSectionScaffold(
+        stringResource(R.string.cat_overlays_title), onBack, null,
+        scrollState = scroll, snackbarHostState = snackbarHostState,
+    ) {
         Text(stringResource(StreamingR.string.scene_bar_title), style = MaterialTheme.typography.titleLarge)
-        SceneItemsList(scenes, { it.id }, { it.name }, { it.enabled }, scenesViewModel::deleteScene,
-            scroll, onOpen = { onScene(it) },
-            onToggle = { id, enabled -> scenes.find { it.id == id }?.let { scenesViewModel.updateScene(it.copy(enabled = enabled)) } },
-            onReorder = scenesViewModel::reorderScenes)
         val newName = stringResource(StreamingR.string.scene_default_name, scenes.size + 1)
-        OutlinedButton(onClick = { scenesViewModel.saveScene(newName) }, enabled = initialized, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.scene_widget_add_scene))
+        if (scenes.isEmpty()) {
+            // Leerer Zustand mit primärer Aktion: der Hinweis nennt den Weg,
+            // der Button führt ihn aus — statt einer Liste, die nichts zeigt.
+            Text(
+                stringResource(StreamingR.string.scene_empty_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("scene_empty_state"),
+            )
+            Button(
+                onClick = { scenesViewModel.saveScene(newName) },
+                enabled = initialized,
+                modifier = Modifier.fillMaxWidth().testTag("scene_empty_action"),
+            ) {
+                Text(stringResource(R.string.scene_widget_add_scene))
+            }
+        } else {
+            SceneItemsList(scenes, { it.id }, { it.name }, { it.enabled }, ::deleteSceneWithUndo,
+                scroll, onOpen = { onScene(it) },
+                onToggle = { id, enabled -> scenes.find { it.id == id }?.let { scenesViewModel.updateScene(it.copy(enabled = enabled)) } },
+                onReorder = scenesViewModel::reorderScenes)
+            OutlinedButton(onClick = { scenesViewModel.saveScene(newName) }, enabled = initialized, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.scene_widget_add_scene))
+            }
         }
         Text(stringResource(R.string.scene_widget_library), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.scene_widget_library_hint),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("widget_library_hint"))
-        SceneItemsList(widgets, { it.id }, { it.name }, { it.enabled }, { onDeleteWidget(it) },
+        SceneItemsList(widgets, { it.id }, { it.name }, { it.enabled }, ::deleteWidgetWithUndo,
             scroll, onOpen = { onWidget(it) },
             onToggle = { id, enabled -> widgets.find { it.id == id }?.let { scenesViewModel.updateWidget(it.copy(enabled = enabled)) } },
             onReorder = scenesViewModel::reorderWidgets)
@@ -187,7 +226,7 @@ private fun SceneWidgetLibrary(
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(VividSpacing.x4))
         SceneAutomationAndPrivacy(scenesViewModel, idle, onZones)
     }
 }
@@ -328,7 +367,7 @@ private fun SharedWidgetEditor(widget: StreamWidget, scenes: List<StreamScene>, 
         if (widget.type == WidgetType.POMODORO) {
             PomodoroEditorControls(widget, name, config, sceneChanges, pomodoroViewModel)
         }
-        HorizontalDivider(Modifier.padding(top = 8.dp))
+        HorizontalDivider(Modifier.padding(top = VividSpacing.x2))
         WidgetSceneSelection(widget, scenes, sceneChanges) { sceneChanges = it }
     }
 }
@@ -363,7 +402,7 @@ private fun WidgetSceneSelection(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(VividSpacing.x4), verticalArrangement = Arrangement.spacedBy(VividSpacing.x3)) {
             Text(stringResource(R.string.scene_widget_show_in_scenes), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.scene_widget_show_in_scenes_hint), style = MaterialTheme.typography.bodySmall)
             if (scenes.isEmpty()) Text(stringResource(R.string.scene_widget_no_scenes))
@@ -410,8 +449,8 @@ private fun PlacementEditor(widget: StreamWidget, placement: SceneWidget, onEdit
     SettingsSectionScaffold(widget.name, onBack, { onSave(draft.normalized()) }) {
         Text(stringResource(R.string.scene_widget_layout), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.scene_widget_layout_hint), style = MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(VividSpacing.x3), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
                 OutlinedButton(onClick = { onSaveLayout(draft) }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.scene_widget_save_layout))
                 }
@@ -449,7 +488,7 @@ private fun PlacementEditor(widget: StreamWidget, placement: SceneWidget, onEdit
                     ((canvasHeight - labelSize.height * draft.scale).coerceAtLeast(0f) * draft.y / 100f).roundToInt())
             }.onSizeChanged { labelSize = it }
                 .graphicsLayer { scaleX = draft.scale; scaleY = draft.scale; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) }
-                .background(MaterialTheme.colorScheme.primaryContainer).padding(8.dp)
+                .background(MaterialTheme.colorScheme.primaryContainer).padding(VividSpacing.x2)
                 .testTag("scene_widget_position"))
         }
         OutlinedButton(onClick = { onEditSettings(draft) }, modifier = Modifier.fillMaxWidth()) {

@@ -27,6 +27,24 @@ set -euo pipefail  # FRUEH: jede Guard-Sektion muss fail-closed sein (Gateway: Z
 echo "▶ [pre-push] Fail-Closed-Selbsttest (scripts/test_pre_push_fail_closed.sh)"
 bash scripts/test_pre_push_fail_closed.sh
 
+# Dashboard-Guard: die generierte .freebuff/vivid-status.html bleibt untracked
+# (.gitignore). Ein `git add -f` holt sie zurück in jeden Branch und erzeugt
+# beim Merge Konflikte (#473) — der Guard steht deshalb ganz am Anfang und
+# blockt in Sekunden, nicht erst nach dem Netzwerk-/Gradle-Block.
+echo "▶ [pre-push] Dashboard-Guard (scripts/check_generated_dashboard_staged.sh)"
+bash scripts/check_generated_dashboard_staged.sh
+echo "▶ [pre-push] Dashboard-Guard-Selbsttest (scripts/test_generated_dashboard_staged.sh)"
+bash scripts/test_generated_dashboard_staged.sh
+
+# Freebuff-Sandbox-Guard: prüft den GESAMTEN getrackten Baum, nicht nur den
+# Index des laufenden Push-Vorgangs — eine in einem anderen Branch/PR bereits
+# committete .freebuff-Datei (bei #473 war das Dashboard eine der vier
+# Konfliktdateien) fällt erst hier auf.
+echo "▶ [pre-push] Freebuff-Sandbox-Guard (scripts/check_freebuff_untracked.sh)"
+bash scripts/check_freebuff_untracked.sh
+echo "▶ [pre-push] Freebuff-Sandbox-Guard-Selbsttest (scripts/test_freebuff_untracked.sh)"
+bash scripts/test_freebuff_untracked.sh
+
 echo "▶ [pre-push] Play-Checklisten-Selbsttest (scripts/test_play_checklist.sh)"
 bash scripts/test_play_checklist.sh
 
@@ -40,6 +58,10 @@ echo "▶ [pre-push] Suppressions-Register-Guard (scripts/check_suppressions_reg
 bash scripts/check_suppressions_register.sh
 echo "▶ [pre-push] Suppressions-Register-Workflow-Selbsttest (scripts/test_suppressions_register_workflow.sh)"
 bash scripts/test_suppressions_register_workflow.sh
+echo "▶ [pre-push] Nightly-Instrumented-Workflow-Selbsttest (scripts/test_nightly_instrumented_workflow.sh)"
+bash scripts/test_nightly_instrumented_workflow.sh
+echo "▶ [pre-push] Changelog-Automation-Workflow-Selbsttest (scripts/test_changelog_automation_workflow.sh)"
+bash scripts/test_changelog_automation_workflow.sh
 
 # R8-Keep-Rules für Gson/OBS (#320 / VIVID-3V): ohne die Keep-Rules entfernt R8
 # die Security-Datenklassen und das Request-Interface, und Gson scheitert erst

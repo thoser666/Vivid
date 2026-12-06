@@ -8,6 +8,8 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,13 +26,15 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -38,6 +42,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,7 +58,16 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.vivid.core.log.LogDates
 import com.vivid.core.log.LogEntry
 import com.vivid.core.log.LogLevel
+import com.vivid.core.ui.components.VividIconButton
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.settings.R
+import kotlinx.coroutines.launch
+
+/**
+ * Screen-Geometrie dieser Seite — bewusst kein Design-Token (siehe
+ * `core/ui/theme/Spacing.kt`), sondern ein Maß, das nur hier gilt.
+ */
+private val RetentionFieldWidth = 120.dp
 
 /**
  * Kategorie „Logs & Diagnose“: zeigt die App-Logs innerhalb der konfigurierbaren
@@ -62,7 +76,7 @@ import com.vivid.feature.settings.R
  * Fehler/Crashes, die Vorhaltezeit ist direkt einstellbar. Kopieren/Teilen/Leeren
  * vom Screen aus; sensible Werte sind durch den Redaktor geschwärzt.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsLogsScreen(
     onBack: () -> Unit,
@@ -70,18 +84,25 @@ fun SettingsLogsScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    // Konfigurationsbewusst gelesen (Lint: LocalContextGetResourceValueCall):
+    // context.getString() neben LocalContext.current liefert nach einem
+    // Konfigurationswechsel (z. B. Systemschrift) veraltete Strings.
+    val clearedMessage = stringResource(R.string.logs_cleared)
+    val undoLabel = stringResource(R.string.undo_action)
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.cat_logs_title)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.settings_back),
-                        )
-                    }
+                    VividIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.settings_back),
+                        onClick = onBack,
+                    )
                 },
             )
         },
@@ -90,57 +111,38 @@ fun SettingsLogsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(VividSpacing.x4),
+            verticalArrangement = Arrangement.spacedBy(VividSpacing.x3),
         ) {
-            Text(
-                text = stringResource(R.string.logs_redacted_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // Kopfbereich und Eintraege leben in EINER LazyColumn: bei grosser
+            // Systemschrift wird der Kopf sonst so hoch, dass die Liste keine
+            // Hoehe mehr bekommt (Eintraege unsichtbar). Mit dem Kopf als
+            // erstem Listeneintrag scrollt beides gemeinsam, der Kopf bleibt
+            // in Standardgroesse unveraendert.
+            LogList(
+                logs = state.entries,
+                filtersActive = state.errorsOnly || state.searchQuery.isNotBlank(),
+                onResetFilters = viewModel::resetFilters,
+                onReload = viewModel::reload,
+                modifier = Modifier.weight(1f),
+                header = {
+                    LogsHeader(
+                        state = state,
+                        onRetentionChange = viewModel::setRetentionDays,
+                        onSearchChange = viewModel::setSearchQuery,
+                        onToggleErrorsOnly = viewModel::toggleErrorsOnly,
+                    )
+                },
             )
 
-            RetentionField(
-                retentionDays = state.retentionDays,
-                onRetentionChange = viewModel::setRetentionDays,
-            )
-
-            SearchField(
-                query = state.searchQuery,
-                onQueryChange = viewModel::setSearchQuery,
-            )
-
-            Row(
+            // FlowRow statt Row: bei doppelter Systemschrift passten drei
+            // gewichtete Buttons nicht mehr nebeneinander, und "Teilen" brach
+            // mitten im Wort um. Was nicht mehr passt, rutscht in die naechste
+            // Zeile; bei Standardgroesse bleibt alles in einer Reihe.
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FilterChip(
-                    selected = !state.errorsOnly,
-                    onClick = { if (state.errorsOnly) viewModel.toggleErrorsOnly() },
-                    label = { Text(stringResource(R.string.logs_filter_all)) },
-                )
-                FilterChip(
-                    selected = state.errorsOnly,
-                    onClick = { if (!state.errorsOnly) viewModel.toggleErrorsOnly() },
-                    label = { Text(stringResource(R.string.logs_filter_errors)) },
-                )
-                Text(
-                    text = stringResource(R.string.logs_crash_summary, state.crashCount, state.retentionDays),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (state.crashCount > 0) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            LogList(logs = state.entries, modifier = Modifier.weight(1f))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
+                verticalArrangement = Arrangement.spacedBy(VividSpacing.x1),
             ) {
                 Button(
                     onClick = { copyLogs(context, state.entries) },
@@ -148,7 +150,11 @@ fun SettingsLogsScreen(
                     enabled = state.entries.isNotEmpty(),
                 ) {
                     Icon(Icons.Filled.ContentCopy, contentDescription = null)
-                    Text(stringResource(R.string.logs_copy), modifier = Modifier.padding(start = 4.dp))
+                    Text(
+                        stringResource(R.string.logs_copy),
+                        modifier = Modifier.padding(start = VividSpacing.x1),
+                        maxLines = 1,
+                    )
                 }
                 OutlinedButton(
                     onClick = { shareLogs(context, state.entries) },
@@ -156,15 +162,91 @@ fun SettingsLogsScreen(
                     enabled = state.entries.isNotEmpty(),
                 ) {
                     Icon(Icons.Filled.Share, contentDescription = null)
-                    Text(stringResource(R.string.logs_share), modifier = Modifier.padding(start = 4.dp))
+                    Text(
+                        stringResource(R.string.logs_share),
+                        modifier = Modifier.padding(start = VividSpacing.x1),
+                        maxLines = 1,
+                    )
                 }
                 OutlinedButton(
-                    onClick = viewModel::clearLogs,
+                    onClick = {
+                        // Löschen ist reversibel: die Snackbar bietet den
+                        // Schnappschuss aus Puffer + Tagesdateien zum
+                        // Zurückholen an, statt vorher nachzufragen.
+                        viewModel.clearLogs()
+                        scope.launch {
+                            if (snackbarHostState.showUndoSnackbar(clearedMessage, undoLabel)) {
+                                viewModel.undoClearLogs()
+                            }
+                        }
+                    },
                     enabled = state.entries.isNotEmpty(),
                 ) {
                     Icon(Icons.Filled.Delete, contentDescription = null)
                 }
             }
+        }
+    }
+}
+
+/**
+ * Hinweis, Vorhaltezeit, Suche und Filter ueber der Liste — als erster
+ * Listeneintrag gerendert, damit der Kopf bei grosser Systemschrift mitscrollt
+ * statt der Liste den Platz wegzunehmen.
+ */
+@Composable
+private fun LogsHeader(
+    state: LogsUiState,
+    onRetentionChange: (Int) -> Unit,
+    onSearchChange: (String) -> Unit,
+    onToggleErrorsOnly: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(VividSpacing.x3)) {
+        Text(
+            text = stringResource(R.string.logs_redacted_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        RetentionField(
+            retentionDays = state.retentionDays,
+            onRetentionChange = onRetentionChange,
+        )
+
+        SearchField(
+            query = state.searchQuery,
+            onQueryChange = onSearchChange,
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(
+                    selected = !state.errorsOnly,
+                    onClick = { if (state.errorsOnly) onToggleErrorsOnly() },
+                    label = { Text(stringResource(R.string.logs_filter_all)) },
+                )
+                FilterChip(
+                    selected = state.errorsOnly,
+                    onClick = { if (!state.errorsOnly) onToggleErrorsOnly() },
+                    label = { Text(stringResource(R.string.logs_filter_errors)) },
+                )
+            }
+            // Eigene Zeile statt `weight(1f)` neben den Chips: bei grosser
+            // Systemschrift blieben neben zwei Chips nur wenige dp, und der
+            // Satz zerfiel in eine Wortspalte.
+            Text(
+                text = stringResource(R.string.logs_crash_summary, state.crashCount, state.retentionDays),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (state.crashCount > 0) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
         }
     }
 }
@@ -184,19 +266,24 @@ private fun SearchField(
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
         trailingIcon = {
             if (query.isNotEmpty()) {
-                IconButton(onClick = { onQueryChange("") }) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.logs_search_clear),
-                    )
-                }
+                VividIconButton(
+                    icon = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.logs_search_clear),
+                    onClick = { onQueryChange("") },
+                )
             }
         },
         modifier = Modifier.fillMaxWidth(),
     )
 }
 
-/** Vorhaltezeit-Feld (1–30 Tage): speichert bei gültiger Eingabe (Enter/Bestätigen). */
+/**
+ * Vorhaltezeit-Feld (1–30 Tage): speichert bei gültiger Eingabe (Enter/Bestätigen).
+ *
+ * Die Beschriftung steht als eigene Zeile über dem Feld statt als dessen
+ * Label: im 120-dp-Feld lief "Vorhaltezeit (Tage)" bei doppelter Systemschrift
+ * aus dem Rahmen, und der Hinweistext daneben zerfiel in eine Wortspalte.
+ */
 @Composable
 private fun RetentionField(
     retentionDays: Int,
@@ -204,46 +291,53 @@ private fun RetentionField(
 ) {
     var text by remember(retentionDays) { mutableStateOf(retentionDays.toString()) }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        OutlinedTextField(
-            value = text,
-            onValueChange = { new ->
-                text = new.filter { it.isDigit() }.take(2)
-                text.toIntOrNull()?.let { onRetentionChange(it) }
-            },
-            label = { Text(stringResource(R.string.logs_retention_title)) },
-            singleLine = true,
-            modifier = Modifier.width(120.dp),
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(VividSpacing.x1)) {
         Text(
-            text = stringResource(R.string.logs_retention_days_unit),
+            text = stringResource(R.string.logs_retention_title),
             style = MaterialTheme.typography.bodyMedium,
         )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
+        ) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { new ->
+                    text = new.filter { it.isDigit() }.take(2)
+                    text.toIntOrNull()?.let { onRetentionChange(it) }
+                },
+                singleLine = true,
+                modifier = Modifier.width(RetentionFieldWidth).testTag("logs_retention_field"),
+            )
+            Text(
+                text = stringResource(R.string.logs_retention_days_unit),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
         Text(
             text = stringResource(R.string.logs_retention_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
         )
     }
 }
 
+/**
+ * Log-Liste inkl. leerem Zustand mit primärer Aktion: sind Filter aktiv,
+ * bietet er „Filter zurücksetzen“ (sonst bliebe der Nutzer auf einer leeren
+ * Suche sitzen); ohne Filter liest „Aktualisieren“ die Tagesdateien neu ein,
+ * etwa nach dem Leeren oder einer Rotation.
+ */
 @Composable
-private fun LogList(logs: List<LogEntry>, modifier: Modifier = Modifier) {
-    if (logs.isEmpty()) {
-        Text(
-            text = stringResource(R.string.logs_empty),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = modifier,
-        )
-        return
-    }
-
+private fun LogList(
+    logs: List<LogEntry>,
+    filtersActive: Boolean,
+    onResetFilters: () -> Unit,
+    onReload: () -> Unit,
+    modifier: Modifier = Modifier,
+    header: @Composable () -> Unit,
+) {
     // Neueste zuerst, gruppiert nach Kalendertag (Tages-Sektionen „Heute“/„Gestern“/Datum).
     val grouped = logs.groupBy { LogDates.dayKey(it.timestampMillis) }.toSortedMap(compareByDescending { it })
 
@@ -253,20 +347,43 @@ private fun LogList(logs: List<LogEntry>, modifier: Modifier = Modifier) {
             // Test-Naht: UI-Tests scrollen per performScrollToNode gezielt zu
             // Einträgen (LazyColumn komponiert nur sichtbare Items).
             .testTag("logs_list"),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(VividSpacing.x05),
     ) {
-        grouped.forEach { (dayKey, dayEntries) ->
-            item(key = "day-$dayKey") {
-                Text(
-                    text = dayHeader(dayKey),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
-                )
+        item(key = "logs-header") { header() }
+        if (logs.isEmpty()) {
+            item(key = "logs-empty") {
+                Column(verticalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
+                    Text(
+                        text = stringResource(R.string.logs_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FilledTonalButton(
+                        onClick = if (filtersActive) onResetFilters else onReload,
+                        modifier = Modifier.testTag("logs_empty_action"),
+                    ) {
+                        Text(
+                            stringResource(
+                                if (filtersActive) R.string.logs_empty_reset_filters else R.string.logs_empty_reload,
+                            ),
+                        )
+                    }
+                }
             }
-            items(dayEntries, key = { it.timestampMillis to it.message }) { entry ->
-                LogRow(entry)
+        } else {
+            grouped.forEach { (dayKey, dayEntries) ->
+                item(key = "day-$dayKey") {
+                    Text(
+                        text = dayHeader(dayKey),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = VividSpacing.x2, bottom = VividSpacing.x05),
+                    )
+                }
+                items(dayEntries, key = { it.timestampMillis to it.message }) { entry ->
+                    LogRow(entry)
+                }
             }
         }
     }
@@ -291,7 +408,7 @@ private fun LogRow(entry: LogEntry) {
         modifier = Modifier
             .fillMaxWidth()
             .background(background)
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .padding(horizontal = VividSpacing.x1, vertical = VividSpacing.x05),
         verticalAlignment = Alignment.Top,
     ) {
         if (entry.isCrash) {
@@ -301,7 +418,7 @@ private fun LogRow(entry: LogEntry) {
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.padding(end = 6.dp),
+                modifier = Modifier.padding(end = VividSpacing.x15),
             )
         }
         Text(

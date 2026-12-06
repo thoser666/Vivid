@@ -309,6 +309,12 @@
     <!-- ===== Logs & Diagnostics (SettingsLogsScreen.kt) ===== -->
     <string name="logs_redacted_note">The app logs of the configured retention period (daily rotation). Stream keys, passwords and tokens are automatically redacted — sensitive data never leaves the device in plain text.</string>
     <string name="logs_empty">No logs yet — start a stream or use the app to collect entries.</string>
+    <string name="logs_cleared">Logs cleared</string>
+    <string name="logs_empty_reset_filters">Reset filters</string>
+    <string name="logs_empty_reload">Refresh</string>
+    <string name="undo_action">Undo</string>
+    <string name="scene_deleted">Scene “%1$s” deleted</string>
+    <string name="widget_deleted">Widget “%1$s” removed</string>
     <string name="logs_copy">Copy</string>
     <string name="logs_share">Share</string>
     <string name="logs_copied">Logs copied</string>
@@ -432,8 +438,6 @@
     <string name="scene_widget_scale">Scale: %1$d%%</string>
     <string name="scene_widget_reorder">Reorder %1$s</string>
     <string name="scene_widget_delete">Delete</string>
-    <string name="scene_widget_delete_title">Delete widget?</string>
-    <string name="scene_widget_delete_message">Remove “%1$s” from the widget library and every scene where it is used?</string>
     <string name="scene_widget_shared_settings">Shared widget settings</string>
     <string name="scene_widget_shared_hint">Content changes apply to every scene; this layout applies only to this scene.</string>
     <string name="scene_widget_anchor">Anchor row %1$d, column %2$d</string>
@@ -453,4 +457,12 @@
     <string name="local_overlays_bitrate">Bitrate</string>
     <string name="local_overlays_duration">Stream duration</string>
     <string name="local_overlays_scenes">Scene selector</string>
+    <string name="settings_ui_mode_title">Interface mode</string>
+    <string name="settings_ui_mode_easy">Easy</string>
+    <string name="settings_ui_mode_studio">Studio</string>
+    <string name="settings_ui_mode_easy_desc">Only the camera preview, Go Live, and stream destination. Scenes, sources, and OBS controls stay hidden.</string>
+    <string name="settings_ui_mode_studio_desc">Full control with scenes, sources, overlays, and OBS remote control.</string>
+    <string name="cat_streaming_easy_title">Streaming</string>
+    <string name="obs_qr_label">Import from QR code (paste content)</string>
+    <string name="obs_qr_import_button">Import</string>
 </resources>

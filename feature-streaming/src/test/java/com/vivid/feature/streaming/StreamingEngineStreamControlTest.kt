@@ -142,6 +142,41 @@ class StreamingEngineStreamControlTest {
     }
 
     @Test
+    fun `start with an unsupported scheme does not launch the service`() = runTest {
+        val engine = mockk<StreamingEngine>(relaxed = true)
+        val control = controlWith(
+            engine,
+            AppSettings(streamUrl = "http://live.example/app", streamKey = "key-1"),
+        )
+        control.start()
+        coVerify(exactly = 0) { launcher.startStreaming(any()) }
+    }
+
+    @Test
+    fun `a start while preparing does not launch a second stream`() = runTest {
+        val engine = mockk<StreamingEngine>(relaxed = true)
+        val control = controlWith(
+            engine,
+            AppSettings(streamUrl = "rtmp://live.example/app", streamKey = "key-1"),
+            StreamingState.Preparing,
+        )
+        control.start()
+        coVerify(exactly = 0) { launcher.startStreaming(any()) }
+    }
+
+    @Test
+    fun `a start while streaming does not launch a second stream`() = runTest {
+        val engine = mockk<StreamingEngine>(relaxed = true)
+        val control = controlWith(
+            engine,
+            AppSettings(streamUrl = "rtmp://live.example/app", streamKey = "key-1"),
+            StreamingState.Streaming,
+        )
+        control.start()
+        coVerify(exactly = 0) { launcher.startStreaming(any()) }
+    }
+
+    @Test
     fun `mapping function covers all engine states`() {
         assertEquals(RemoteStreamStatus.IDLE, mapToRemoteStatus(StreamingState.Idle))
         assertEquals(RemoteStreamStatus.PREPARING, mapToRemoteStatus(StreamingState.Preparing))

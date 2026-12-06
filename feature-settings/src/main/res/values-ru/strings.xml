@@ -311,6 +311,12 @@
     <!-- ===== Logs & Diagnostics (SettingsLogsScreen.kt) ===== -->
     <string name="logs_redacted_note">Журналы приложения хранятся заданное число дней и ежедневно обновляются. Ключи трансляции, пароли и токены автоматически скрываются.</string>
     <string name="logs_empty">Журналов пока нет — запустите трансляцию или используйте приложение для сбора записей.</string>
+    <string name="logs_cleared">Журналы очищены</string>
+    <string name="logs_empty_reset_filters">Сбросить фильтры</string>
+    <string name="logs_empty_reload">Обновить</string>
+    <string name="undo_action">Отменить</string>
+    <string name="scene_deleted">Сцена «%1$s» удалена</string>
+    <string name="widget_deleted">Виджет «%1$s» удалён</string>
     <string name="logs_copy">Копировать</string>
     <string name="logs_share">Поделиться</string>
     <string name="logs_copied">Журналы скопированы</string>
@@ -434,8 +440,6 @@
     <string name="scene_widget_scale">Масштаб: %1$d%%</string>
     <string name="scene_widget_reorder">Переместить %1$s</string>
     <string name="scene_widget_delete">Удалить</string>
-    <string name="scene_widget_delete_title">Удалить виджет?</string>
-    <string name="scene_widget_delete_message">Удалить «%1$s» из библиотеки виджетов и всех сцен, где он используется?</string>
     <string name="scene_widget_shared_settings">Общие настройки виджета</string>
     <string name="scene_widget_shared_hint">Изменения содержимого применяются во всех сценах; положение и масштаб — только в этой сцене.</string>
     <string name="scene_widget_anchor">Привязка: ряд %1$d, столбец %2$d</string>
@@ -455,4 +459,12 @@
     <string name="local_overlays_bitrate">Битрейт</string>
     <string name="local_overlays_duration">Длительность трансляции</string>
     <string name="local_overlays_scenes">Выбор сцены</string>
+    <string name="settings_ui_mode_title">Режим интерфейса</string>
+    <string name="settings_ui_mode_easy">Простой</string>
+    <string name="settings_ui_mode_studio">Студия</string>
+    <string name="settings_ui_mode_easy_desc">Только предпросмотр камеры, кнопка Go Live и назначение трансляции. Сцены, источники и управление OBS скрыты.</string>
+    <string name="settings_ui_mode_studio_desc">Полный контроль: сцены, источники, оверлеи и удалённое управление OBS.</string>
+    <string name="cat_streaming_easy_title">Трансляция</string>
+    <string name="obs_qr_label">Импорт из QR-кода (вставьте содержимое)</string>
+    <string name="obs_qr_import_button">Импорт</string>
 </resources>

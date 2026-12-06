@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import com.vivid.core.ui.LocalWindowWidthClass
 import com.vivid.feature.chat.twitch.TwitchChannelUiState
@@ -66,6 +67,14 @@ private const val STOP_STREAM_LABEL = "Stop Streaming"
 private const val STOP_CONFIRM_LABEL = "Stop streaming?"
 private const val SETTINGS_BUTTON_TAG = "open_settings"
 private const val PREVIEW_NOTICE_TAG = "stream_preview_message"
+private const val PREFLIGHT_PANEL_TAG = "stream_preflight_panel"
+private const val PREFLIGHT_DISMISS_TAG = "stream_preflight_dismiss"
+private const val PREFLIGHT_ISSUE_TAG = "stream_preflight_issue"
+private const val PREFLIGHT_FIX_TAG = "stream_preflight_fix"
+private const val PREFLIGHT_START_ANYWAY_TAG = "stream_preflight_start_anyway"
+private const val START_ANYWAY_LABEL = "Start anyway"
+private const val START_BLOCKED_MESSAGE = "Start blocked: fix the errors first."
+private const val MIC_PERMISSION_MISSING = "Microphone permission: missing, requested on start"
 private const val CONNECTION_REFUSED = "connection refused"
 private const val SETTINGS_ROUTE = "settings_route"
 private const val CONTROLS_MENU_TAG = "controls_menu"
@@ -98,9 +107,11 @@ class StreamingScreenRobolectricTest {
     private val streamingState = MutableStateFlow<StreamingState>(StreamingState.Idle)
     private val configIssues = MutableStateFlow<List<com.vivid.feature.streaming.StreamConfigIssue>>(emptyList())
     private val targetStates = MutableStateFlow<List<StreamTargetState>>(emptyList())
+    private val appSettings = MutableStateFlow(com.vivid.core.data.AppSettings(uiMode = com.vivid.core.data.UiMode.STUDIO))
 
     @Before
     fun setUp() {
+        com.vivid.feature.streaming.PreflightSession.warningsAcknowledged = false
         engine = mockk(relaxed = true)
         every { engine.cameraModeStatus } returns MutableStateFlow(com.vivid.feature.streaming.CameraModeStatus())
         every { engine.streamingState } returns streamingState
@@ -113,6 +124,7 @@ class StreamingScreenRobolectricTest {
         every { engine.stabilizationEnabled } returns MutableStateFlow(false)
         every { engine.torchEnabled } returns MutableStateFlow(false)
         every { engine.activeSourceKind } returns MutableStateFlow(VideoSourceKind.CAMERA)
+        every { engine.uvcVideoDevices } returns MutableStateFlow<List<com.vivid.feature.streaming.UvcDeviceSnapshot>>(emptyList())
         every { engine.sceneNeedsCameraPermission() } returns true
         every { engine.canRecordReplay() } returns true
         every { engine.sceneComposition } returns MutableStateFlow(null)
@@ -134,7 +146,8 @@ class StreamingScreenRobolectricTest {
         every { viewModel.toggleReplay(any()) } answers { firstArg<(Boolean) -> Unit>()(engine.startReplay()) }
         every { viewModel.configIssues } returns configIssues
         every { viewModel.scenes } returns MutableStateFlow(emptyList())
-        every { viewModel.appSettings } returns MutableStateFlow(com.vivid.core.data.AppSettings())
+        appSettings.value = com.vivid.core.data.AppSettings(uiMode = com.vivid.core.data.UiMode.STUDIO)
+        every { viewModel.appSettings } returns appSettings
         every { viewModel.activeSceneId } returns MutableStateFlow<String?>(null)
         every { viewModel.autoSwitchEnabled } returns MutableStateFlow(false)
         every { viewModel.autoSwitchIntervalSeconds } returns MutableStateFlow(30L)
@@ -207,7 +220,7 @@ class StreamingScreenRobolectricTest {
     fun `selection controls portrait preview`() = selectionPreview("portrait-v1")
 
     @Test fun `saved visibility toggles independently update selectors and all HUD indicators`() {
-        val settings = MutableStateFlow(com.vivid.core.data.AppSettings())
+        val settings = MutableStateFlow(com.vivid.core.data.AppSettings(uiMode = com.vivid.core.data.UiMode.STUDIO))
         every { viewModel.appSettings } returns settings
         every { viewModel.scenes } returns MutableStateFlow(listOf(com.vivid.core.data.StreamScene(FIRST_SCENE_ID, MAIN_SCENE_NAME)))
         every { engine.cameraZoomRange() } returns com.vivid.feature.streaming.ZoomRange(1f, 4f)
@@ -241,7 +254,7 @@ class StreamingScreenRobolectricTest {
 
     @Test fun `front camera uses saved front presets and updates after settings change`() {
         var front = true
-        val settings = MutableStateFlow(com.vivid.core.data.AppSettings(cameraControls =
+        val settings = MutableStateFlow(com.vivid.core.data.AppSettings(uiMode = com.vivid.core.data.UiMode.STUDIO, cameraControls =
             com.vivid.core.data.CameraControlSettings(frontZoomPresets = listOf(3f, 1f))))
         every { viewModel.appSettings } returns settings
         every { engine.isFrontCamera() } answers { front }
@@ -270,7 +283,7 @@ class StreamingScreenRobolectricTest {
         every { viewModel.activeSceneId } returns MutableStateFlow<String?>(FIRST_SCENE_ID)
         every { engine.cameraZoomRange() } returns com.vivid.feature.streaming.ZoomRange(1f, 4f)
         every { engine.currentCameraZoom() } returns 1f
-        every { viewModel.appSettings } returns MutableStateFlow(com.vivid.core.data.AppSettings(cameraControls =
+        every { viewModel.appSettings } returns MutableStateFlow(com.vivid.core.data.AppSettings(uiMode = com.vivid.core.data.UiMode.STUDIO, cameraControls =
             com.vivid.core.data.CameraControlSettings(rearZoomPresets = listOf(0.5f, 1f, 2f))))
         setContent()
         composeRule.onNodeWithTag("preview_zoom_0.5").assertIsNotEnabled().performClick()
@@ -334,6 +347,74 @@ class StreamingScreenRobolectricTest {
         assertEquals(2, launched.size)
         composeRule.runOnIdle { registry.dispatchResult(launched.last(), android.app.Activity.RESULT_OK, android.content.Intent()) }
         verify(exactly = 1) { viewModel.applyScene(scene) }
+    }
+
+
+    @Test
+    fun `easy mode keeps source controls but hides studio controls until switching back`() {
+        every { viewModel.scenes } returns MutableStateFlow(listOf(com.vivid.core.data.StreamScene(FIRST_SCENE_ID, MAIN_SCENE_NAME)))
+        every { viewModel.activeSceneId } returns MutableStateFlow<String?>(FIRST_SCENE_ID)
+        every { engine.cameraZoomRange() } returns com.vivid.feature.streaming.ZoomRange(1f, 4f)
+        every { engine.currentCameraZoom() } returns 1f
+        streamingState.value = StreamingState.Streaming
+        setContent()
+        composeRule.onNodeWithTag(CONTROLS_BUTTON_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(ZOOM_PICKER_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(SCENE_PICKER_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(STATUS_OVERLAY_TAG).assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            appSettings.value = appSettings.value.copy(uiMode = com.vivid.core.data.UiMode.EASY)
+        }
+        composeRule.onNodeWithTag(CONTROLS_BUTTON_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(ZOOM_PICKER_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(SCENE_PICKER_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(STATUS_OVERLAY_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(SETTINGS_BUTTON_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText(STOP_STREAM_LABEL).assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            appSettings.value = appSettings.value.copy(uiMode = com.vivid.core.data.UiMode.STUDIO)
+        }
+        composeRule.onNodeWithTag(CONTROLS_BUTTON_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(ZOOM_PICKER_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(SCENE_PICKER_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(STATUS_OVERLAY_TAG).assertIsDisplayed()
+    }
+
+    // #473: Die Konfliktaufloesung hat develops Vor-Go-Live-Panel in den
+    // Easy-Pfad uebernommen. Der reduzierte Modus darf die Start-Sperre nicht
+    // umgehen, sonst startet ein Anfaenger mit kaputter URL in den Encoder.
+    @Test
+    fun `easy mode still gates the start through the preflight panel`() {
+        configIssues.value = listOf(
+            com.vivid.feature.streaming.StreamConfigIssue(
+                com.vivid.feature.streaming.ConfigIssueSeverity.ERROR,
+                com.vivid.feature.streaming.R.string.stream_error_bad_scheme,
+                listOf("http"),
+            ),
+        )
+        grantPreflightPermissions()
+        appSettings.value = com.vivid.core.data.AppSettings(uiMode = com.vivid.core.data.UiMode.EASY)
+        setContent()
+
+        composeRule.onNodeWithText(START_STREAMING_LABEL).performClick()
+
+        verify(exactly = 0) { viewModel.startStream() }
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText(START_BLOCKED_MESSAGE).assertIsDisplayed()
+        composeRule.onNodeWithTag(PREFLIGHT_FIX_TAG).performClick()
+        verify(exactly = 1) { navController.navigate(SETTINGS_ROUTE) }
+    }
+
+    @Test
+    fun `easy mode controls omit the studio-only entries`() {
+        appSettings.value = com.vivid.core.data.AppSettings(uiMode = com.vivid.core.data.UiMode.EASY)
+        setContent()
+        openControls()
+
+        composeRule.onNodeWithText("Open OBS Control").assertDoesNotExist()
+        composeRule.onNodeWithTag(RECORD_ITEM_TAG).assertDoesNotExist()
     }
 
     @Test
@@ -448,6 +529,13 @@ class StreamingScreenRobolectricTest {
         )
     }
 
+    /** Ohne offene Berechtigungen sind die Panel-Zeilen selbst Gegenstand der Tests. */
+    private fun grantPreflightPermissions() {
+        grantRecordingPermissions()
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     @Test
     fun `record without a stream changes the button and can be stopped`() {
         grantRecordingPermissions()
@@ -508,7 +596,7 @@ class StreamingScreenRobolectricTest {
     }
 
     @Test
-    fun `missing url is hidden until start and can be dismissed`() {
+    fun `missing url is hidden until start and then stays in the preflight panel`() {
         configIssues.value = listOf(
             com.vivid.feature.streaming.StreamConfigIssue(
                 com.vivid.feature.streaming.ConfigIssueSeverity.ERROR,
@@ -516,16 +604,130 @@ class StreamingScreenRobolectricTest {
             ),
         )
         setContent()
-        val warning = MISSING_URL_MESSAGE
-        composeRule.onNodeWithText(warning).assertDoesNotExist()
+        composeRule.onNodeWithText(MISSING_URL_MESSAGE).assertDoesNotExist()
         composeRule.onNodeWithTag(CONTROLS_BUTTON_TAG).assertIsDisplayed()
         composeRule.onNodeWithText(START_STREAMING_LABEL).performClick()
-        composeRule.onNodeWithText(warning).assertIsDisplayed()
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText(MISSING_URL_MESSAGE).assertIsDisplayed()
+        composeRule.onNodeWithText(START_BLOCKED_MESSAGE).assertIsDisplayed()
         verify(exactly = 0) { viewModel.startStream() }
-        composeRule.onNodeWithTag(PREVIEW_NOTICE_TAG).performTouchInput { click() }
-        composeRule.onNodeWithText(warning).assertDoesNotExist()
+        // Kein Drei-Sekunden-Banner mehr: das Panel bleibt stehen.
+        composeRule.mainClock.advanceTimeBy(6_000)
+        composeRule.onNodeWithText(MISSING_URL_MESSAGE).assertIsDisplayed()
+        composeRule.onNodeWithTag(PREFLIGHT_DISMISS_TAG).performClick()
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertDoesNotExist()
         composeRule.onNodeWithText(START_STREAMING_LABEL).performClick()
-        composeRule.onNodeWithText(warning).assertIsDisplayed()
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun `warnings ask once per session and start anyway`() {
+        configIssues.value = listOf(
+            com.vivid.feature.streaming.StreamConfigIssue(
+                com.vivid.feature.streaming.ConfigIssueSeverity.WARNING,
+                com.vivid.feature.streaming.R.string.stream_error_no_key,
+            ),
+        )
+        grantPreflightPermissions()
+        setContent()
+
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText(NO_KEY_MESSAGE).assertIsDisplayed()
+        // Die Warnung allein startet nicht mehr ungefragt (#484).
+        composeRule.onNodeWithText(START_STREAMING_LABEL).performClick()
+        verify(exactly = 0) { viewModel.startStream() }
+        composeRule.onNodeWithTag(PREFLIGHT_START_ANYWAY_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText(START_ANYWAY_LABEL).performClick()
+        verify(exactly = 1) { viewModel.startStream() }
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertDoesNotExist()
+
+        // Gleiche App-Session: kein zweites Nachfragen.
+        composeRule.onNodeWithText(START_STREAMING_LABEL).performClick()
+        verify(exactly = 2) { viewModel.startStream() }
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `an error finding blocks the start and links to the settings screen`() {
+        configIssues.value = listOf(
+            com.vivid.feature.streaming.StreamConfigIssue(
+                com.vivid.feature.streaming.ConfigIssueSeverity.ERROR,
+                com.vivid.feature.streaming.R.string.stream_error_bad_scheme,
+                listOf("http"),
+            ),
+        )
+        grantPreflightPermissions()
+        setContent()
+
+        composeRule.onNodeWithText(START_STREAMING_LABEL).performClick()
+        verify(exactly = 0) { viewModel.startStream() }
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText(START_BLOCKED_MESSAGE).assertIsDisplayed()
+        composeRule.onNodeWithTag(PREFLIGHT_START_ANYWAY_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(PREFLIGHT_FIX_TAG).performClick()
+        verify(exactly = 1) { navController.navigate(SETTINGS_ROUTE) }
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `missing permissions become panel rows instead of a failed start`() {
+        setContent()
+
+        // Nicht angefragte Berechtigungen oeffnen das Panel nicht von selbst.
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertDoesNotExist()
+        composeRule.onNodeWithText(START_STREAMING_LABEL).performClick()
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertIsDisplayed()
+        composeRule.onAllNodesWithTag(PREFLIGHT_ISSUE_TAG).assertCountEquals(3)
+        composeRule.onNodeWithText(MIC_PERMISSION_MISSING).performScrollTo().assertIsDisplayed()
+        verify(exactly = 0) { viewModel.startStream() }
+    }
+
+    @Test
+    fun `the panel surfaces a CBR mismatch the app only logged before`() {
+        every { engine.bitrateDiagnostics } returns MutableStateFlow(
+            com.vivid.feature.streaming.EncoderBitrateDiagnostics(
+                "c2.exynos.h264.encoder",
+                com.vivid.feature.streaming.EncoderBitrateMode.VBR,
+                cbrSupported = true,
+                targetKbps = 2_000,
+            ),
+        )
+        setContent()
+
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText(ENCODER_MISMATCH_MESSAGE).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `the encoder row survives a failed start`() {
+        every { engine.bitrateDiagnostics } returns MutableStateFlow(
+            com.vivid.feature.streaming.EncoderBitrateDiagnostics(
+                "c2.exynos.h264.encoder",
+                com.vivid.feature.streaming.EncoderBitrateMode.VBR,
+                cbrSupported = true,
+                targetKbps = 2_000,
+            ),
+        )
+        streamingState.value = StreamingState.Failed("connection refused")
+        setContent()
+
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText(ENCODER_MISMATCH_MESSAGE).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `a CBR encoder adds no preflight panel`() {
+        every { engine.bitrateDiagnostics } returns MutableStateFlow(
+            com.vivid.feature.streaming.EncoderBitrateDiagnostics(
+                "c2.qti.hevc.encoder",
+                com.vivid.feature.streaming.EncoderBitrateMode.CBR,
+                cbrSupported = true,
+                targetKbps = 2_000,
+            ),
+        )
+        setContent()
+
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertDoesNotExist()
     }
 
     @Test
@@ -539,11 +741,11 @@ class StreamingScreenRobolectricTest {
         val missingUrlIssues = configIssues.value
         setContent()
         composeRule.onNodeWithText(START_STREAMING_LABEL).performClick()
-        composeRule.onNodeWithText(MISSING_URL_MESSAGE).assertIsDisplayed()
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertIsDisplayed()
         composeRule.runOnIdle { configIssues.value = emptyList() }
-        composeRule.onNodeWithText(MISSING_URL_MESSAGE).assertDoesNotExist()
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertDoesNotExist()
         composeRule.runOnIdle { configIssues.value = missingUrlIssues }
-        composeRule.onNodeWithText(MISSING_URL_MESSAGE).assertDoesNotExist()
+        composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertDoesNotExist()
     }
 
     @Test
@@ -583,21 +785,26 @@ class StreamingScreenRobolectricTest {
         every { viewModel.scenes } returns MutableStateFlow(listOf(com.vivid.core.data.StreamScene(FIRST_SCENE_ID, MAIN_SCENE_NAME)))
         every { engine.cameraZoomRange() } returns com.vivid.feature.streaming.ZoomRange(1f, 4f)
         every { engine.currentCameraZoom() } returns 1f
+        // Berechtigungen vor dem ersten Compose, damit die Sitzung danach nur
+        // noch die beiden Konfigurationsfehler als Panel-Befunde hat.
+        grantRecordingPermissions()
+        org.robolectric.Shadows.shadowOf(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>())
+            .grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         configIssues.value = listOf(
             com.vivid.feature.streaming.StreamConfigIssue(com.vivid.feature.streaming.ConfigIssueSeverity.ERROR,
                 com.vivid.feature.streaming.R.string.stream_error_bad_scheme, listOf("djfj")),
             com.vivid.feature.streaming.StreamConfigIssue(com.vivid.feature.streaming.ConfigIssueSeverity.ERROR,
                 com.vivid.feature.streaming.R.string.stream_error_no_host))
         setContent()
-        val banner = composeRule.onNodeWithTag(PREVIEW_NOTICE_TAG).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val banner = composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val top = listOf(CONTROLS_BUTTON_TAG, SETTINGS_BUTTON_TAG).map { composeRule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
         val bottom = listOf(ZOOM_PICKER_TAG, SCENE_PICKER_TAG, "stream_start_stop")
             .map { composeRule.onNodeWithTag(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot }
-        org.junit.Assert.assertTrue("Message covers top controls", top.all { banner.top >= it.bottom })
-        org.junit.Assert.assertTrue("Message covers bottom controls", bottom.all { banner.bottom <= it.top })
-        grantRecordingPermissions()
-        org.robolectric.Shadows.shadowOf(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>())
-            .grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        org.junit.Assert.assertTrue("Panel covers top controls", top.all { banner.top >= it.bottom })
+        org.junit.Assert.assertTrue("Panel covers bottom controls", bottom.all { banner.bottom <= it.top })
+        // #484: Fehler blockieren den Start; nach dem Beheben muss der Start
+        // weiterhin zwischen den Steuerungen erreichbar sein.
+        composeRule.runOnIdle { configIssues.value = emptyList() }
         composeRule.onNodeWithTag("stream_start_stop").performTouchInput { click() }
         verify(exactly = 1) { viewModel.startStream() }
         composeRule.onNodeWithTag(SETTINGS_BUTTON_TAG).performTouchInput { click() }
@@ -655,6 +862,26 @@ class StreamingScreenRobolectricTest {
         // onClick startet den SAF-Picker (Activity-Result) — verifizierbar ist hier
         // der aktive Zustand; der Picker-Flow selbst braucht einen instrumentierten Test.
         composeRule.onNodeWithText("Video").assertIsEnabled()
+    }
+
+    @Test
+    fun `uvc source is hidden without a connected usb video device`() {
+        setContent()
+        openControls()
+
+        composeRule.onNodeWithText("UVC camera").assertDoesNotExist()
+    }
+
+    @Test
+    fun `permitted uvc source is shown and invokes engine switchSource`() {
+        every { engine.uvcVideoDevices } returns MutableStateFlow(
+            listOf(com.vivid.feature.streaming.UvcDeviceSnapshot("/dev/bus/usb/001/002", true)),
+        )
+        setContent()
+        openControls()
+
+        composeRule.onNodeWithText("UVC camera").performClick()
+        verify(exactly = 1) { engine.switchSource(VideoSourceKind.UVC) }
     }
 
     @Test
@@ -798,6 +1025,9 @@ class StreamingScreenRobolectricTest {
         private const val SCENES_PANEL_TAG = "scenes_panel"
         private const val RECORD_ITEM_TAG = "replay_record"
         private const val MISSING_URL_MESSAGE = "No stream URL configured. Please add it in the settings."
+        private const val NO_KEY_MESSAGE = "No stream key set. Twitch, YouTube and Kick require a key."
+        private const val ENCODER_MISMATCH_MESSAGE =
+            "Encoder c2.exynos.h264.encoder runs VBR although CBR is advertised."
         private const val STREAM_URL = "rtmp://a.example/live"
         private const val CAMERA_PANEL_TAG = "camera_controls_panel"
         private const val ZONES_LABEL = "Zones"

@@ -1,0 +1,125 @@
+name: Nightly Instrumented
+
+# Nächtliche Geräteprüfung der Encoder- und GL-Pfade von feature-streaming.
+#
+# Warum überhaupt: die Unit-Tests des Moduls laufen auf der JVM gegen Robolectric
+# und MockK. Echte Shader-Ausgabe, FBO-Orientierung, Premultiplied-Alpha,
+# Crop/Rotation-Koordinaten und das Verhalten echter Codecs beweist nur ein
+# Gerät. Der Tag-/Release-Pfad prüft dieselbe Suite bereits (release-pipeline.yml
+# "Instrumented UI Tests", distribution-stable.yml Emulator-Gate) — aber erst
+# beim Release. Eine Regression zwischen zwei Releases fällt damit frühestens
+# am Tag auf, an dem sie die Veröffentlichung blockiert. Dieser Job läuft
+# unabhängig davon jede Nacht auf dem Default-Branch.
+#
+# Bewusst EINE Leg (API 34, x86_64): der Nightly ist ein Frühwarnsystem, kein
+# Abdeckungsnachweis — die API-Staffelung 34/35/36 gehört in den Release-Gate
+# Pfad, wo sie Pflicht ist. API 34 ist dort die Regression-Basis (strengste
+# FGS-Typ-Regeln) und der einzige Level, den der Stable-Gate selbst fährt.
+on:
+  schedule:
+    # 02:17 UTC statt zur vollen Stunde: GitHub verzögert Cron-Läufe zur
+    # vollen Stunde am stärksten (dokumentiertes Verhalten der Scheduler-
+    # Warteschlange; dieselbe Praxis wie automation-sentry-issues.yml '17 * * * *').
+    - cron: '17 2 * * *'
+  # Manuell auslösbar, um den Job nach einem Fix zu prüfen, ohne auf 02:17 zu
+  # warten — und um ihn VOR dem ersten Cron-Lauf einmal echt zu sehen.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Kein cancel-in-progress: ein nächtlicher Lauf soll zu Ende laufen; ein
+# manueller Nachschub-Lauf wartet, statt den laufenden Emulator zu killen.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  feature-streaming-instrumented:
+    name: Instrumented feature-streaming (API 34)
+    runs-on: ubuntu-latest
+    # Emulator-Boot (bis 900 s) + Build + Suite: 60 Minuten sind großzügig,
+    # verhindern aber, dass ein hängender AVD die 6-Stunden-Grenze frisst.
+    timeout-minutes: 60
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 25 (LTS)
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+
+      # ✅ KVM für Android-Workloads freischalten (GitHub-Changelog 02.04.2024):
+      # ohne diese udev-Regel ist /dev/kvm nicht beschreibbar und der Emulator
+      # fällt auf Software-Acceleration zurück (-accel off → Boot-Timeout).
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # ✅ Accel-Diagnostik: ohne diesen Step äußert sich eine fehlende
+      # KVM-Freigabe nur als Boot-Timeout (die frühere Linux-Fehlschlagklasse).
+      - name: Verify KVM acceleration available
+        run: |
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::/dev/kvm fehlt — Emulator würde auf -accel off laufen (Boot-Timeout)"
+            exit 1
+          fi
+          if [ ! -w /dev/kvm ]; then
+            echo "::error::/dev/kvm nicht beschreibbar — udev-Regel greift nicht"
+            exit 1
+          fi
+          echo "✅ /dev/kvm beschreibbar (KVM-Hardware-Acceleration aktiv)"
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      # Emulator hochfahren + die instrumentierte Suite des Moduls ausführen.
+      # Der Retry-Wrapper (scripts/emulator_gate_retry.sh) ist die bestehende
+      # Hülle aus dem Stable-Gate: transient (Gerät verloren, adb weg) → 3
+      # Versuche, deterministisch (Kompilierfehler, echte Testfehler) → sofort
+      # rot. Kein `continue-on-error`: ein roter Nightly ist ein Befund, kein
+      # Rauschen.
+      - name: Run feature-streaming instrumented tests on emulator
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          force-avd-creation: true
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          disable-animations: true
+          disable-spellchecker: true
+          emulator-boot-timeout: 900
+          script: |
+            # ⚠️ `set -eu` ist Pflicht: der Runner führt das snippet OHNE -e aus,
+            # ein fehlschlagender Gradle-Aufruf würde sonst stillschweigend
+            # übersprungen und der Job meldete Grün ohne Testaussage.
+            #
+            # ⚠️ KEIN `pipefail`: das Snippet läuft über `/usr/bin/sh -c` (dash),
+            # dort bricht `set -o pipefail` mit "Illegal option" ab (Vorfall
+            # 02.10.2026) — der Gradle-Aufruf liefe nie.
+            set -eu
+            # Scope bewusst NUR das Modul: die Encoder- und GL-Pfade liegen hier.
+            # Die beiden Hardware-Encoder-Tests (Bitrate-Modus, IDR-Kadenz)
+            # überspringen sich auf Emulator-Images per JUnit-Assumption mit
+            # sichtbarer Begründung und Encoder-Liste (HardwareVideoEncoder.kt):
+            # Emulator-Images liefern nur Software-Encoder, eine Hardware-Aussage
+            # gäbe es dort nicht. Der GL-/Shader-Teil (SceneCompositorGpuTest)
+            # läuft vollständig — echte GLES2-Ausgabe statt Mocks.
+            bash scripts/emulator_gate_retry.sh ./gradlew :feature-streaming:connectedDebugAndroidTest
+
+      - name: Upload instrumented test reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-instrumented-results
+          path: '**/build/outputs/androidTest-results/**/*.xml'
+          retention-days: 14

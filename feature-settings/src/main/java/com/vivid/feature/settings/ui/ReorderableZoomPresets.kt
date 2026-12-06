@@ -12,8 +12,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.settings.R
 
 /** The stationary column owns the gesture while keyed rows move below the held handle. */
@@ -38,7 +38,7 @@ internal fun ReorderableZoomPresets(
                     .onGloballyPositioned { dragState.centers[value] = it.positionInRoot().y + it.size.height / 2f }
                     .reorderVisuals(dragState, value)
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    .padding(horizontal = 8.dp).testTag("${prefix}_zoom_row_$value"),
+                    .padding(horizontal = VividSpacing.x2).testTag("${prefix}_zoom_row_$value"),
                     verticalAlignment = Alignment.CenterVertically) {
                     val description = stringResource(R.string.camera_zoom_reorder,
                         stringResource(R.string.camera_zoom_ratio, value.toString()))
@@ -46,7 +46,7 @@ internal fun ReorderableZoomPresets(
                     rowContent(index, value)
                 }
             }
-            if (index < dragState.order.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+            if (index < dragState.order.lastIndex) HorizontalDivider(Modifier.padding(horizontal = VividSpacing.x4))
         }
     }
 }
