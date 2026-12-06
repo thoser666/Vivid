@@ -30,6 +30,12 @@ class StreamingEngineSceneOutputTest {
     private var running = false
     private var checkers = emptyList<ConnectChecker>()
     private var created = 0
+    private var sceneEncoderSize = testPoint(1280, 720)
+    private fun testPoint(width: Int, height: Int) = android.graphics.Point().apply {
+        x = width
+        y = height
+    }
+
     private fun graph() = SceneComposition(sources = listOf(SceneSource(SCENE_IMAGE, SceneSourceType.IMAGE, "content://image")),
         layers = listOf(SceneLayer("image-layer", SCENE_IMAGE)))
 
@@ -41,7 +47,12 @@ class StreamingEngineSceneOutputTest {
         every { camera.glInterface } returns legacyGl
         every { context.filesDir } answers { files }
         every { context.checkSelfPermission(Manifest.permission.CAMERA) } returns PackageManager.PERMISSION_DENIED
+        sceneEncoderSize = testPoint(1280, 720)
         every { session.gl } returns sceneGl
+        every { sceneGl.encoderSize } answers { sceneEncoderSize }
+        every { sceneGl.setEncoderSize(any(), any()) } answers {
+            sceneEncoderSize = testPoint(firstArg(), secondArg())
+        }
         every { session.isStreaming } answers { targets.isNotEmpty() }
         every { session.isRecording } answers { recording }
         every { sceneGl.isRunning } answers { running }
@@ -100,6 +111,18 @@ class StreamingEngineSceneOutputTest {
         assertTrue(targets.isEmpty())
         assertEquals(StreamingState.Idle, engine.streamingState.value)
         assertNull(engine.streamStartedAtMs.value)
+    }
+
+    @Test fun `portrait scene preview keeps the composed output axes`() {
+        val engine = engine()
+        val surface = mockk<Surface>(relaxed = true)
+        engine.setSceneComposition(graph().copy(canvasWidth = 720, canvasHeight = 1280))
+
+        engine.attachPreview(surface, 1080, 2400)
+
+        verify { sceneGl.setPreviewIsPortrait(true) }
+        verify { sceneGl.setPreviewRotation(0) }
+        verify { sceneGl.setAspectRatioMode(com.pedro.encoder.utils.gl.AspectRatioMode.Adjust) }
     }
 
     @Test fun `scene recording and two streams retain one prepared output until both consumers stop`() {
