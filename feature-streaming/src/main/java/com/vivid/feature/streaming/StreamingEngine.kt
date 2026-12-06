@@ -2958,8 +2958,9 @@ class StreamingEngine @Inject constructor(
             }
             gl.setPreviewResolution(request.width, request.height)
             if (composed) {
-                // Editor geometry refers to the complete FBO, including its canvas letterbox.
-                gl.setPreviewIsPortrait(false)
+                // The compositor output is already axis-aligned; swapping portrait axes stretches it.
+                val output = gl.encoderSize
+                gl.setPreviewIsPortrait(output.y > output.x)
                 gl.setPreviewRotation(0)
                 gl.setAspectRatioMode(AspectRatioMode.Adjust)
             } else {
