@@ -24,6 +24,12 @@
 # Alert 483 wurde als `fixed` geschlossen und erschien im selben Analyse-Lauf
 # als Alert 556 neu. In diesem Modul ist die Query daher nicht entscheidbar;
 # sie bleibt für alle anderen Repositories/Bäume unberührt.
+# Die Query-Pakete stehen bewusst NICHT hier, sondern als `queries:`-Input im
+# Init-Step (security-codeql.yml): laut codeql-action/init (src/config/db-config.ts,
+# combineQueries) hat dieser Input Vorrang und kehrt zurueck, bevor `queries` aus
+# dieser Datei gelesen wird — ein Eintrag hier waere still wirkungslos. Die
+# `query-filters` unten gelten weiterhin, weil sie auf der Config-Kopie sitzen.
+# Guard: scripts/test_codeql_kotlin.sh K7.1–K7.3.
 query-filters:
   - exclude:
       id: java/field-masks-super-field
