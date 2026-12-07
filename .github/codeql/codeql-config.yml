@@ -1,0 +1,29 @@
+# CodeQL-Konfiguration für alle Sprachen (security-codeql.yml).
+#
+# Ausnahme: java/field-masks-super-field.
+#
+# Der Compose-Compiler schreibt in jeder Klasse der Module mit aktiviertem
+# `compose.compiler`-Plugin ein `public static final int $stable`
+# (feature-streaming/build.gradle.kts). Jede Unterklasse schattet damit das
+# `$stable` ihrer Oberklasse. Die Query meldet deshalb nur
+#
+#   "This field shadows another field called $stable in a superclass."
+#
+# also ein Compiler-Artefakt und kein von Hand deklariertes Anwendungsfeld.
+# Bytecode-Beleg (`javap -p` auf :feature-streaming:compileDebugKotlin):
+#
+#   CameraControlPolicy        → public static final int $stable
+#   RootEncoderCameraControls  → extends CameraControlPolicy, $stable
+#   StreamingState             → public static final int $stable
+#   StreamingState$Failed      → extends StreamingState, $stable
+#
+# Belegt am 2026-12-07 über die SARIF-Auswertung des develop-Laufs: alle fünf
+# offenen Treffer tragen diese Meldung (Camera2PreviewControls,
+# RootEncoderCameraControls, StreamingState, ThirdPartyEmoteService,
+# ConnectionState). Die Umbenennung in #318 hat den Befund nicht beseitigt —
+# Alert 483 wurde als `fixed` geschlossen und erschien im selben Analyse-Lauf
+# als Alert 556 neu. In diesem Modul ist die Query daher nicht entscheidbar;
+# sie bleibt für alle anderen Repositories/Bäume unberührt.
+query-filters:
+  - exclude:
+      id: java/field-masks-super-field
