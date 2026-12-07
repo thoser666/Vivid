@@ -74,27 +74,55 @@ class StreamingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
+        val action = intent?.action
+        val urls = intent
+            ?.getStringArrayListExtra(StreamingServiceSupport.EXTRA_STREAM_URLS)
+            ?.orEmpty()
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
+
+        // #493 (Sentry VIVID-5X): die beiden Actions, die über
+        // startForegroundService() ankommen, müssen innerhalb von 5 s ein
+        // startForeground() sehen — sonst beendet AMS den Prozess mit
+        // "did not then call Service.startForeground()". Der Foreground-Start
+        // steht deshalb VOR jeder weiteren Auswertung: vor der Prüfung der
+        // Stream-Ziele, vor dem MediaProjection-Consent und vor jedem
+        // Engine-Aufruf (initializeCamera()/startStream()). Die Notification ist
+        // dabei die Start-Notification: der Engine-Zustand ist an dieser Stelle
+        // Idle, und notificationTitleRes/TextRes bilden Idle auf die
+        // "wird vorbereitet"-Texte ab — die Anzeige hängt also nicht davon ab,
+        // dass die Vorbereitung vorher schon Preparing gesetzt hat.
+        //
+        // Ein Start ohne Ziel beendet sich selbst; die Prüfung ist rein
+        // speicherintern und steht deshalb vor dem Foreground-Start — sie
+        // erspart eine Notification, die sofort wieder zurückgenommen würde.
+        if (action == StreamingServiceSupport.ACTION_START_STREAM && urls.isEmpty()) {
+            Timber.w("StreamingService: START without stream target - stopping")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        if (StreamingServiceSupport.requiresForegroundStart(action)) {
+            val starting = action == StreamingServiceSupport.ACTION_START_STREAM
+            val foreground = startAsForeground(
+                // Ein fehlgeschlagener Consent darf einen laufenden Stream nicht
+                // abräumen; ein fehlgeschlagener Streamstart muss es.
+                stopOnFailure = starting || wakeLock?.isHeld != true,
+                projectionGrant = !starting,
+            )
+            if (!foreground) {
+                // Ohne laufenden Foreground-Service startet kein Stream: der
+                // mediaProjection-Typ fehlt (VIVID-39/#221) und jede Projektion
+                // danach stirbt — früher als AMS-"Unable to start service"
+                // sichtbar (#327).
+                if (starting) streamingEngine.reportStreamStartFailure()
+                return START_NOT_STICKY
+            }
+        }
+
+        when (action) {
             StreamingServiceSupport.ACTION_START_STREAM -> {
-                val urls = intent
-                    .getStringArrayListExtra(StreamingServiceSupport.EXTRA_STREAM_URLS)
-                    ?.orEmpty()
-                    ?.map { it.trim() }
-                    ?.filter { it.isNotEmpty() }
-                    .orEmpty()
-                if (urls.isEmpty()) {
-                    Timber.w("StreamingService: START without stream target - stopping")
-                    stopSelf()
-                    return START_NOT_STICKY
-                }
-                if (!startAsForeground()) {
-                    // Ohne laufenden Foreground-Service startet kein Stream: der
-                    // mediaProjection-Typ fehlt (VIVID-39/#221) und jede
-                    // Projektion danach stirbt — früher als AMS-"Unable to
-                    // start service" sichtbar (#327).
-                    streamingEngine.reportStreamStartFailure()
-                    return START_NOT_STICKY
-                }
                 // VIVID-39 (#221) + #327: Hier landen sowohl die
                 // SecurityException (MediaProjection ohne FGS-Typ/ohne gültiges
                 // Token) als auch RuntimeException aus der RootEncoder-Vorbereitung.
@@ -150,7 +178,8 @@ class StreamingService : Service() {
         }
         pendingProjection = true
         try {
-            if (!startAsForeground(stopOnFailure = wakeLock?.isHeld != true)) return
+            // Der Foreground-Start (inkl. mediaProjection-Typ) ist bereits in
+            // onStartCommand erfolgt — hier wird nur noch der Consent verbraucht.
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
             val projection = manager.getMediaProjection(result, data)
                 ?: error("MediaProjection consent produced no grant")
@@ -190,9 +219,12 @@ class StreamingService : Service() {
      *   starten (das Flag/der Typ ist nicht durchsetzbar, jede Projektion würde
      *   ohnehin scheitern) — der Aufrufer meldet den Fehler und beendet sich.
      */
-    private fun startAsForeground(stopOnFailure: Boolean = true): Boolean {
+    private fun startAsForeground(
+        stopOnFailure: Boolean = true,
+        projectionGrant: Boolean = false,
+    ): Boolean {
         createNotificationChannel()
-        val type = foregroundServiceType()
+        val type = foregroundServiceType(projectionGrant)
         // API 34+: Ist der Manifest-Typ-FGS deklariert, darf startForeground() nicht
         // mit Type 0 aufgerufen werden (MissingForegroundServiceTypeException).
         // Ohne jede erteilte FGS-Berechtigung gar nicht erst starten.
@@ -228,7 +260,7 @@ class StreamingService : Service() {
      *   aktiven Videoquelle (siehe [StreamingServiceSupport.requiresMediaProjectionFgs]).
      * Auf älteren Plattformen sind die Bits unkritisch und werden immer gesetzt.
      */
-    private fun foregroundServiceType(): Int {
+    private fun foregroundServiceType(projectionGrant: Boolean = false): Int {
         var type = 0
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             if (hasPermission(Manifest.permission.RECORD_AUDIO)) {
@@ -254,7 +286,7 @@ class StreamingService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             StreamingServiceSupport.requiresMediaProjectionFgs(
                 if (streamingEngine.sceneComposition.value == null) streamingEngine.activeSourceKind.value else VideoSourceKind.CAMERA,
-                pendingProjection || streamingEngine.sceneProjectionForegroundRequired())
+                projectionGrant || pendingProjection || streamingEngine.sceneProjectionForegroundRequired())
         ) {
             type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
         }
