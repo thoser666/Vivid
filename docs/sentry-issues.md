@@ -1426,6 +1426,72 @@ sehen, ist ein native Symbol-Upload (`sentry-cli upload-dif` bzw. der
 Gradle-Native-Upload). Ohne ihn bleibt **jeder** native Crash blind — nicht
 nur dieser.
 
+### 5.25 `Camera error (stream): Configuration failed`: die fehlende Messung (#500/#499, 07.12.2026)
+
+**Der Anlass.** #500 (VIVID-5Z, 48 Events) und #499 (VIVID-60, 6 Events) sind ein
+Fall auf einem Gerät in elf Minuten (`0.5.51-beta+5512`, Android 13, 2201117SY),
+verteilt auf den Stream- und den Vorschau-Pfad. Beide Gruppen sagten nur, *dass*
+der Session-Aufbau scheiterte — nicht, worauf.
+
+**Woher die Wiederholung kommt (Quellenlesung, nicht Vermutung).** `Camera2ApiManager`
+kennt keinen Retry: `onConfiguredFailed` schließt die Session und meldet einmal
+`Configuration failed`; mehr als ein Event pro Öffnung ist nicht möglich. Auch die
+App wiederholt nichts — `reportCameraError(STREAM, …)` setzt nur
+`sceneCameraAvailable` und loggt, `failStream` schreibt Zustand,
+`StreamingService.scheduleStartupWatchdog` stoppt nach 15 s statt neu zu starten.
+Pro Startversuch sind aber bis zu **zwei** Öffnungen normal: `startEncoders()` →
+`openLastCamera()` (nur wenn `!isRunning`) und `transferSelectedCamera()` →
+`switchCamera(id)` → `reOpenCamera` (close + `prepareCamera` + `openCameraId`).
+Weil `isRunning` nach einem gescheiterten Configure `true` bleibt (die Session ist
+zu, das Gerät offen), öffnet ein erneutes `startStream` **ohne** `stopStream` nicht
+neu und erzeugt kein Event: 48 Events heißen 24–48 Stop/Start- oder
+Reopen-Zyklen — konsistent damit, dass der `Failed`-Zustand den Button
+`streaming_retry` zeigt.
+
+**Was fehlte.** Die beiden entscheidenden Werte existieren in der Library nur als
+`android.util.Log`: `prepareCamera` schreibt `optimal resolution set to: WxH`,
+`adaptFpsRange` schreibt `fps: L - U`. `sentry-android-timber` hängt an Timber,
+nicht an `Log` — beide Zeilen erreichen Sentry nie, auch nicht als Breadcrumb.
+Zusätzlich fehlte im Stream-Breadcrumb die eigene Anforderung (`request` wurde nur
+im Idle-Pfad übergeben) und jeder Bezug zur Zahl der Startversuche.
+
+**Was jetzt gemessen wird.** `CameraErrorProbe.kt` bildet die Auswahl der Library
+mit ihren öffentlichen Eingaben nach: die Auflösung über
+`Camera2ResolutionCalculator.getOptimalResolution` (derselbe Code, der die
+`optimal resolution set to:`-Zeile erzeugt — kann nicht abweichen), den AE-Bereich
+über die `adaptFpsRange`-Regel (Abstand der Bereichsmitte, Tie-Break auf die
+nähere Obergrenze, `CameraHelper.discardCamera2Fps` als Filter) gegen
+`getSupportedFps(null, facing)`. Der Breadcrumb des Stream-Pfads trägt damit
+`request=1920x1080@30 resolved=1920x1080 fpsRange=30-30 attempt=N`; die
+Idle-Zeile bleibt unverändert, unbekannte Werte werden weggelassen statt als `0`
+gemeldet. `attempt` zählt Stream-Starts, damit „viele Öffnungen pro Start“ und
+„ein Event pro Start“ unterscheidbar werden.
+
+**Beleg.** Neu `StreamCameraProbeRobolectricTest` (13 Tests: Formatierung,
+Auflösungswahl inkl. Portrait-Drehung und unbekanntem Seitenverhältnis,
+FPS-Auswahl inkl. Tie-Break und Discard-Filter, vollständige Breadcrumb-Zeile) und
+`StreamingEngineCameraProbeRobolectricTest` (2 Tests: `attempt=1` nach dem ersten
+Start, `attempt=2` nach Stop und erneutem Start, jeweils mit der vollständigen
+Zeile `request=1920x1080@30 resolved=1920x1080 fpsRange=30-30`). Bestehende
+`CameraErrorDiagnosticsTest` (5) und `StreamingEngineCameraContextTest` (2) bleiben
+unverändert grün — der Idle-Pfad und die alte Zeile sind unberührt.
+**Mutationsproben (07.12.2026):** M1 `resolved=` entfernt → 1 + 2 Tests rot; M2
+`fpsRange=` entfernt → 1 + 2 rot; M3 Discard-Filter aus → genau 1 rot (Engine
+grün); M4 Zähler nicht erhöht → 2 rot (pure Tests grün). In allen vier Proben
+blieben die Negativkontrollen (`CameraErrorDiagnosticsTest`,
+`StreamingEngineCameraContextTest`) grün; danach sha256-identisch restauriert und
+der Lauf wieder grün (13/2/5/2).
+
+**Grenze.** Welcher Auslöser die 48 Events erzeugte, entscheidet erst der nächste
+Rücklauf: `attempt=3` bei vielen Events heißt viele Öffnungen pro Start,
+`attempt=48` heißt ein Event pro Start. Das Event-Detail (Breadcrumb-Sequenz,
+Thread) ist weiterhin nicht lesbar — beide Tokens in `sentry.properties` bekommen
+403 (`event:read` fehlt). `resolved` wird gegen die Größen der **aktuellen
+Kamera-Id** aufgelöst, RootEncoder gegen seine `facing`-Angabe; die Abweichung ist
+der dokumentierte Verdacht für ein *klebriges* Scheitern (ein fehlgeschlagener
+Linsenwechsel lässt `facing` auf der alten Kamera, während `cameraId` schon die
+neue ist) und wird durch das Paar `cameraId=`/`resolved=` künftig sichtbar.
+
 ## 6. Sicherheit
 
 - Token getrennt vom CI-Mapping-Token (`auth.token`) — getrennte Scopes,

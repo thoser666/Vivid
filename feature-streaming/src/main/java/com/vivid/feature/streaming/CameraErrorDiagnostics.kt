@@ -44,9 +44,15 @@ internal data class CameraEnvironment(
  *
  * [request] ist optional und nennt die angeforderte Größe/Bildrate des
  * Pfads (Idle-Vorschau: `1280x720@30fps`). Es beantwortet bei einem
- * `Configuration failed` die Frage, worauf der Configure scheiterte;
- * die von RootEncoder tatsächlich gewählte Auflösung steht nur in dessen
- * eigener Log-Zeile (`optimal resolution set to:`).
+ * `Configuration failed` die Frage, worauf der Configure scheiterte.
+ *
+ * [resolution], [fpsRange] und [attempt] ergänzen seit §5.25 (07.12.2026) den
+ * **Stream**-Pfad: RootEncoder schreibt die gewählte Auflösung nur in seine
+ * eigene `Log.i` (`optimal resolution set to:`) und den AE-Bereich nur in
+ * `adaptFpsRange` (`fps: L - U`) — beides `android.util.Log`, das Sentry nie
+ * erreicht. Die Werte kommen deshalb aus [StreamCameraProbe], das die Auswahl
+ * der Library mit ihren öffentlichen Eingaben nachbildet. Die Felder erscheinen
+ * nur, wenn sie bekannt sind; die Idle-Zeile bleibt unverändert.
  */
 internal fun describeCameraError(
     path: CameraErrorPath,
@@ -55,6 +61,9 @@ internal fun describeCameraError(
     isRecording: Boolean,
     environment: CameraEnvironment,
     request: String? = null,
+    resolution: String? = null,
+    fpsRange: String? = null,
+    attempt: Int? = null,
 ): String = buildString {
     append("path=").append(path.label)
     append(" cameraId=").append(cameraId?.takeIf { it.isNotBlank() } ?: "default")
@@ -65,4 +74,7 @@ internal fun describeCameraError(
     append(" streaming=").append(isStreaming)
     append(" recording=").append(isRecording)
     request?.let { append(" request=").append(it) }
+    resolution?.let { append(" resolved=").append(it) }
+    fpsRange?.let { append(" fpsRange=").append(it) }
+    attempt?.let { append(" attempt=").append(it) }
 }

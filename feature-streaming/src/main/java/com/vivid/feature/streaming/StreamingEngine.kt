@@ -433,6 +433,10 @@ class StreamingEngine @Inject constructor(
     }
     private val sceneCameraAvailable = java.util.concurrent.atomic.AtomicBoolean(true)
 
+    // #500/#499 (§5.25): zählt die Stream-Startversuche. Die Fehlerzeile nennt den
+    // Stand, damit „48 Events“ von „ein Start, viele Öffnungen“ unterscheidbar ist.
+    private val streamStartAttempts = java.util.concurrent.atomic.AtomicInteger(0)
+
     // #350 / VIVID-46: RootEncoder schließt bei `onConfigureFailed` nur die Session
     // und baut sie nicht neu auf. Genau ein Wiederaufbau pro erzeugter Vorschau.
     private val idlePreviewRetryUsed = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -2349,6 +2353,7 @@ class StreamingEngine @Inject constructor(
      * (`Open camera 5 failed`).
      */
     private fun reportCameraError(path: CameraErrorPath, error: String, cameraId: String?) {
+        val probe = if (path == CameraErrorPath.STREAM) streamCameraProbe() else null
         Timber.w(
             "Camera error context: %s",
             describeCameraError(
@@ -2357,9 +2362,63 @@ class StreamingEngine @Inject constructor(
                 isStreaming = camera?.isStreaming == true,
                 isRecording = camera?.isRecording == true,
                 environment = cameraEnvironment(),
+                request = probe?.request,
+                resolution = probe?.resolved,
+                fpsRange = probe?.fpsRange,
+                attempt = probe?.attempt?.takeIf { it > 0 },
             ),
         )
         Timber.e("Camera error (%s): %s", path.label, error)
+    }
+
+    /**
+     * Messwerte für einen gescheiterten Stream-Configure (#500/#499, §5.25).
+     *
+     * Bis hierher stand nur die Umgebung im Breadcrumb (`path`, `cameraId`,
+     * verfügbare/parallele Kameras) — nicht die Anforderung, nicht die
+     * aufgelöste Auflösung, nicht der AE-Bereich und nicht, der wievielte
+     * Startversuch es war. Genau diese vier Werte entscheiden bei
+     * `Configuration failed`, ob Größe oder Bildrate abgelehnt wurde.
+     *
+     * Die Auflösung löst [Camera2ResolutionCalculator] gegen die Größen der
+     * **aktuellen Kamera-Id** auf; RootEncoder löst gegen seine `facing`-Angabe
+     * auf (§5.25 nennt die Abweichung als Verdacht). Nie werfend: eine
+     * fehlgeschlagene Diagnose darf den Fehlerpfad nicht verdecken.
+     */
+    private fun streamCameraProbe(): StreamCameraProbe {
+        val attempt = streamStartAttempts.get()
+        return runCatching {
+            val cam = camera ?: return@runCatching StreamCameraProbe(null, null, null, attempt)
+            // Aufgelöste Konfiguration hat Vorrang; ist der Encoder-Aufbau gescheitert
+            // (der interessante Fall), bleibt die Anforderung aus `_encoderConfig`.
+            val config = _activeEncoder.value ?: _encoderConfig.value
+            val glSize = (cam.glInterface as? GlStreamInterface)?.encoderSize
+            val width = config?.preset?.width ?: glSize?.x ?: 0
+            val height = config?.preset?.height ?: glSize?.y ?: 0
+            val fps = config?.fps ?: 0
+            val supported = runCatching {
+                cam.currentCameraId?.let { cam.getResolutions(it) }.orEmpty()
+            }.getOrElse { emptyList() }
+            val resolved = resolveStreamResolution(width, height, supported)
+            val facing = runCatching { cam.cameraFacing }.getOrNull()
+            val fpsRange = if (facing != null && fps > 0) {
+                runCatching {
+                    selectStreamFpsRange(
+                        fps,
+                        cam.getSupportedFps(null, facing).orEmpty(),
+                        facing,
+                    )
+                }.getOrNull()
+            } else {
+                null
+            }
+            StreamCameraProbe(
+                request = describeStreamRequest(width, height, fps),
+                resolved = resolved?.let { "${it.width}x${it.height}" },
+                fpsRange = fpsRange?.let { "${it.lower}-${it.upper}" },
+                attempt = attempt,
+            )
+        }.getOrElse { StreamCameraProbe(null, null, null, attempt) }
     }
 
     /**
@@ -2674,6 +2733,8 @@ class StreamingEngine @Inject constructor(
         // Recording and RTMP share the already prepared camera/GL/encoder path.
         val cam = camera ?: return
         if (cam.isStreaming) return
+        // §5.25: jeder Startversuch zählt — der Fehler-Breadcrumb nennt den Stand.
+        streamStartAttempts.incrementAndGet()
         // Kamera-Cluster (#385): derselbe Wurf wie in [startIdlePreviewIfReady],
         // hier über `prepareVideo()`/`applyEncoderPreset()`. Vorher prüfen und
         // einen lokaliserten Fehler melden statt den Looper zu verlieren.
