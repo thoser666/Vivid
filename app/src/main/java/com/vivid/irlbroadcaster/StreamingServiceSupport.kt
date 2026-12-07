@@ -16,6 +16,7 @@ import com.vivid.feature.streaming.source.VideoSourceKind
 object StreamingServiceSupport {
 
     const val CHANNEL_ID = "vivid_streaming"
+
     @StringRes
     val CHANNEL_NAME_RES: Int = R.string.notif_channel_name
     const val NOTIFICATION_ID = 1001
@@ -112,6 +113,7 @@ object StreamingServiceSupport {
             onFailure()
             false
         }
+
     /**
      * True, wenn der Streaming-Service den FGS-Typ `mediaProjection` anmelden muss.
      *

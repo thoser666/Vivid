@@ -1,12 +1,12 @@
 package com.vivid.irlbroadcaster
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -18,7 +18,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.vivid.R
+import com.vivid.core.data.SceneSourceType
 import com.vivid.feature.chat.bot.ChatBotController
+import com.vivid.feature.streaming.ReplayState
 import com.vivid.feature.streaming.StreamingEngine
 import com.vivid.feature.streaming.StreamingState
 import com.vivid.feature.streaming.source.VideoSourceKind
@@ -30,8 +32,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
-import com.vivid.feature.streaming.ReplayState
-import com.vivid.core.data.SceneSourceType
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
@@ -167,12 +167,16 @@ class StreamingService : Service() {
     private fun acceptSceneProjection(intent: Intent) {
         val sourceId = intent.getStringExtra(StreamingServiceSupport.EXTRA_SCENE_SOURCE_ID)
         val result = intent.getIntExtra(StreamingServiceSupport.EXTRA_PROJECTION_RESULT, android.app.Activity.RESULT_CANCELED)
-        val data = androidx.core.content.IntentCompat.getParcelableExtra(intent,
-            StreamingServiceSupport.EXTRA_PROJECTION_DATA, Intent::class.java)
+        val data = androidx.core.content.IntentCompat.getParcelableExtra(
+            intent,
+            StreamingServiceSupport.EXTRA_PROJECTION_DATA,
+            Intent::class.java,
+        )
         if (sourceId == null || data == null || result != android.app.Activity.RESULT_OK ||
             streamingEngine.sceneComposition.value?.sources?.none {
                 it.id == sourceId && it.type == SceneSourceType.SCREEN_CAPTURE
-            } != false) {
+            } != false
+        ) {
             if (!streamingEngine.sceneProjectionActive.value && streamingEngine.streamingState.value is StreamingState.Idle) stopService()
             return
         }
@@ -195,12 +199,16 @@ class StreamingService : Service() {
     private fun observeSceneProjection() {
         projectionJob?.cancel()
         projectionJob = serviceScope.launch {
-            combine(streamingEngine.sceneProjectionActive, streamingEngine.streamingState,
-                streamingEngine.replayState) { projection, stream, replay -> Triple(projection, stream, replay) }
+            combine(
+                streamingEngine.sceneProjectionActive, streamingEngine.streamingState,
+                streamingEngine.replayState,
+            ) { projection, stream, replay -> Triple(projection, stream, replay) }
                 .collect { (projection, stream, replay) ->
                     if (!projection && stream is StreamingState.Idle && replay !is ReplayState.Recording) {
                         stopService()
-                    } else updateNotification(stream)
+                    } else {
+                        updateNotification(stream)
+                    }
                 }
         }
     }
@@ -286,7 +294,8 @@ class StreamingService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             StreamingServiceSupport.requiresMediaProjectionFgs(
                 if (streamingEngine.sceneComposition.value == null) streamingEngine.activeSourceKind.value else VideoSourceKind.CAMERA,
-                projectionGrant || pendingProjection || streamingEngine.sceneProjectionForegroundRequired())
+                projectionGrant || pendingProjection || streamingEngine.sceneProjectionForegroundRequired(),
+            )
         ) {
             type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
         }
@@ -307,8 +316,11 @@ class StreamingService : Service() {
                     // Preview capture may keep the service alive after a remote stream stop.
                     // The chat bot still follows the stream, rather than the capture grant.
                     chatBotController.onStreamStopped()
-                    if (streamingEngine.sceneProjectionActive.value) updateNotification(state)
-                    else stopService()
+                    if (streamingEngine.sceneProjectionActive.value) {
+                        updateNotification(state)
+                    } else {
+                        stopService()
+                    }
                 } else {
                     updateNotification(state)
                 }

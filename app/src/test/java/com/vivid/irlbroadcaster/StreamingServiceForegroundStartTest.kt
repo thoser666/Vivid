@@ -88,10 +88,10 @@ class StreamingServiceForegroundStartTest {
         .putExtra(StreamingServiceSupport.EXTRA_SCENE_SOURCE_ID, "scene-source-1")
         .putExtra(StreamingServiceSupport.EXTRA_PROJECTION_RESULT, android.app.Activity.RESULT_OK)
         .putExtra(StreamingServiceSupport.EXTRA_PROJECTION_DATA, Intent())
-        // Der Consent-Payload muss vorhanden sein, damit die Auswertung überhaupt
-        // bis zur Kompositions-Prüfung kommt (dort wird der Foreground-Zustand
-        // gemessen). Ein leerer Intent kehrt vorher zurück — siehe Kommentar im
-        // Service: der Foreground-Start liegt davor.
+    // Der Consent-Payload muss vorhanden sein, damit die Auswertung überhaupt
+    // bis zur Kompositions-Prüfung kommt (dort wird der Foreground-Zustand
+    // gemessen). Ein leerer Intent kehrt vorher zurück — siehe Kommentar im
+    // Service: der Foreground-Start liegt davor.
 
     private fun stopIntent() = Intent(RuntimeEnvironment.getApplication(), StreamingService::class.java)
         .setAction(StreamingServiceSupport.ACTION_STOP_STREAM)
