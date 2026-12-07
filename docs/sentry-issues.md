@@ -1457,40 +1457,51 @@ im Idle-Pfad übergeben) und jeder Bezug zur Zahl der Startversuche.
 
 **Was jetzt gemessen wird.** `CameraErrorProbe.kt` bildet die Auswahl der Library
 mit ihren öffentlichen Eingaben nach: die Auflösung über
-`Camera2ResolutionCalculator.getOptimalResolution` (derselbe Code, der die
-`optimal resolution set to:`-Zeile erzeugt — kann nicht abweichen), den AE-Bereich
-über die `adaptFpsRange`-Regel (Abstand der Bereichsmitte, Tie-Break auf die
-nähere Obergrenze, `CameraHelper.discardCamera2Fps` als Filter) gegen
-`getSupportedFps(null, facing)`. Der Breadcrumb des Stream-Pfads trägt damit
-`request=1920x1080@30 resolved=1920x1080 fpsRange=30-30 attempt=N`; die
-Idle-Zeile bleibt unverändert, unbekannte Werte werden weggelassen statt als `0`
-gemeldet. `attempt` zählt Stream-Starts, damit „viele Öffnungen pro Start“ und
-„ein Event pro Start“ unterscheidbar werden.
+`Camera2ResolutionCalculator.getOptimalResolution` gegen die Größen der Kamera, die
+RootEncoder für seine **`facing`-Angabe** öffnet
+(`SCALER_STREAM_CONFIGURATION_MAP` → `getOutputSizes(SurfaceTexture)`, also
+`getCameraResolutions(facing)`) — derselbe Rechenweg, der die
+`optimal resolution set to:`-Zeile erzeugt, angewandt auf dieselbe Kamera. Der
+AE-Bereich kommt aus der `adaptFpsRange`-Regel (Abstand der Bereichsmitte,
+Tie-Break auf die nähere Obergrenze, `CameraHelper.discardCamera2Fps` als Filter)
+und `getSupportedFps(null, facing)`. Der Breadcrumb des Stream-Pfads trägt damit
+`request=1920x1080@30 resolved=1920x1080 fpsRange=30-30 facing=back attempt=N`;
+die Idle-Zeile bleibt unverändert, unbekannte Werte werden weggelassen statt als
+`0` gemeldet. `attempt` zählt Stream-Starts, damit „viele Öffnungen pro Start“ und
+„ein Event pro Start“ unterscheidbar werden. `facing` steht neben `cameraId`, weil
+die Library ihre Kamera nach der Blickrichtung sucht: die Id des Fehlertexts und
+die Kamera, deren Größen aufgelöst wurden, können auseinanderliegen, und dann soll
+der Breadcrumb das zeigen statt es zu verdecken.
 
-**Beleg.** Neu `StreamCameraProbeRobolectricTest` (13 Tests: Formatierung,
+**Beleg.** Neu `StreamCameraProbeRobolectricTest` (14 Tests: Formatierung,
 Auflösungswahl inkl. Portrait-Drehung und unbekanntem Seitenverhältnis,
-FPS-Auswahl inkl. Tie-Break und Discard-Filter, vollständige Breadcrumb-Zeile) und
-`StreamingEngineCameraProbeRobolectricTest` (2 Tests: `attempt=1` nach dem ersten
-Start, `attempt=2` nach Stop und erneutem Start, jeweils mit der vollständigen
-Zeile `request=1920x1080@30 resolved=1920x1080 fpsRange=30-30`). Bestehende
-`CameraErrorDiagnosticsTest` (5) und `StreamingEngineCameraContextTest` (2) bleiben
-unverändert grün — der Idle-Pfad und die alte Zeile sind unberührt.
+FPS-Auswahl inkl. Tie-Break und Discard-Filter, Benennung der Blickrichtung,
+vollständige Breadcrumb-Zeile) und `StreamingEngineCameraProbeRobolectricTest`
+(3 Tests: `attempt=1` nach dem ersten Start, `attempt=2` nach Stop und erneutem
+Start, und `resolved=1280x720`, obwohl die gemeldete Id 1920x1080 kennt — der
+Nachweis, dass die Auflösung aus der `facing`-Kamera stammt und nicht aus der Id).
+Bestehende `CameraErrorDiagnosticsTest` (5) und `StreamingEngineCameraContextTest`
+(2) bleiben unverändert grün: die minimale Stream-Zeile endet weiterhin auf
+`recording=false`, `facing` erscheint nur zusammen mit `resolved`.
 **Mutationsproben (07.12.2026):** M1 `resolved=` entfernt → 1 + 2 Tests rot; M2
 `fpsRange=` entfernt → 1 + 2 rot; M3 Discard-Filter aus → genau 1 rot (Engine
-grün); M4 Zähler nicht erhöht → 2 rot (pure Tests grün). In allen vier Proben
-blieben die Negativkontrollen (`CameraErrorDiagnosticsTest`,
-`StreamingEngineCameraContextTest`) grün; danach sha256-identisch restauriert und
-der Lauf wieder grün (13/2/5/2).
+grün); M4 Zähler nicht erhöht → 2 rot (pure Tests grün); M5 Auflösung wieder aus
+der Kamera-Id → genau 1 rot (Engine); M6 `facing` ohne Bindung an `resolved` →
+genau 1 rot (`StreamingEngineCameraContextTest`); M7 `FRONT` als `back` benannt →
+genau 1 rot (Probe). In allen sieben Proben blieben die übrigen Tests grün; danach
+sha256-identisch restauriert und der Lauf wieder grün (14/3/5/2).
 
 **Grenze.** Welcher Auslöser die 48 Events erzeugte, entscheidet erst der nächste
 Rücklauf: `attempt=3` bei vielen Events heißt viele Öffnungen pro Start,
 `attempt=48` heißt ein Event pro Start. Das Event-Detail (Breadcrumb-Sequenz,
 Thread) ist weiterhin nicht lesbar — beide Tokens in `sentry.properties` bekommen
-403 (`event:read` fehlt). `resolved` wird gegen die Größen der **aktuellen
-Kamera-Id** aufgelöst, RootEncoder gegen seine `facing`-Angabe; die Abweichung ist
-der dokumentierte Verdacht für ein *klebriges* Scheitern (ein fehlgeschlagener
-Linsenwechsel lässt `facing` auf der alten Kamera, während `cameraId` schon die
-neue ist) und wird durch das Paar `cameraId=`/`resolved=` künftig sichtbar.
+403 (`event:read` fehlt). `resolved` nennt die Auflösung, die der
+Library-Configure tatsächlich gesetzt hat (aufgelöst gegen `facing`), und `facing=`
+steht daneben nur mit ihr. Der Verdacht für ein *klebriges* Scheitern bleibt ein
+fehlgeschlagener Linsenwechsel, der `facing` auf der alten Kamera stehen lässt,
+während der Fehlertext schon die neue Id nennt; sichtbar wird das jetzt am Paar
+`cameraId=`/`facing=` — der Breadcrumb behauptet keine Auflösung mehr für eine
+Kamera, deren Größen er gar nicht gelesen hat.
 
 ## 6. Sicherheit
 

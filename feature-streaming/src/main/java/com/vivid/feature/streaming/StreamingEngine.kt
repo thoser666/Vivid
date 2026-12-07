@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Rect
+import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.hardware.usb.UsbManager
@@ -14,6 +15,7 @@ import android.media.MediaCodec
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.util.Size
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.View
@@ -322,6 +324,39 @@ class StreamingEngine @Inject constructor(
      * JVM-Tests (Muster `idlePreviewFactory`).
      */
     internal var cameraAvailability: (String?) -> Boolean = ::defaultCameraAvailable
+
+    /**
+     * Größen der Kamera, die RootEncoder für eine Blickrichtung öffnet
+     * (#500/§5.25).
+     *
+     * Die Library sucht ihre Kamera **nach `facing`** und liest dann deren
+     * `SCALER_STREAM_CONFIGURATION_MAP` — nicht die Kamera, die der Fehlertext
+     * als Id nennt. Nach einem gescheiterten Wechsel können beide
+     * auseinanderliegen, deshalb muss der Breadcrumb den Weg der Library gehen.
+     * Über diesen Adapter kann der Test beide Wege unterscheiden.
+     */
+    internal var facingResolutions: (CameraHelper.Facing) -> List<Size> = ::deviceResolutionsForFacing
+
+    /** `getCameraResolutions(facing)` aus `Camera2ApiManager`, mit Geräte-Zugriff. */
+    private fun deviceResolutionsForFacing(facing: CameraHelper.Facing): List<Size> = runCatching {
+        val manager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+            ?: return@runCatching emptyList()
+        val lensFacing = when (facing) {
+            CameraHelper.Facing.FRONT -> CameraCharacteristics.LENS_FACING_FRONT
+            CameraHelper.Facing.BACK -> CameraCharacteristics.LENS_FACING_BACK
+            else -> return@runCatching emptyList()
+        }
+        val ids = manager.cameraIdList
+        // Wie die Library: die erste Kamera mit dieser Blickrichtung, sonst die erste.
+        val id = ids.firstOrNull {
+            manager.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == lensFacing
+        } ?: ids.firstOrNull() ?: return@runCatching emptyList()
+        manager.getCameraCharacteristics(id)
+            .get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+            ?.getOutputSizes(SurfaceTexture::class.java)
+            ?.toList()
+            .orEmpty()
+    }.getOrElse { emptyList() }
 
     /** Gemerkte Encoder-Konfiguration (null = Legacy-Pfad, RootEncoder-Default). */
     private val _encoderConfig = MutableStateFlow<ResolvedEncoderConfig?>(null)
@@ -2365,7 +2400,8 @@ class StreamingEngine @Inject constructor(
                 request = probe?.request,
                 resolution = probe?.resolved,
                 fpsRange = probe?.fpsRange,
-                attempt = probe?.attempt?.takeIf { it > 0 },
+                facing = probe?.facing,
+                attempt = probe?.attempt,
             ),
         )
         Timber.e("Camera error (%s): %s", path.label, error)
@@ -2377,18 +2413,21 @@ class StreamingEngine @Inject constructor(
      * Bis hierher stand nur die Umgebung im Breadcrumb (`path`, `cameraId`,
      * verfügbare/parallele Kameras) — nicht die Anforderung, nicht die
      * aufgelöste Auflösung, nicht der AE-Bereich und nicht, der wievielte
-     * Startversuch es war. Genau diese vier Werte entscheiden bei
+     * Startversuch es war. Genau diese fünf Werte entscheiden bei
      * `Configuration failed`, ob Größe oder Bildrate abgelehnt wurde.
      *
-     * Die Auflösung löst [Camera2ResolutionCalculator] gegen die Größen der
-     * **aktuellen Kamera-Id** auf; RootEncoder löst gegen seine `facing`-Angabe
-     * auf (§5.25 nennt die Abweichung als Verdacht). Nie werfend: eine
-     * fehlgeschlagene Diagnose darf den Fehlerpfad nicht verdecken.
+     * Aufgelöst wird **gegen `facing`** — derselbe Weg wie
+     * `Camera2ApiManager.prepareCamera` (`getCameraResolutions(facing)`), also die
+     * Auflösung, die der Library-Configure tatsächlich gesetzt hat. Die Id daneben
+     * ist die des Fehlertexts; weichen beide ab, benennt der Breadcrumb mit
+     * `cameraId`/`facing` den Verdacht, statt eine Auflösung für die falsche Kamera
+     * zu zeigen (§5.25). Nie werfend: eine fehlgeschlagene Diagnose darf den
+     * Fehlerpfad nicht verdecken.
      */
     private fun streamCameraProbe(): StreamCameraProbe {
-        val attempt = streamStartAttempts.get()
+        val attempt = streamStartAttempts.get().takeIf { it > 0 }
         return runCatching {
-            val cam = camera ?: return@runCatching StreamCameraProbe(null, null, null, attempt)
+            val cam = camera ?: return@runCatching StreamCameraProbe(null, null, null, null, attempt)
             // Aufgelöste Konfiguration hat Vorrang; ist der Encoder-Aufbau gescheitert
             // (der interessante Fall), bleibt die Anforderung aus `_encoderConfig`.
             val config = _activeEncoder.value ?: _encoderConfig.value
@@ -2396,29 +2435,26 @@ class StreamingEngine @Inject constructor(
             val width = config?.preset?.width ?: glSize?.x ?: 0
             val height = config?.preset?.height ?: glSize?.y ?: 0
             val fps = config?.fps ?: 0
-            val supported = runCatching {
-                cam.currentCameraId?.let { cam.getResolutions(it) }.orEmpty()
-            }.getOrElse { emptyList() }
-            val resolved = resolveStreamResolution(width, height, supported)
-            val facing = runCatching { cam.cameraFacing }.getOrNull()
+            val facing = cam.cameraFacing
+            // RootEncoder löst gegen `facing` auf (`prepareCamera` →
+            // `getCameraResolutions(facing)`), nicht gegen `currentCameraId`.
+            val resolvedSize = facing?.let {
+                resolveStreamResolution(width, height, facingResolutions(it))
+            }
             val fpsRange = if (facing != null && fps > 0) {
-                runCatching {
-                    selectStreamFpsRange(
-                        fps,
-                        cam.getSupportedFps(null, facing).orEmpty(),
-                        facing,
-                    )
-                }.getOrNull()
+                selectStreamFpsRange(fps, cam.getSupportedFps(null, facing).orEmpty(), facing)
             } else {
                 null
             }
             StreamCameraProbe(
                 request = describeStreamRequest(width, height, fps),
-                resolved = resolved?.let { "${it.width}x${it.height}" },
+                resolved = resolvedSize?.let { "${it.width}x${it.height}" },
                 fpsRange = fpsRange?.let { "${it.lower}-${it.upper}" },
+                // `facing` qualifiziert `resolved`; ohne Auflösung wäre es nur Rauschen.
+                facing = resolvedSize?.let { describeFacing(facing) },
                 attempt = attempt,
             )
-        }.getOrElse { StreamCameraProbe(null, null, null, attempt) }
+        }.getOrElse { StreamCameraProbe(null, null, null, null, attempt) }
     }
 
     /**

@@ -29,9 +29,10 @@ import org.robolectric.annotation.Config
 import timber.log.Timber
 
 /**
- * Der Stream-Fehlerpfad nennt seit §5.25 die vier Werte, die einen
+ * Der Stream-Fehlerpfad nennt seit §5.25 die fünf Werte, die einen
  * `Configuration failed` beantwortbar machen (#500/#499): Anforderung,
- * aufgelöste Auflösung, AE-Bereich und der wievielte Startversuch es war.
+ * aufgelöste Auflösung, AE-Bereich, die Blickrichtung, gegen die sie aufgelöst
+ * wurde, und der wievielte Startversuch es war.
  *
  * Geprüft wird die **Verdrahtung** durch die Engine — die Auswahl selbst deckt
  * [StreamCameraProbeRobolectricTest] ab. Die Werte stammen bewusst aus den
@@ -90,6 +91,9 @@ class StreamingEngineCameraProbeRobolectricTest {
         streamingEngine.launchCameraOpen = { it() }
         streamingEngine.runOnMain = { it() }
         streamingEngine.cameraEnvironment = { CameraEnvironment() }
+        streamingEngine.facingResolutions = {
+            listOf(Size(1280, 720), Size(1920, 1080), Size(3840, 2160))
+        }
         streamingEngine.configureEncoder(
             ResolvedEncoderConfig(
                 codec = VideoCodecPreference.H264,
@@ -126,7 +130,28 @@ class StreamingEngineCameraProbeRobolectricTest {
         assertEquals(
             "Camera error context: path=stream cameraId=5 available=[] concurrent=[] " +
                 "streaming=false recording=false request=1920x1080@30 " +
-                "resolved=1920x1080 fpsRange=30-30 attempt=1",
+                "resolved=1920x1080 fpsRange=30-30 facing=back attempt=1",
+            contextLines().single(),
+        )
+    }
+
+    @Test
+    fun `resolved names the size of the facing camera, not of the reported id`() {
+        // Die Id 5 kennt 1920x1080, die Kamera hinter `facing` nur 1280x720:
+        // gesetzt hat die Library die 1280x720, also muss der Breadcrumb sie nennen.
+        streamingEngine.facingResolutions = { listOf(Size(1280, 720)) }
+        var callbacks: CameraCallbacks? = null
+        every { camera.setCameraCallbacks(any()) } answers { callbacks = firstArg() }
+        streamingEngine.initializeCamera()
+        logs.clear()
+
+        startStream()
+        callbacks!!.onCameraError("Configuration failed")
+
+        assertEquals(
+            "Camera error context: path=stream cameraId=5 available=[] concurrent=[] " +
+                "streaming=false recording=false request=1920x1080@30 " +
+                "resolved=1280x720 fpsRange=30-30 facing=back attempt=1",
             contextLines().single(),
         )
     }
@@ -148,7 +173,7 @@ class StreamingEngineCameraProbeRobolectricTest {
         assertEquals(
             "Camera error context: path=stream cameraId=5 available=[] concurrent=[] " +
                 "streaming=false recording=false request=1920x1080@30 " +
-                "resolved=1920x1080 fpsRange=30-30 attempt=2",
+                "resolved=1920x1080 fpsRange=30-30 facing=back attempt=2",
             contextLines().single(),
         )
     }

@@ -46,7 +46,7 @@ internal data class CameraEnvironment(
  * Pfads (Idle-Vorschau: `1280x720@30fps`). Es beantwortet bei einem
  * `Configuration failed` die Frage, worauf der Configure scheiterte.
  *
- * [resolution], [fpsRange] und [attempt] ergänzen seit §5.25 (07.12.2026) den
+ * [resolution], [fpsRange], [facing] und [attempt] ergänzen seit §5.25 (07.12.2026) den
  * **Stream**-Pfad: RootEncoder schreibt die gewählte Auflösung nur in seine
  * eigene `Log.i` (`optimal resolution set to:`) und den AE-Bereich nur in
  * `adaptFpsRange` (`fps: L - U`) — beides `android.util.Log`, das Sentry nie
@@ -63,6 +63,7 @@ internal fun describeCameraError(
     request: String? = null,
     resolution: String? = null,
     fpsRange: String? = null,
+    facing: String? = null,
     attempt: Int? = null,
 ): String = buildString {
     append("path=").append(path.label)
@@ -76,5 +77,6 @@ internal fun describeCameraError(
     request?.let { append(" request=").append(it) }
     resolution?.let { append(" resolved=").append(it) }
     fpsRange?.let { append(" fpsRange=").append(it) }
+    facing?.let { append(" facing=").append(it) }
     attempt?.let { append(" attempt=").append(it) }
 }

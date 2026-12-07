@@ -26,13 +26,33 @@ import kotlin.math.abs
 internal data class StreamCameraProbe(
     /** Angeforderte Größe/Bildrate, z. B. `1920x1080@30`; `null` = unbekannt. */
     val request: String?,
-    /** Aufgelöste Kamera-Auflösung, z. B. `1920x1080`; `null` = nicht bestimmbar. */
+    /**
+     * Die Auflösung, die RootEncoder **gesetzt hat**: aufgelöst gegen [facing],
+     * nicht gegen die aktuelle Kamera-Id (`prepareCamera` fragt
+     * `getCameraResolutions(facing)`). `null` = nicht bestimmbar.
+     */
     val resolved: String?,
-    /** Tatsächlich gesetzter AE-Bereich, z. B. `30-30`; `null` = nicht bestimmbar. */
+    /** Der AE-Bereich, den die Library für [facing] setzen würde, z. B. `30-30`. */
     val fpsRange: String?,
-    /** Laufende Nummer des Stream-Startversuchs; `0` = noch kein Start. */
-    val attempt: Int,
+    /** Blickrichtung, gegen die aufgelöst wurde (`back`/`front`); `null` = unbekannt. */
+    val facing: String?,
+    /** Startversuch 1, 2, …; `null` = noch kein Start, also keine Aussage. */
+    val attempt: Int?,
 )
+
+/**
+ * Blickrichtung als kurzer Wert für den Breadcrumb.
+ *
+ * Sie steht neben `cameraId`, weil RootEncoder seine Kamera nach `facing` sucht:
+ * bleibt `facing` nach einem gescheiterten Open auf dem alten Wert stehen,
+ * während der Fehlertext schon die neue Id nennt, zeigt erst dieses Paar die
+ * Abweichung (§5.25). Unbekannt bleibt `null` statt einer geratenen Seite.
+ */
+internal fun describeFacing(facing: CameraHelper.Facing?): String? = when (facing) {
+    CameraHelper.Facing.BACK -> "back"
+    CameraHelper.Facing.FRONT -> "front"
+    else -> null
+}
 
 /** Formatiert die Anforderung; unvollständige Werte werden zu `null` statt zu `0x0@0`. */
 internal fun describeStreamRequest(width: Int, height: Int, fps: Int): String? = when {

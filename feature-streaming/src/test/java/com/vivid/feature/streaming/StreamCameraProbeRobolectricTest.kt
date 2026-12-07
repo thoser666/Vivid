@@ -119,7 +119,7 @@ class StreamCameraProbeRobolectricTest {
     }
 
     @Test
-    fun `the context line carries all four probe values in a stable order`() {
+    fun `the context line carries all five probe values in a stable order`() {
         val text = describeCameraError(
             path = CameraErrorPath.STREAM,
             cameraId = "5",
@@ -132,15 +132,23 @@ class StreamCameraProbeRobolectricTest {
             request = "1920x1080@30",
             resolution = "1920x1080",
             fpsRange = "30-30",
+            facing = "back",
             attempt = 2,
         )
 
         assertEquals(
             "path=stream cameraId=5 available=[0,5] concurrent=[0,1] " +
                 "streaming=true recording=false request=1920x1080@30 " +
-                "resolved=1920x1080 fpsRange=30-30 attempt=2",
+                "resolved=1920x1080 fpsRange=30-30 facing=back attempt=2",
             text,
         )
+    }
+
+    @Test
+    fun `the facing is named so it can be compared with the camera id`() {
+        assertEquals("back", describeFacing(CameraHelper.Facing.BACK))
+        assertEquals("front", describeFacing(CameraHelper.Facing.FRONT))
+        assertNull(describeFacing(null))
     }
 
     @Test
@@ -156,6 +164,7 @@ class StreamCameraProbeRobolectricTest {
         assertFalse(text.contains("request="))
         assertFalse(text.contains("resolved="))
         assertFalse(text.contains("fpsRange="))
+        assertFalse(text.contains("facing="))
         assertFalse(text.contains("attempt="))
     }
 }
