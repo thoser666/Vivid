@@ -21,6 +21,12 @@ internal class Camera2PreviewControls(
     cameraManager::enableAutoWhiteBalance,
     cameraManager::disableAutoWhiteBalance,
     { cameraManager.zoomRange },
+    {
+        runCatching {
+            cameraManager.cameraCharacteristics?.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES)
+                ?.contains(CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_ON) == true
+        }.getOrDefault(false)
+    },
 ) {
 
     override fun getZoom(): Float = cameraManager.zoom
