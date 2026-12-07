@@ -54,7 +54,8 @@ jobs:
           languages: ${{ matrix.language }}
           # Security-relevante Query-Pakete zusätzlich zum Standard.
           queries: security-extended,security-and-quality
-          # Ausnahmen fuer generiertes Compose-$stable: .github/codeql/codeql-config.yml
+          # Query-Ausschluss (java/field-masks-super-field, Compose-$stable):
+          # .github/codeql/codeql-config.yml
           config-file: .github/codeql/codeql-config.yml
 
       # Manueller statt Autobuild: deterministisch kt-Kompilierung des App-Moduls

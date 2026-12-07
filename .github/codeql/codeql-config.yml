@@ -1,29 +1,39 @@
-# CodeQL-Konfiguration für alle Sprachen (security-codeql.yml).
+# CodeQL-Konfiguration (security-codeql.yml).
 #
-# Ausnahme: java/field-masks-super-field.
+# Ausnahme: java/field-masks-super-field — ein Query-Ausschluss, kein Alert-Dismissal.
 #
-# Der Compose-Compiler schreibt in jeder Klasse der Module mit aktiviertem
-# `compose.compiler`-Plugin ein `public static final int $stable`
-# (feature-streaming/build.gradle.kts). Jede Unterklasse schattet damit das
-# `$stable` ihrer Oberklasse. Die Query meldet deshalb nur
+# Der Compose-Compiler schreibt in die Klassen eines Moduls mit aktiviertem
+# `compose.compiler`-Plugin ein `public static final int $stable`; Enums sowie
+# Companion- und anonyme Klassen bleiben davon ausgenommen (Gegenprobe:
+# `VideoFilter` ist eine enum class und traegt keins). Jede Unterklasse schattet
+# damit das `$stable` ihrer Oberklasse, und die Query meldet ausschliesslich
 #
 #   "This field shadows another field called $stable in a superclass."
 #
-# also ein Compiler-Artefakt und kein von Hand deklariertes Anwendungsfeld.
 # Bytecode-Beleg (`javap -p` auf :feature-streaming:compileDebugKotlin):
 #
 #   CameraControlPolicy        → public static final int $stable
 #   RootEncoderCameraControls  → extends CameraControlPolicy, $stable
 #   StreamingState             → public static final int $stable
 #   StreamingState$Failed      → extends StreamingState, $stable
+#   VideoFilter (enum class)   → kein $stable
 #
-# Belegt am 2026-12-07 über die SARIF-Auswertung des develop-Laufs: alle fünf
-# offenen Treffer tragen diese Meldung (Camera2PreviewControls,
-# RootEncoderCameraControls, StreamingState, ThirdPartyEmoteService,
-# ConnectionState). Die Umbenennung in #318 hat den Befund nicht beseitigt —
-# Alert 483 wurde als `fixed` geschlossen und erschien im selben Analyse-Lauf
-# als Alert 556 neu. In diesem Modul ist die Query daher nicht entscheidbar;
-# sie bleibt für alle anderen Repositories/Bäume unberührt.
+# SARIF-Beleg (develop-Lauf vom 2026-12-07): alle fuenf Treffer der Regel tragen
+# diese Meldung — Camera2PreviewControls, RootEncoderCameraControls,
+# StreamingState, ThirdPartyEmoteService, ConnectionState. Offen waren davon
+# 484/536/556; die Zeilen #16–#18 des Suppressions-Registers sind aeltere
+# Dismissals derselben Regel.
+#
+# Enger geht es in der Config nicht: `paths-ignore` waere weiter (es schaltet auf
+# diesen Dateien ALLE Queries ab), und ein Einzel-Dismissal je Instanz (wie
+# #16–#18) kehrt mit jeder neuen Unterklasse wieder und kostet jedes Mal Alert
+# plus Registereintrag — #318 hat genau das gezeigt: das Umbenennen schloss 483
+# als `fixed`, dieselbe Instanz kam im selben Analyse-Lauf als 556 zurueck.
+# Preis des Ausschlusses: ein von Hand geschriebenes, versehentlich maskierendes
+# Feld faellt kuenftig nicht mehr auf. Deshalb steht die Ausnahme mit
+# Review-Frist im Suppressions-Register (docs/security-suppressions.md §2) und
+# nicht nur hier.
+#
 # Die Query-Pakete stehen bewusst NICHT hier, sondern als `queries:`-Input im
 # Init-Step (security-codeql.yml): laut codeql-action/init (src/config/db-config.ts,
 # combineQueries) hat dieser Input Vorrang und kehrt zurueck, bevor `queries` aus
