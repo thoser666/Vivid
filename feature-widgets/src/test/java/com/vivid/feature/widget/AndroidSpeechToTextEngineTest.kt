@@ -25,4 +25,11 @@ class AndroidSpeechToTextEngineTest {
         assertTrue(intent.getBooleanExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false))
         assertEquals(1, intent.getIntExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 0))
     }
+
+    @Test
+    fun `region-less locale keeps its bare language tag`() {
+        val intent = AndroidSpeechToTextEngine.speechRecognitionIntent(Locale.GERMAN)
+
+        assertEquals("de", intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE))
+    }
 }

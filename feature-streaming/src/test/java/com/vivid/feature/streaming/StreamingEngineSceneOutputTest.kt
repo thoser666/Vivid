@@ -125,6 +125,19 @@ class StreamingEngineSceneOutputTest {
         verify { sceneGl.setAspectRatioMode(com.pedro.encoder.utils.gl.AspectRatioMode.Adjust) }
     }
 
+    @Test fun `landscape scene preview does not swap the composed axes`() {
+        val engine = engine()
+        val surface = mockk<Surface>(relaxed = true)
+        engine.setSceneComposition(graph().copy(canvasWidth = 1280, canvasHeight = 720))
+
+        engine.attachPreview(surface, 2400, 1080)
+
+        // The compositor output is already axis-aligned: landscape must not be reported as portrait.
+        verify { sceneGl.setPreviewIsPortrait(false) }
+        verify { sceneGl.setPreviewRotation(0) }
+        verify { sceneGl.setAspectRatioMode(com.pedro.encoder.utils.gl.AspectRatioMode.Adjust) }
+    }
+
     @Test fun `scene recording and two streams retain one prepared output until both consumers stop`() {
         val engine = engine()
         engine.setSceneComposition(graph())
