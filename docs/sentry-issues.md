@@ -1379,6 +1379,53 @@ Beschädigung: alle drei Gruppen kommen aus `com.vivid.debug@0.5.49-beta+5494`,
 `environment=development`, Gerät SM-S918B, Android 17 — ein alter Debug-Build.
 Der Handler macht eine kaputte Datei folgenlos; er verhindert sie nicht.
 
+### 5.24 `abort` (SIGABRT, VIVID-5W): ein Event, ohne native Symbole nicht zuschreibbar (#489, Stand 07.12.2026)
+
+**Der Befund.** VIVID-5W ist ein native Abort: Level `fatal`, Typ/Wert
+`SIGABRT: Abort`, Culprit `abort`, **alle Frames `?:?`**. Ein einziges Event,
+ein Nutzer, 01.12.2026 12:57:24Z, `release=com.vivid@0.5.51-nightly.800+800`,
+Android 15, Gerät 24116RACCG, `environment=production`. Bis heute hatte der
+Fall keine Registerzeile, keine Advisory und keinen Fix — nicht aus
+Nachlässigkeit, sondern weil der Report keine Ursache hergibt.
+
+**Warum der Stack leer bleibt (belegt).** Der leere Stack ist **kein**
+fehlgeschlagener Mapping-Upload — den haben wir am 06.12. getrennt geprüft
+(das Proguard-Mapping `d6133e43-…` liegt in Sentry, `check_sentry_mapping_upload.sh`).
+Dass überhaupt ein native Event ankommt, ist erwartbar:
+`io.sentry:sentry-android-ndk:8.63.0` (mit `sentry-native-ndk:0.17.6`) liegt auf
+dem `:app`-Classpath — die NDK-Integration ist aktiv, nur ihre Symbole fehlen.
+Strukturell ist der Rest: alle **200**
+Debug-Dateien des Projekts tragen `symbolType=proguard`, es gibt **keine
+einzige** native Symbolquelle (`/api/0/projects/privat-jb/vivid/files/dsyms/`,
+beide Seiten abgefragt, 07.12.2026). Ein native Frame lässt sich in diesem
+Projekt also grundsätzlich nicht auflösen — auch beim nächsten Auftreten nicht.
+
+**Was zusätzlich fehlt.** Der Watchdog schreibt nur den Culprit ins Issue; die
+`abort message:`-Zeile, der auslösende Thread und die geladenen Bibliotheken
+stecken im Event-Detail. Beide vorhandenen Tokens (`auth.token`,
+`issues.token`) bekommen auf `/issues/7876482333/events/latest/` **403**
+(`event:read` fehlt, geprüft 06.12.2026) — der Report ist über die API nicht
+tiefer auslesbar.
+
+**Einordnung, nicht Attribution.** Ein Event bei einem Nutzer in einem
+Nightly-Build ist statistisch nichts: In derselben Woche liegen
+Kamera-Gruppen mit dreistelligen Event-Zahlen (#500/#499/#497). Eine Zuordnung
+zu einem unserer Codepfade wäre hier geraten — und genau davor steht der
+Verifikationsschritt aus §5 („Behauptung vor der Umsetzung prüfen"): Es gibt
+keinen Kandidaten, gegen den sich ein Fix bauen ließe.
+
+**Entscheidung.** Kein Code-Fix, **keine** CrashAdvisory. Eine Advisory
+braucht eine benennbare Ursache und einen Workaround/Kill-Switch; beides
+existiert nicht, und eine versionsgebundene Warnung ohne Ursache wäre für
+Nutzer nur Rauschen. #489 bleibt offen und **unzugewiesen** (Signal „frei"),
+§5.24 ist die Spur, die vorher fehlte.
+
+**Wenn es wiederkommt.** Ab dem zweiten Event lohnt die Korrelation über
+Gerät, Release und `abort message`; Voraussetzung, um überhaupt etwas zu
+sehen, ist ein native Symbol-Upload (`sentry-cli upload-dif` bzw. der
+Gradle-Native-Upload). Ohne ihn bleibt **jeder** native Crash blind — nicht
+nur dieser.
+
 ## 6. Sicherheit
 
 - Token getrennt vom CI-Mapping-Token (`auth.token`) — getrennte Scopes,
