@@ -1379,6 +1379,51 @@ Beschädigung: alle drei Gruppen kommen aus `com.vivid.debug@0.5.49-beta+5494`,
 `environment=development`, Gerät SM-S918B, Android 17 — ein alter Debug-Build.
 Der Handler macht eine kaputte Datei folgenlos; er verhindert sie nicht.
 
+### 5.23 `#453`/`#445`: der Teardown-Guard wurde verworfen, nicht ausgeliefert (07.12.2026)
+
+**Entscheidung.** Der lokale Branch `fix/453-445-gl-executor-guard`
+(2 Commits, **nie gepusht** — `git ls-remote --heads origin` ist leer) wird
+verworfen. Er hätte `stream.stopStream(…)`, `stream.stopRecord()` und
+`stream.release()` hinter einen `tolerateRetiredGlExecutor`-Fänger gelegt, der
+nur `RejectedExecutionException` schluckt. Nichts davon geht nach `develop`.
+
+**Warum.** Vier Befunde, jeder einzeln ausreichend:
+
+1. **Der Wurf liegt nicht auf unserem Stack.** Beide Gruppen werfen im Lambda,
+das `GlStreamInterface.start()` an die Render-Pipeline gibt
+(`start$lambda$0$1`, fortgesetzt aus `ForceRenderer.invokeSuspend`); Pool-
+Zustand `[Shutting down]` (#453) bzw. `[Terminated]` (#445). Kein Caller-Guard
+sieht diese Exception.
+2. **Die umwickelten Aufrufe können gar nicht rejecten.** Bytecode von
+RootEncoder 2.7.5: nur `addMediaCodecSurface`, `removeMediaCodecSurface`,
+`addMediaCodecRecordSurface` und `removeMediaCodecRecordSurface` rufen
+`submit`; `stop()` macht ausschließlich `shutdownNow()` und nullt das Feld;
+`StreamBase.stopSources()` entfernt die Surfaces **vor** `glInterface.stop()`,
+und `removeMediaCodecSurface` überspringt einen null-Executor. Der Guard hätte
+also ein Fenster abgesichert, das es nicht gibt.
+3. **Genau dieser Guard war schon einmal entschieden entfernt.** `234532b9`
+(`revert(streaming): drop the GL teardown guard, RootEncoder's stop() cannot
+reject our call`) hat `GlPipelineRetire.kt` samt `stopQuietly` und den
+gleichen `close()`-Tests gelöscht. Der Branch hätte ihn unter neuem Namen
+wieder eingeführt — ohne neuen Befund seit dem Revert.
+4. **Er würde das Signal verstecken.** Ein `RejectedExecutionException` aus
+`release()`/`stopStream()` ist heute der einzige app-seitige Hinweis darauf,
+dass die Reihenfolge „Surfaces weg, dann GL-Stop“ nicht mehr stimmt (etwa
+nach einem RootEncoder-Upgrade). Ihn pauschal zu schlucken nimmt uns die
+Meldung, die wir für den Upstream-Report brauchen.
+
+**Nebenbefund zur Doku im Branch.** Der KDoc dort nennt `RootEncoder#2093` als
+nötigen Fix. Das ist veraltet: #2093 ist seit 12.05.2026 geschlossen
+(`fix force render while stopping`, in 2.8.2 enthalten) und deckte den Zustand
+`[Shutting down]`; der offene Nachfolger für `[Terminated]` ist **#2233**.
+
+**Was stattdessen steht.** `SceneRenderClock` behält seinen Fänger um
+`gl.onFrameAvailable(null)` — das ist der einzige Submit, der auf **unserem**
+Stack ankommen kann. Die Warnung an Nutzer trägt der Registry-Eintrag
+`ROOTENCODER-FORCE-RENDER-STOP` (Range 5789..6012). Die GitHub-Issues bleiben
+offen, bis der Upstream-Fix da ist oder wir die Render-Schleife vor `stop()`
+beenden.
+
 ## 6. Sicherheit
 
 - Token getrennt vom CI-Mapping-Token (`auth.token`) — getrennte Scopes,
