@@ -155,9 +155,9 @@ check "D12.2 hardening-Test deckt den incompleteness-Pfad ab" \
 # Build-Artefakt), damit die Signatur exakt die veröffentlichten Bytes deckt.
 check "D13.1 id-token: write (OIDC für cosign keyless)" \
   "$DIST" 'id-token: write'
-check "D13.2 cosign-installer SHA-gepinnt (v4.1.2)" \
-  "$DIST" 'sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6' 
-check "D13.3 cosign-installer-Versionskommentar" "$DIST" '# v4.1.2'
+check "D13.2 cosign-installer SHA-gepinnt (v4.1.4)" \
+  "$DIST" 'sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab'
+check "D13.3 cosign-installer-Versionskommentar" "$DIST" '# v4.1.4'
 check "D13.4 sign-blob erzeugt Sigstore-Bundle (v3-Default)" "$DIST" 'cosign sign-blob SHA256SUMS.txt --bundle'
 check "D13.5 Bundle-Pfad deterministisch" "$DIST" '--bundle SHA256SUMS.txt.bundle'
 check "D13.6 Bundle-Upload in dasselbe Release (idempotent)" "$DIST" 'gh release upload "\$TAG" SHA256SUMS.txt.bundle --clobber'
