@@ -83,15 +83,15 @@ object CrashAdvisoryRegistry {
         KnownCrashCandidate(
             id = "TEXT-INFO-WIDGET-REGEX-ICU",
             description =
-                "Absturz beim Start/Streaming-Screen: Die Android-ICU-Regex-Engine " +
-                    "rejectet ein internes Pattern des Text-Info-Widgets (unmaskierte " +
-                    "Klammer) — ViewModel-Konstruktion stirbt beim Rendern des Overlays.",
+            "Absturz beim Start/Streaming-Screen: Die Android-ICU-Regex-Engine " +
+                "rejectet ein internes Pattern des Text-Info-Widgets (unmaskierte " +
+                "Klammer) — ViewModel-Konstruktion stirbt beim Rendern des Overlays.",
             minVersionCode = 5144,
             maxVersionCode = 5182,
             workaround =
-                "Auf Build >= 5192 aktualisieren — dort ist das Pattern maskiert. " +
-                    "Vorläufig: Text-Info-Widget in den Einstellungen (Widgets) " +
-                    "deaktivieren, dann Streaming ohne Overlay nutzen.",
+            "Auf Build >= 5192 aktualisieren — dort ist das Pattern maskiert. " +
+                "Vorläufig: Text-Info-Widget in den Einstellungen (Widgets) " +
+                "deaktivieren, dann Streaming ohne Overlay nutzen.",
         ),
         // Erster real identifizierter Start-Crash (Nutzerbericht S23, In-App-Log):
         // BindException EADDRINUSE in RemoteControlServer.start(), wenn Port
@@ -108,14 +108,14 @@ object CrashAdvisoryRegistry {
         KnownCrashCandidate(
             id = "REMOTE-EADDRINUSE-STARTUP",
             description =
-                "Absturz beim Start: Der Port der Web-Remote-Control (8080) ist belegt " +
-                    "(EADDRINUSE) - z. B. durch eine andere App oder eine zweite Vivid-Instanz.",
+            "Absturz beim Start: Der Port der Web-Remote-Control (8080) ist belegt " +
+                "(EADDRINUSE) - z. B. durch eine andere App oder eine zweite Vivid-Instanz.",
             minVersionCode = 5000,
             maxVersionCode = 5172,
             workaround =
-                "Auf Build >= 5182 (v0.5.18-beta) aktualisieren - dort wird ein belegter Port " +
-                    "zuverlaessig (inkl. Bind-Rennen) abgefangen; alternativ Web-Remote-Control " +
-                    "in den Einstellungen (Remote & Datenschutz) ausschalten.",
+            "Auf Build >= 5182 (v0.5.18-beta) aktualisieren - dort wird ein belegter Port " +
+                "zuverlaessig (inkl. Bind-Rennen) abgefangen; alternativ Web-Remote-Control " +
+                "in den Einstellungen (Remote & Datenschutz) ausschalten.",
         ),
         // Issue #215 / Sentry VIVID-36 (fatal, 20 Events / 10 Nutzer,
         // 30.08.-07.09.2026): Doppeltes Scroll-Nesting im Kamera-Settings-
@@ -131,16 +131,16 @@ object CrashAdvisoryRegistry {
         KnownCrashCandidate(
             id = "CAM-FOCUS-INFINITE-SCROLL",
             description =
-                "Absturz beim Oeffnen der Kamera-Steuerung in den Einstellungen " +
-                    "(v0.5.10-beta..v0.5.12-beta): Doppeltes Scroll-Nesting im " +
-                    "Screen fuehrte zu einer unendlichen Hoehen-Messung " +
-                    "(Compose-Layout-Crash).",
+            "Absturz beim Oeffnen der Kamera-Steuerung in den Einstellungen " +
+                "(v0.5.10-beta..v0.5.12-beta): Doppeltes Scroll-Nesting im " +
+                "Screen fuehrte zu einer unendlichen Hoehen-Messung " +
+                "(Compose-Layout-Crash).",
             minVersionCode = 5102,
             maxVersionCode = 5122,
             workaround =
-                "Auf Build >= 5132 (v0.5.13-beta) aktualisieren - dort ist der " +
-                    "doppelte Scroll entfernt. Uebergangsweise die Kamera-Steuerung " +
-                    "nicht oeffnen.",
+            "Auf Build >= 5132 (v0.5.13-beta) aktualisieren - dort ist der " +
+                "doppelte Scroll entfernt. Uebergangsweise die Kamera-Steuerung " +
+                "nicht oeffnen.",
         ),
         // Sentry VIVID-3A/3B (Issues #225/#216; fatal, 3 Events / 3 Nutzer,
         // 09.09.-25.09.2026): NPE `Enum.name()` auf null in LogEntry.format()
@@ -157,14 +157,14 @@ object CrashAdvisoryRegistry {
         KnownCrashCandidate(
             id = "LOG-ENTRY-NPE-GSON-DESERIALIZE",
             description =
-                "Absturz beim Oeffnen von Logs & Diagnose (oder der Crash-Diagnose): " +
-                    "eine beschaedigte persistierte Log-Zeile (fehlender/unbekannter " +
-                    "Level) erzeugte einen Log-Eintrag ohne Level (NPE beim Formatieren).",
+            "Absturz beim Oeffnen von Logs & Diagnose (oder der Crash-Diagnose): " +
+                "eine beschaedigte persistierte Log-Zeile (fehlender/unbekannter " +
+                "Level) erzeugte einen Log-Eintrag ohne Level (NPE beim Formatieren).",
             minVersionCode = 5074,
             maxVersionCode = 5192,
             workaround =
-                "Auf v0.5.20-beta (Build 5202) aktualisieren - dort ueberspringt " +
-                    "der Log-Store beschaedigte Zeilen beim Laden.",
+            "Auf v0.5.20-beta (Build 5202) aktualisieren - dort ueberspringt " +
+                "der Log-Store beschaedigte Zeilen beim Laden.",
         ),
         // Sentry VIVID-39 (Issue #221; fatal, 4 Events / 3 Nutzer, 08.09.-
         // 21.09.2026): "Unable to start service ... StreamingService ...:
@@ -182,16 +182,16 @@ object CrashAdvisoryRegistry {
         KnownCrashCandidate(
             id = "MEDIA-PROJECTION-FGS-TYPE",
             description =
-                "Absturz beim Go-Live mit Screen-Capture-Quelle auf Android 14+: " +
-                    "der Streaming-Service meldet den FGS-Typ mediaProjection nicht " +
-                    "(Sicherheitsausnahme, der Prozess bricht beim Bildschirm-Stream ab).",
+            "Absturz beim Go-Live mit Screen-Capture-Quelle auf Android 14+: " +
+                "der Streaming-Service meldet den FGS-Typ mediaProjection nicht " +
+                "(Sicherheitsausnahme, der Prozess bricht beim Bildschirm-Stream ab).",
             minVersionCode = 5074,
             maxVersionCode = 5192,
             workaround =
-                "Auf v0.5.20-beta (Build 5202) aktualisieren - dort meldet der " +
-                    "Streaming-Service den mediaProjection-FGS-Typ automatisch. " +
-                    "Bis dahin eine andere Videoquelle verwenden (Kamera, " +
-                    "Video-Player oder Replay) statt Screen-Capture.",
+            "Auf v0.5.20-beta (Build 5202) aktualisieren - dort meldet der " +
+                "Streaming-Service den mediaProjection-FGS-Typ automatisch. " +
+                "Bis dahin eine andere Videoquelle verwenden (Kamera, " +
+                "Video-Player oder Replay) statt Screen-Capture.",
         ),
         // Sentry VIVID-5S (Issue #453) und VIVID-5P (Issue #445), beide fatal,
         // je 1 Event / 1 Nutzer auf der Entwickler-V2454A: RejectedExecution-
@@ -218,16 +218,16 @@ object CrashAdvisoryRegistry {
         KnownCrashCandidate(
             id = "ROOTENCODER-FORCE-RENDER-STOP",
             description =
-                "Absturz beim Stoppen des Streams oder beim erneuten Anhaengen der " +
-                    "Vorschau: RootEncoders GL-ForceRenderer schiebt noch einen Frame " +
-                    "in den bereits beendeten GL-Executor (RejectedExecutionException).",
+            "Absturz beim Stoppen des Streams oder beim erneuten Anhaengen der " +
+                "Vorschau: RootEncoders GL-ForceRenderer schiebt noch einen Frame " +
+                "in den bereits beendeten GL-Executor (RejectedExecutionException).",
             minVersionCode = 5789,
             maxVersionCode = 6012,
             workaround =
-                "Kein App-Fix moeglich (Upstream RootEncoder#2233): Starten/Stoppen " +
-                    "in kurzer Folge vermeiden - jeder Zyklus kann den Tick treffen. " +
-                    "Nach dem Absturz die App neu starten; die Stream-Konfiguration " +
-                    "bleibt erhalten.",
+            "Kein App-Fix moeglich (Upstream RootEncoder#2233): Starten/Stoppen " +
+                "in kurzer Folge vermeiden - jeder Zyklus kann den Tick treffen. " +
+                "Nach dem Absturz die App neu starten; die Stream-Konfiguration " +
+                "bleibt erhalten.",
         ),
         // Bauplan fuer weitere Eintraege (keine spekulativen Eintraege):
         // KnownCrashCandidate(
