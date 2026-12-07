@@ -193,6 +193,42 @@ object CrashAdvisoryRegistry {
                     "Bis dahin eine andere Videoquelle verwenden (Kamera, " +
                     "Video-Player oder Replay) statt Screen-Capture.",
         ),
+        // Sentry VIVID-5S (Issue #453) und VIVID-5P (Issue #445), beide fatal,
+        // je 1 Event / 1 Nutzer auf der Entwickler-V2454A: RejectedExecution-
+        // Exception nach dem Stream-Stop bzw. beim Re-Attach der Vorschau.
+        // Ursache liegt NICHT in App-Code: RootEncoders GlStreamInterface reicht
+        // den ForceRenderer-Tick und onFrameAvailable() ungeschuetzt an den
+        // GL-Executor weiter (2.7.5: GlStreamInterface.kt ueber die Submission-
+        // Stellen hinaus), waehrend stop() denselben Executor per shutdownNow()
+        // beendet - ein Tick, der danach landet, wird als [Terminated] abgelehnt
+        // und verlaesst die Library-Coroutine fatal. Upstream-Report
+        // pedroSG94/RootEncoder#2233 ist offen; 2.8.1 traegt die Luecke
+        // nachweislich noch (dort sind beide Submission-Stellen unguarded), ein
+        // Caller-Guard kann sie deshalb nicht fangen. Bis zum Upstream-Fix ist
+        // diese Advisory die einzige Handlungsflaeche.
+        // Range = beobachtete Staende: 5789 (0.5.89-beta, Event 16.11.2026) bis
+        // 6012 (0.5.99-vivo-verify, Event 19.11.2026, Dev-Build mit eigener
+        // testApplicationId). Beide liegen ueber der Nightly-Schwelle - Nightly-
+        // Builds melden 800er-Codes, fuer sie greift bewusst keine Advisory
+        // (#489-Triage). Der letzte GitHub-Release 0.5.51-beta (5512) traegt
+        // denselben Pfad, hat aber kein beobachtetes Event; die Range beginnt
+        // deshalb am ersten belegten Build statt bei 5000 - eine Advisory fuer
+        // Versionen ohne Befund waere Rauschen. Beim Fix-Schnitt: maxVersionCode
+        // auf Fix-Build - 1 setzen (Registry-Vertrag).
+        KnownCrashCandidate(
+            id = "ROOTENCODER-FORCE-RENDER-STOP",
+            description =
+                "Absturz beim Stoppen des Streams oder beim erneuten Anhaengen der " +
+                    "Vorschau: RootEncoders GL-ForceRenderer schiebt noch einen Frame " +
+                    "in den bereits beendeten GL-Executor (RejectedExecutionException).",
+            minVersionCode = 5789,
+            maxVersionCode = 6012,
+            workaround =
+                "Kein App-Fix moeglich (Upstream RootEncoder#2233): Starten/Stoppen " +
+                    "in kurzer Folge vermeiden - jeder Zyklus kann den Tick treffen. " +
+                    "Nach dem Absturz die App neu starten; die Stream-Konfiguration " +
+                    "bleibt erhalten.",
+        ),
         // Bauplan fuer weitere Eintraege (keine spekulativen Eintraege):
         // KnownCrashCandidate(
         //     id = "EXAMPLE-STARTUP-CRASH",
