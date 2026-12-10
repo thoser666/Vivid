@@ -19,6 +19,8 @@
     <string name="subtitles_error_busy">Spracherkennung belegt — neuer Versuch…</string>
     <string name="subtitles_error_speech_timeout">Nichts gehört — es wird weiter gelauscht…</string>
     <string name="subtitles_error_generic">Spracherkennungsfehler</string>
+    <string name="subtitles_error_language_not_supported">Spracherkennung unterstützt diese Sprache nicht</string>
+    <string name="subtitles_error_language_unavailable">Sprachpaket fehlt — in den Systemeinstellungen nachladen</string>
     <string name="pomodoro_phase_work">Arbeitsphase</string>
     <string name="pomodoro_phase_break">Pause</string>
     <string name="pomodoro_completed_sessions">Abgeschlossene Arbeitsphasen: %1$d</string>

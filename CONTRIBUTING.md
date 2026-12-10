@@ -311,6 +311,12 @@ Die Dokumentation kann nicht mehr unbemerkt veralten — drei Guards erzwingen d
 - **EventSub-JSON-Härtung** (`scripts/check_eventsub_json_hardening.sh`, Teil des Pre-Push-Gates + CI): Twitch erweitert EventSub-Payloads ohne Vorankündigung (zuletzt `shared_chat`/`source_*` auf `channel.chat.message`). Jede `Json { … }`-Instanziierung im feature-chat-Produktionscode muss deshalb **`ignoreUnknownKeys = true`** setzen — sonst crasht der Parser bei künftigen Feldern und Chat-Nachrichten fallen still aus Overlay/Bot. Bewusste Opt-outs werden als `@Suppress("EventSubJsonIgnoreUnknownKeys")` an der Datei markiert und im Guard-Log als `SUPPRESSED` ausgewiesen. Fixture-Selbsttest: `scripts/test_eventsub_json_hardening.sh` (9 Fälle); Contract-Tests mit realen Shared-Chat-Payloads: `TwitchChatEventSubReaderTest` (`contract *`).
 - **gh-CLI-Flag-Guard** (`scripts/check_gh_cli_flags.sh`, Teil des Pre-Push-Gates + CI): Jede `gh`-Flag-Verwendung in den Workflows wird gegen die Hilfe der lokalen gh-CLI validiert (Subcommand-Auflösung inklusive, gecacht). Ein Tippfehler wie `gh release list --exclude-prereleases` (richtig: `--exclude-pre-releases`) bricht sonst erst den CI-Job; der Guard fängt ihn vor dem Push. Fixture-Selbsttest: `scripts/test_gh_cli_flags.sh` (8 Fälle). Bewusste Ausnahmen: `# gh-flag-exempt: <grund>` am Zeilenende.
 
+### Konfliktmarker-Guard (steckengebliebene Merges)
+
+`scripts/check_conflict_markers.sh` (Pre-Push-Gate + CI) prüft den **Index** auf `<<<<<<<`-, `>>>>>>>`- und `|||||||`-Zeilen. Ein halb aufgelöster Merge ist in Kotlin ein Syntaxfehler und fällt im Build auf — in `PARITY.md`, YAML oder Properties ist er nur Text und wandert still in den Branch (bei #473 musste `PARITY.md` zweimal von Hand aufgelöst werden).
+
+`=======` bleibt bewusst ungeprüft: als Setext-Unterstreichung unter einer Markdown-Überschrift ist es legitim, ein Blanket-Check würde die Doku falsch rot melden. Den Selbsttest (`scripts/test_conflict_markers.sh`, sechs Sandbox-Szenarien + zwei Mutationen) nimmt der Guard aus, weil er die Marken als Fixture erzeugt.
+
 ### Keine Zeilenfenster in Guards (Meta-Guard)
 
 `scripts/test_no_line_windows.sh` (Pre-Push-Gate + CI) verbietet **Zeilen- und Kontextfenster** in allen Guard- und Testskripten: `grep -A N` / `grep -B N`, `head - N` als Assertion, `sed -n 'N,Mp'`, `awk 'NR==N'`.

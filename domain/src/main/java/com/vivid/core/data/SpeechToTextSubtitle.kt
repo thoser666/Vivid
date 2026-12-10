@@ -24,6 +24,20 @@ enum class SubtitleError {
     /** ERROR_SPEECH_TIMEOUT (6) / ERROR_NO_MATCH (7) — nichts Verständliches gehört. */
     SPEECH_TIMEOUT,
 
+    /**
+     * ERROR_LANGUAGE_NOT_SUPPORTED (12) — der Erkennungsdienst kann diese Sprache nicht.
+     * Permanent: ein Neustart mit derselben Sprache scheitert wieder — der Hinweis
+     * nennt den Grund, statt im Backoff zu kreisen.
+     */
+    LANGUAGE_NOT_SUPPORTED,
+
+    /**
+     * ERROR_LANGUAGE_UNAVAILABLE (13) — das Sprachmodell fehlt (Download gescheitert oder
+     * beschädigt). Ebenfalls permanent für diese Sitzung; der Hinweis verweist auf die
+     * Systemeinstellungen, wo sich das Paket nachladen lässt.
+     */
+    LANGUAGE_UNAVAILABLE,
+
     /** ERROR_CLIENT (5) oder unbekannter Code. */
     GENERIC,
 }
@@ -66,7 +80,8 @@ data class SubtitleErrorTransition(
  * Fehlerbehandlung (Capability-aware Fallback):
  * - Kein Erkennungsdienst → [SubtitleError.UNAVAILABLE], kein Startversuch.
  * - Transiente Fehler (BUSY, NETWORK, SPEECH_TIMEOUT) → Restart mit Backoff.
- * - Permanente Fehler (AUDIO, PERMISSION, CLIENT) → Overlay mit Hinweis, kein Restart.
+ * - Permanente Fehler (AUDIO, PERMISSION, CLIENT sowie nicht unterstützte oder
+ *   fehlende Erkennungssprache, Codes 12/13) → Overlay mit Hinweis, kein Restart.
  */
 class SubtitleStateMachine(
     /** Maximal sichtbare finalisierte Zeilen. */
@@ -123,12 +138,16 @@ class SubtitleStateMachine(
         ERROR_SPEECH_TIMEOUT, ERROR_NO_MATCH -> SubtitleError.SPEECH_TIMEOUT
         ERROR_RECOGNIZER_BUSY -> SubtitleError.BUSY
         ERROR_INSUFFICIENT_PERMISSIONS -> SubtitleError.PERMISSION
+        ERROR_LANGUAGE_NOT_SUPPORTED -> SubtitleError.LANGUAGE_NOT_SUPPORTED
+        ERROR_LANGUAGE_UNAVAILABLE -> SubtitleError.LANGUAGE_UNAVAILABLE
         else -> SubtitleError.GENERIC
     }
 
     private fun isRetryable(error: SubtitleError): Boolean = when (error) {
         SubtitleError.BUSY, SubtitleError.NETWORK, SubtitleError.SPEECH_TIMEOUT -> true
-        SubtitleError.AUDIO, SubtitleError.PERMISSION, SubtitleError.GENERIC, SubtitleError.UNAVAILABLE -> false
+        SubtitleError.AUDIO, SubtitleError.PERMISSION, SubtitleError.GENERIC,
+        SubtitleError.UNAVAILABLE, SubtitleError.LANGUAGE_NOT_SUPPORTED,
+        SubtitleError.LANGUAGE_UNAVAILABLE -> false
     }
 
     companion object {
@@ -150,6 +169,11 @@ class SubtitleStateMachine(
         private const val ERROR_NO_MATCH = 7
         private const val ERROR_RECOGNIZER_BUSY = 8
         private const val ERROR_INSUFFICIENT_PERMISSIONS = 9
+
+        // Seit API 31 dokumentiert; Codes 12/13 fielen vorher in den else-Zweig (GENERIC)
+        // und der Nutzer sah nur "Spracherkennungsfehler" ohne Grund.
+        private const val ERROR_LANGUAGE_NOT_SUPPORTED = 12
+        private const val ERROR_LANGUAGE_UNAVAILABLE = 13
     }
 }
 

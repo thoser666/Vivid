@@ -19,6 +19,8 @@
     <string name="subtitles_error_busy">Распознаватель речи занят — повторная попытка…</string>
     <string name="subtitles_error_speech_timeout">Ничего не услышал — все еще слушаю…</string>
     <string name="subtitles_error_generic">Ошибка распознавания речи</string>
+    <string name="subtitles_error_language_not_supported">Распознавание речи не поддерживает этот язык</string>
+    <string name="subtitles_error_language_unavailable">Языковой пакет отсутствует — загрузите его в настройках системы</string>
     <string name="pomodoro_phase_work">Рабочий интервал</string>
     <string name="pomodoro_phase_break">Перерыв</string>
     <string name="pomodoro_completed_sessions">Завершенные рабочие интервалы: %1$d</string>
