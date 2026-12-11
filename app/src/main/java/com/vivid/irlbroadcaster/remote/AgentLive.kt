@@ -4,9 +4,10 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.net.Uri
 import android.util.Base64
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.scale
+import androidx.core.net.toUri
 import com.vivid.core.data.ReplayAudioMode
 import com.vivid.core.data.SceneRepository
 import com.vivid.core.data.SceneVideoSource
@@ -123,7 +124,7 @@ internal class AgentLive @Inject constructor(
         val scale = minOf(1.0, 480.0 / maxOf(frame.width, frame.height))
         val width = (frame.width * scale).roundToInt().coerceAtLeast(1)
         val height = (frame.height * scale).roundToInt().coerceAtLeast(1)
-        val scaled = Bitmap.createScaledBitmap(frame, width, height, true)
+        val scaled = frame.scale(width, height)
         try {
             val bytes = ByteArrayOutputStream()
             if (!scaled.compress(Bitmap.CompressFormat.JPEG, 80, bytes) || bytes.size() > 128 * 1024) {
@@ -203,7 +204,9 @@ internal class AgentLive @Inject constructor(
 
     suspend fun source(params: AgentParameters): JsonObject {
         val source = enumValueOf<VideoSourceKind>(params.string("kind"))
-        val asset = if (source == VideoSourceKind.VIDEO_PLAYER) Uri.parse(media.resolve(params.string("assetId"), video = true)) else null
+        val asset = if (source == VideoSourceKind.VIDEO_PLAYER) {
+            media.resolve(params.string("assetId"), video = true).toUri()
+        } else null
         val replay = if (source == VideoSourceKind.REPLAY) replayFile(params.string("id")) else null
         return withContext(Dispatchers.Main.immediate) {
             val applied = when (source) {

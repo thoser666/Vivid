@@ -2,8 +2,8 @@ package com.vivid.irlbroadcaster.remote
 
 import android.content.Context
 import android.graphics.BitmapFactory
-import android.net.Uri
 import android.util.Base64
+import androidx.core.net.toUri
 import com.vivid.core.remote.AgentFailure
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -92,12 +92,12 @@ internal class AgentMedia @Inject constructor(@ApplicationContext context: Conte
         require(UUID_PATTERN.matches(id))
         val extensions = if (video) setOf("mp4") else setOf("png", "jpg", "webp")
         val file = extensions.map { File(root, id + "." + it) }.firstOrNull { it.isFile } ?: notFound()
-        Uri.fromFile(file).toString()
+        file.toUri().toString()
     }
 
     fun publicId(locator: String): String? {
         if (locator.isBlank()) return null
-        val file = File(Uri.parse(locator).path.orEmpty())
+        val file = File(locator.toUri().path.orEmpty())
         val id = file.nameWithoutExtension
         return id.takeIf { file.parentFile == root && UUID_PATTERN.matches(id) }
     }
