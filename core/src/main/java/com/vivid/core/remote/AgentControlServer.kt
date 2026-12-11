@@ -52,7 +52,7 @@ import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
 
-class AgentConnection(val port: Int, val token: String, val permissions: Set<AgentPermission>) {
+data class AgentConnection(val port: Int, val token: String, val permissions: Set<AgentPermission>) {
     override fun toString() = "AgentConnection(port=$port, permissions=$permissions)"
 }
 
@@ -201,16 +201,17 @@ class AgentControlServer @Inject constructor(private val operations: Provider<Ag
         IllegalArgumentException(reason)
 
     private fun parseRequest(text: String): RpcRequest {
-        val message = try {
-            Json.parseToJsonElement(text) as? JsonObject
+        val parsed = try {
+            Json.parseToJsonElement(text)
         } catch (_: IllegalArgumentException) {
             throw RequestRejected(JsonNull, "PARSE_ERROR", -32700)
         }
-        val id = (message?.get("id") as? JsonPrimitive)?.takeUnless {
+        val message = parsed as? JsonObject ?: throw RequestRejected(JsonNull, "INVALID_REQUEST", -32600)
+        val id = (message["id"] as? JsonPrimitive)?.takeUnless {
             it === JsonNull || !it.isString && it.booleanOrNull != null
         }
-        val method = (message?.get("method") as? JsonPrimitive)?.takeIf { it.isString }?.content
-        if (message?.get(JSON_RPC) != JsonPrimitive("2.0") || method == null || id == null) {
+        val method = (message["method"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if (message[JSON_RPC] != JsonPrimitive("2.0") || method == null || id == null) {
             throw RequestRejected(id ?: JsonNull, "INVALID_REQUEST", -32600)
         }
         val params = when (val value = message["params"]) {

@@ -32,6 +32,7 @@ import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
 
+private const val CAPABILITIES_GET = "capabilities.get"
 private const val CHANGES = "changes"
 private const val COUNTER_ADD = "counter.add"
 private const val ERROR = "error"
@@ -91,6 +92,7 @@ class AgentControlServerTest {
                 val next = requireNotNull(server.openManagedSession(live, previous = first))
                 assertNotEquals(first.token, next.token)
                 assertFalse(server.closeManagedSession(previous = first))
+                assertFalse(server.closeManagedSession(previous = next.copy()))
                 Socket(next.port, next.token).use {
                     assertNotNull(it.call(COUNTER_ADD)[RESULT])
                     assertTrue(server.closeManagedSession(previous = next))
@@ -139,7 +141,7 @@ class AgentControlServerTest {
                     assertEquals(401, error.response.statusCode())
                 }
                 Socket(connection.port, connection.token).use {
-                    assertNotNull(it.call("capabilities.get")[RESULT])
+                    assertNotNull(it.call(CAPABILITIES_GET)[RESULT])
                     val denied = it.call(COUNTER_ADD)[ERROR]!!.jsonObject
                     assertEquals(JsonPrimitive("FORBIDDEN"), denied[MESSAGE])
                 }
@@ -161,14 +163,18 @@ class AgentControlServerTest {
                     assertEquals(JsonNull, malformed["id"])
                     assertEquals(JsonPrimitive(-32700), malformed.getValue(ERROR).jsonObject["code"])
 
-                    val invalidCall = socket.exchange("""{"jsonrpc":"2.0","id":true,"method":"capabilities.get"}""")
+                    val batch = socket.exchange("[]")
+                    assertEquals(JsonNull, batch["id"])
+                    assertEquals(JsonPrimitive(-32600), batch.getValue(ERROR).jsonObject["code"])
+
+                    val invalidCall = socket.exchange("""{"jsonrpc":"2.0","id":true,"method":"$CAPABILITIES_GET"}""")
                     assertEquals(JsonNull, invalidCall["id"])
                     assertEquals(JsonPrimitive(-32600), invalidCall.getValue(ERROR).jsonObject["code"])
 
-                    val invalidParams = socket.exchange("""{"jsonrpc":"2.0","id":"p1","method":"capabilities.get","$PARAMS":[]}""")
+                    val invalidParams = socket.exchange("""{"jsonrpc":"2.0","id":"p1","method":"$CAPABILITIES_GET","$PARAMS":[]}""")
                     assertEquals(JsonPrimitive("p1"), invalidParams["id"])
                     assertEquals(JsonPrimitive(-32602), invalidParams.getValue(ERROR).jsonObject["code"])
-                    assertNotNull(socket.call("capabilities.get")[RESULT])
+                    assertNotNull(socket.call(CAPABILITIES_GET)[RESULT])
                 }
             } finally {
                 server.stop()
@@ -213,7 +219,7 @@ class AgentControlServerTest {
             try {
                 val active = requireNotNull(server.connection.value)
                 Socket(active.port, active.token).use { socket ->
-                    assertNotNull(socket.call("capabilities.get")[RESULT])
+                    assertNotNull(socket.call(CAPABILITIES_GET)[RESULT])
                     socket.closed.get(10, SECONDS)
                 }
                 assertNull(server.connection.value)

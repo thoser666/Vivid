@@ -298,7 +298,7 @@ internal class VividAgentOperations @Inject constructor(
 
 @Module
 @InstallIn(SingletonComponent::class)
-internal abstract class VividAgentModule {
+internal fun interface VividAgentModule {
     @Binds
-    abstract fun agentOperations(implementation: VividAgentOperations): AgentOperations
+    fun agentOperations(implementation: VividAgentOperations): AgentOperations
 }

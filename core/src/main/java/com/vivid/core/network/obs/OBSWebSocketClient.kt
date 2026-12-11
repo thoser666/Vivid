@@ -54,6 +54,7 @@ class OBSWebSocketClient @Inject constructor(
 ) {
     companion object {
         private const val OUTPUT_ACTIVE = "outputActive"
+        private const val CURRENT_PROGRAM_SCENE_NAME = "currentProgramSceneName"
         // General (1), Scenes (4), Inputs (8), Outputs (64), InputVolumeMeters (8192).
         const val EVENT_SUBSCRIPTION_MASK = 8192 + 64 + 8 + 4 + 1
 
@@ -141,16 +142,20 @@ class OBSWebSocketClient @Inject constructor(
     private suspend fun runConnection(url: String, password: String, expectedGeneration: Int) {
         try {
             httpClient.webSocket(urlString = url) { receiveMessages(password, expectedGeneration) }
-        } catch (t: Throwable) {
-            if (t !is CancellationException && generation.get() == expectedGeneration) {
-                Timber.e(t, "OBS WebSocket failure")
-            }
+        } catch (failure: Throwable) {
+            reportConnectionFailure(failure, expectedGeneration)
         } finally {
             if (generation.get() == expectedGeneration) {
                 session = null
                 _isConnected.value = false
                 resetState()
             }
+        }
+    }
+
+    private fun reportConnectionFailure(failure: Throwable, expectedGeneration: Int) {
+        if (failure !is CancellationException && generation.get() == expectedGeneration) {
+            Timber.e(failure, "OBS WebSocket failure")
         }
     }
 
@@ -251,7 +256,7 @@ class OBSWebSocketClient @Inject constructor(
                 val inputMuted = eventData.get("inputMuted")?.asBoolean ?: return
                 _muteStates.value = _muteStates.value + (inputName to inputMuted)
             }
-            "CurrentProgramSceneChanged" -> updateProgramScene(eventData, "currentProgramSceneName")
+            "CurrentProgramSceneChanged" -> updateProgramScene(eventData, CURRENT_PROGRAM_SCENE_NAME)
             "SceneListChanged" -> refreshScenes()
             "InputCreated", "InputRemoved", "InputNameChanged" -> refreshInputs()
             "StreamStateChanged" -> updateOutputActivity(eventData, recording = false)
@@ -310,7 +315,7 @@ class OBSWebSocketClient @Inject constructor(
         when (requestType) {
             RequestType.GetInputList.name -> parseInputList(responseData)
             RequestType.GetSceneList.name -> parseSceneList(responseData)
-            RequestType.GetCurrentProgramScene.name -> updateProgramScene(responseData, "currentProgramSceneName")
+            RequestType.GetCurrentProgramScene.name -> updateProgramScene(responseData, CURRENT_PROGRAM_SCENE_NAME)
             RequestType.GetInputMute.name, RequestType.ToggleInputMute.name -> parseInputMute(responseData)
             RequestType.SetInputMute.name -> Unit // Toggle/Get/Events halten den Flow aktuell
             RequestType.SetCurrentProgramScene.name -> updateProgramScene(responseData, "sceneName")
@@ -340,7 +345,7 @@ class OBSWebSocketClient @Inject constructor(
     }
 
     private fun parseSceneList(responseData: JsonObject) {
-        _currentProgramScene.value = responseData.get("currentProgramSceneName")?.asString
+        _currentProgramScene.value = responseData.get(CURRENT_PROGRAM_SCENE_NAME)?.asString
         val array = responseData.getAsJsonArray("scenes") ?: return
         _scenes.value = array.mapNotNull { it.asJsonObject.get("sceneName")?.asString }
     }
