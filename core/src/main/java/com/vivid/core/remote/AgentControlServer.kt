@@ -64,52 +64,82 @@ class AgentControlServer @Inject constructor(private val operations: Provider<Ag
     private var grant: Grant? = null
     private var expiration: Job? = null
 
-    suspend fun start(permissions: Set<AgentPermission>) = startSession(permissions, SESSION_MILLIS)
+    suspend fun start(permissions: Set<AgentPermission>) {
+        startSession(permissions, SESSION_MILLIS)
+    }
 
     internal suspend fun startSession(permissions: Set<AgentPermission>, lifetimeMillis: Long) = withContext(Dispatchers.IO) {
+        lifecycle.withLock { startLocked(permissions, lifetimeMillis) }
+    }
+
+    /** A local client may reuse or rotate only the session it opened. */
+    suspend fun openManagedSession(
+        permissions: Set<AgentPermission>,
+        previous: AgentConnection?,
+    ): AgentConnection? = withContext(Dispatchers.IO) {
         lifecycle.withLock {
+            val current = _connection.value
+            if (current != null && current !== previous) return@withLock null
+            if (current != null && current.permissions == permissions && grant?.isValid == true) {
+                return@withLock current
+            }
+            startLocked(permissions, SESSION_MILLIS)
+        }
+    }
+
+    suspend fun closeManagedSession(previous: AgentConnection?): Boolean = withContext(Dispatchers.IO) {
+        lifecycle.withLock {
+            val current = _connection.value
+            if (current != null && current !== previous) return@withLock false
             stopLocked()
-            val active = Grant(permissions.toSet(), lifetimeMillis)
-            val server = scope.embeddedServer(CIO, host = "127.0.0.1", port = 0) {
-                install(WebSockets) { maxFrameSize = MAX_MESSAGE_BYTES.toLong() }
-                routing {
-                    route(PATH) {
-                        intercept(ApplicationCallPipeline.Plugins) {
-                            val headers = call.request.headers
-                            if (headers[HttpHeaders.Origin] != null || !active.authorizes(headers[HttpHeaders.Authorization])) {
-                                call.respond(HttpStatusCode.Unauthorized)
-                                finish()
-                            }
+            true
+        }
+    }
+
+    private suspend fun startLocked(permissions: Set<AgentPermission>, lifetimeMillis: Long): AgentConnection {
+        stopLocked()
+        val active = Grant(permissions.toSet(), lifetimeMillis)
+        val server = scope.embeddedServer(CIO, host = "127.0.0.1", port = 0) {
+            install(WebSockets) { maxFrameSize = MAX_MESSAGE_BYTES.toLong() }
+            routing {
+                route(PATH) {
+                    intercept(ApplicationCallPipeline.Plugins) {
+                        val headers = call.request.headers
+                        if (headers[HttpHeaders.Origin] != null || !active.authorizes(headers[HttpHeaders.Authorization])) {
+                            call.respond(HttpStatusCode.Unauthorized)
+                            finish()
                         }
-                        webSocket {
-                            val peers = active.peers.incrementAndGet()
-                            try {
-                                if (peers <= MAX_CLIENTS) serve(active, operations.get())
-                            } finally {
-                                active.peers.decrementAndGet()
-                            }
+                    }
+                    webSocket {
+                        val peers = active.peers.incrementAndGet()
+                        try {
+                            if (peers <= MAX_CLIENTS) serve(active, operations.get())
+                        } finally {
+                            active.peers.decrementAndGet()
                         }
                     }
                 }
             }
-            var started = false
-            try {
-                server.startSuspend(wait = false)
-                val port = withTimeout(5_000) { server.engine.resolvedConnectors().single().port }
-                check(port > 0)
-                grant = active
-                listener = server
-                _connection.value = AgentConnection(port, active.token, active.permissions)
-                expiration = scope.launch {
-                    delay(lifetimeMillis)
-                    lifecycle.withLock { if (grant === active) stopLocked() }
-                }
-                started = true
-            } finally {
-                if (!started) withContext(NonCancellable) {
-                    active.scope.cancel()
-                    server.stopSuspend(gracePeriodMillis = 0, timeoutMillis = 500)
-                }
+        }
+        var started = false
+        try {
+            server.startSuspend(wait = false)
+            val port = withTimeout(5_000) { server.engine.resolvedConnectors().single().port }
+            check(port > 0)
+            grant = active
+            listener = server
+            val connection = AgentConnection(port, active.token, active.permissions)
+            _connection.value = connection
+            expiration = scope.launch {
+                delay(lifetimeMillis)
+                lifecycle.withLock { if (grant === active) stopLocked() }
+            }
+            started = true
+            return connection
+        } finally {
+            if (!started) withContext(NonCancellable) {
+                active.scope.cancel()
+                server.stopSuspend(gracePeriodMillis = 0, timeoutMillis = 500)
             }
         }
     }

@@ -8,14 +8,80 @@ import getpass
 import json
 import mimetypes
 from pathlib import Path
+import shlex
 import subprocess
 import sys
+import time
 from uuid import uuid4
+
+
+DEBUG_APPS = ("com.vivid.foss.debug", "com.vivid.debug")
+SCOPES = ("READ", "CONFIGURE", "LIVE", "OBS", "CREDENTIALS", "DIAGNOSTICS")
+
+
+def adb_command(device):
+    return ["adb", "-s", device] if device else ["adb"]
+
+
+def debug_session(device, package, scopes, foreground=False, action="open"):
+    adb = adb_command(device)
+    request_id = uuid4().hex
+    directory = "cache/vivid-agent-adb"
+    request = f"{directory}/request-{request_id}.json"
+    response = f"{directory}/response-{request_id}.json"
+    temporary = request + ".tmp"
+
+    def app_shell(script, input_text=""):
+        return subprocess.run(
+            [*adb, "shell", "-T", shlex.join(["run-as", package, "sh", "-c", script])],
+            input=input_text, capture_output=True, text=True, timeout=15,
+        )
+
+    def checked_app_shell(script, input_text=""):
+        result = app_shell(script, input_text)
+        if result.returncode:
+            raise RuntimeError(result.stderr.strip() or f"Could not access the private data for {package}.")
+        return result.stdout
+
+    running = subprocess.run(
+        [*adb, "shell", "pidof", package], stdin=subprocess.DEVNULL, capture_output=True, timeout=10,
+    )
+    if running.returncode and action == "close":
+        checked_app_shell("true")
+        return {"revoked": True}
+    try:
+        checked_app_shell(
+            f"umask 077; mkdir -p {directory} && cat > {temporary} && mv {temporary} {request}",
+            input_text=json.dumps({"action": action, "scopes": scopes}),
+        )
+        if action == "open" and (foreground or running.returncode):
+            launch = subprocess.run(
+                [*adb, "shell", "am", "start", "-W", "-n",
+                 f"{package}/com.vivid.irlbroadcaster.MainActivity"],
+                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=25,
+            )
+            if launch.returncode or "Status: ok" not in launch.stdout:
+                raise RuntimeError(f"Android could not open {package}.")
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            text = checked_app_shell(f"if test -f {response}; then cat {response}; fi")
+            if text:
+                result = json.loads(text)
+                if "error" in result:
+                    raise RuntimeError(result["error"])
+                return result
+            time.sleep(0.25)
+        raise RuntimeError(f"{package} did not answer the ADB request. Use a build with debug agent control.")
+    finally:
+        try:
+            app_shell(f"rm -f {request} {response} {temporary} {response}.tmp")
+        except (OSError, subprocess.SubprocessError):
+            pass
 
 
 @contextmanager
 def forward(device, device_port):
-    adb = ["adb", "-s", device] if device else ["adb"]
+    adb = adb_command(device)
     result = subprocess.run(
         [*adb, "forward", "tcp:0", f"tcp:{device_port}"],
         check=True,
@@ -66,11 +132,16 @@ def output(value):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", help="ADB device serial when several devices are connected")
-    parser.add_argument("--device-port", required=True, type=int, help="USB port shown in Vivid")
+    transport = parser.add_mutually_exclusive_group(required=True)
+    transport.add_argument("--device-port", type=int, help="USB port shown in Vivid")
+    transport.add_argument("--debug-app", choices=DEBUG_APPS, help="open a session through an authorized ADB shell")
     parser.add_argument("--token-file", type=Path, help="read the session token from a local file")
+    parser.add_argument("--scope", choices=SCOPES, action="append", help="restrict a debug session to selected scopes")
+    parser.add_argument("--foreground", action="store_true", help="bring the debug app to the foreground before the call")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("capabilities")
     commands.add_parser("watch")
+    commands.add_parser("revoke", help="close the session opened with --debug-app")
     call = commands.add_parser("call")
     call.add_argument("method")
     parameters = call.add_mutually_exclusive_group()
@@ -80,17 +151,35 @@ def main():
     media = commands.add_parser("upload")
     media.add_argument("file", type=Path)
     args = parser.parse_args()
-    if not 1 <= args.device_port <= 65535:
+    if args.device_port is not None and not 1 <= args.device_port <= 65535:
         parser.error("--device-port must be between 1 and 65535")
+    if args.debug_app and args.token_file:
+        parser.error("--token-file is only for manually paired sessions")
+    if not args.debug_app and (args.scope or args.foreground or args.command == "revoke"):
+        parser.error("--scope, --foreground and revoke require --debug-app")
+    if args.command == "revoke":
+        try:
+            output(debug_session(args.device, args.debug_app, (), action="close"))
+            return 0
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+            print(error, file=sys.stderr)
+            return 1
     try:
         import websocket
     except ImportError:
         parser.exit(1, "Install the Python websocket-client package to use vividctl.\n")
     try:
-        token = args.token_file.read_text().strip() if args.token_file else getpass.getpass("Vivid session token: ")
-        if not token or any(char.isspace() for char in token):
+        if args.debug_app:
+            session = debug_session(args.device, args.debug_app, args.scope or SCOPES, args.foreground)
+            device_port, token = session.get("port"), session.get("token")
+            if type(device_port) is not int or not 1 <= device_port <= 65535:
+                raise ValueError("Invalid session port")
+        else:
+            device_port = args.device_port
+            token = args.token_file.read_text().strip() if args.token_file else getpass.getpass("Vivid session token: ")
+        if not isinstance(token, str) or not token or any(char.isspace() for char in token):
             raise ValueError("Invalid session token")
-        with forward(args.device, args.device_port) as local_port:
+        with forward(args.device, device_port) as local_port:
             socket = websocket.create_connection(
                 f"ws://127.0.0.1:{local_port}/api/v1/ws",
                 header={"Authorization": f"Bearer {token}"},
@@ -132,7 +221,7 @@ def main():
     except websocket.WebSocketException:
         print("WebSocket session failed. Check the device port, token and session status.", file=sys.stderr)
         return 1
-    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
         print(error, file=sys.stderr)
         return 1
     return 0

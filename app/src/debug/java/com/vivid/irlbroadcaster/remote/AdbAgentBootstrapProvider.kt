@@ -1,0 +1,149 @@
+package com.vivid.irlbroadcaster.remote
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.net.Uri
+import android.os.FileObserver
+import android.os.Handler
+import android.os.Looper
+import com.vivid.core.remote.AgentConnection
+import com.vivid.core.remote.AgentControlServer
+import com.vivid.core.remote.AgentPermission
+import com.vivid.irlbroadcaster.CrashSafeModeState
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/** Runs in debug builds. An authorized ADB shell writes requests via run-as. */
+class AdbAgentBootstrapProvider : ContentProvider() {
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface Dependencies {
+        fun agentControlServer(): AgentControlServer
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val pending = Channel<String>(Channel.BUFFERED)
+    private lateinit var observer: FileObserver
+    private var owned: AgentConnection? = null
+
+    override fun onCreate(): Boolean {
+        val application = context?.applicationContext ?: return false
+        // Providers are initialized before Application.onCreate and its safe-mode check.
+        Handler(Looper.getMainLooper()).post {
+            val directory = File(application.cacheDir, "vivid-agent-adb")
+            if (!directory.isDirectory && !directory.mkdirs()) return@post
+            val server = EntryPointAccessors.fromApplication(application, Dependencies::class.java).agentControlServer()
+            startWatching(directory, server)
+        }
+        return true
+    }
+
+    @Suppress("DEPRECATION") // The File constructor is available from API 29.
+    private fun startWatching(directory: File, server: AgentControlServer) {
+        observer = object : FileObserver(directory.path, MOVED_TO) {
+            override fun onEvent(event: Int, path: String?) {
+                if (path != null && REQUEST.matches(path)) pending.trySend(path)
+            }
+        }
+        observer.startWatching()
+        scope.launch {
+            directory.list().orEmpty().filter(REQUEST::matches).forEach { handle(directory, it, server) }
+            for (name in pending) handle(directory, name, server)
+        }
+    }
+
+    private suspend fun handle(directory: File, name: String, server: AgentControlServer) {
+        val request = File(directory, name)
+        if (!request.isFile) return
+        val cutoff = System.currentTimeMillis() - MAX_AGE_MILLIS
+        val response = try {
+            if (request.lastModified() < cutoff || request.length() !in 1..MAX_REQUEST_BYTES) {
+                errorReply("INVALID_REQUEST")
+            } else {
+                val data = Json.parseToJsonElement(request.readText()) as? JsonObject
+                    ?: throw IllegalArgumentException()
+                exchange(data, server)
+            }
+        } catch (_: TimeoutCancellationException) {
+            errorReply("BOOTSTRAP_FAILED")
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: IllegalArgumentException) {
+            errorReply("INVALID_REQUEST")
+        } catch (_: Exception) {
+            errorReply("BOOTSTRAP_FAILED")
+        } finally {
+            request.delete()
+        }
+        runCatching {
+            directory.listFiles().orEmpty().filter {
+                (RESPONSE.matches(it.name) || it.name.endsWith(".tmp")) && it.lastModified() < cutoff
+            }.forEach { it.delete() }
+            val reply = File(directory, name.replaceFirst("request-", "response-"))
+            val temporary = File(directory, reply.name + ".tmp")
+            temporary.writeText(response.toString())
+            if (!temporary.renameTo(reply)) temporary.delete()
+        }
+    }
+
+    private suspend fun exchange(data: JsonObject, server: AgentControlServer): JsonObject {
+        if (CrashSafeModeState.active) return errorReply("SAFE_MODE")
+        return when ((data["action"] as? JsonPrimitive)?.content) {
+            "open" -> {
+                val requested = data["scopes"] as? JsonArray ?: return errorReply("INVALID_REQUEST")
+                val permissions = requested.map {
+                    val name = (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content
+                        ?: throw IllegalArgumentException()
+                    AgentPermission.valueOf(name)
+                }.toSet()
+                if (permissions.isEmpty()) return errorReply("INVALID_REQUEST")
+                val connection = server.openManagedSession(permissions, owned)
+                    ?: return errorReply("SESSION_IN_USE")
+                owned = connection
+                buildJsonObject {
+                    put("port", connection.port)
+                    put("token", connection.token)
+                }
+            }
+            "close" -> {
+                if (!server.closeManagedSession(owned)) return errorReply("SESSION_IN_USE")
+                owned = null
+                buildJsonObject { put("revoked", true) }
+            }
+            else -> errorReply("INVALID_REQUEST")
+        }
+    }
+
+    private fun errorReply(reason: String) = buildJsonObject { put("error", reason) }
+
+    override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
+        selectionArgs: Array<out String>?, sortOrder: String?): Cursor? = null
+    override fun getType(uri: Uri): String? = null
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+
+    private companion object {
+        val REQUEST = Regex("request-[0-9a-f]{32}\\.json")
+        val RESPONSE = Regex("response-[0-9a-f]{32}\\.json")
+        const val MAX_REQUEST_BYTES = 1_024L
+        const val MAX_AGE_MILLIS = 60_000L
+    }
+}

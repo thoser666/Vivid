@@ -25,6 +25,19 @@ python3 scripts/vividctl.py --device-port <port> watch
 
 `--device` wählt bei mehreren ADB-Geräten die Seriennummer aus. Die Befehle leiten einen freien Host-Port weiter und entfernen die Weiterleitung am Ende. Über `--params-file -` liest `call` Parameter aus stdin. Schlüssel, Passwörter und Tokens können so übergeben werden, ohne sie als Prozessargumente zu hinterlegen. `upload <Datei>` liefert eine Medien-ID für Bild- und Videoquellen. Für eine explizit wiederholbare Live-Aktion kann der Client mit `--operation-id` denselben Bezeichner erneut verwenden.
 
+### Automatisierung über ADB im Debug-Build
+
+Auf einem bereits autorisierten Testgerät öffnet `vividctl --debug-app` die Sitzung ohne Bedienung der Kopplungsseite. Der Client schreibt seine Anfrage mit Androids `run-as` in den privaten App-Cache und liest dort Port und Token. Der Debug-Einstiegspunkt ist Teil der Standard- und FOSS-Debug-Builds. Der Client startet die App beim ersten Zugriff und holt sie bei Bedarf ausdrücklich mit `--foreground` nach vorn. Android verwaltet weiterhin die Freigaben für USB-Debugging, Installation, Systemberechtigungen und Bildschirmaufnahme. [Android `run-as`](https://android.googlesource.com/platform/system/core/+/refs/heads/main/run-as/run-as.cpp).
+
+```bash
+python3 scripts/vividctl.py --debug-app com.vivid.foss.debug capabilities
+python3 scripts/vividctl.py --debug-app com.vivid.debug --foreground call stream.preflight
+python3 scripts/vividctl.py --debug-app com.vivid.debug --scope READ call app.info
+python3 scripts/vividctl.py --debug-app com.vivid.debug revoke
+```
+
+Standardmäßig erhält der autorisierte Debug-Client alle Agentenrechte. Wiederholte `--scope`-Optionen beschränken sie. Weitere Befehle mit denselben Rechten verwenden die gültige Debug-Sitzung weiter und beziehen nach Ablauf eine neue. Eine manuell gekoppelte Sitzung bleibt unter Kontrolle der Android-Oberfläche.
+
 ## Bedienumfang
 
 Der Methodenkatalog liefert die aufrufbaren Methoden, ihre Parameter und die Rechte der aktuellen Sitzung.

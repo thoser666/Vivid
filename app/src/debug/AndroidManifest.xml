@@ -21,6 +21,11 @@
         tools:ignore="ProtectedPermissions" />
 
     <application>
+        <provider
+            android:name=".irlbroadcaster.remote.AdbAgentBootstrapProvider"
+            android:authorities="${applicationId}.adb-agent"
+            android:exported="false" />
+
         <!-- WHIP P0-Geraetesmoke (docs/whip-spike.md §11.8): Debug-only Einstiegspunkt
              für WHIPIngestProbe.sdkSmoke — kein Launcher-Intent-Filter, kein Produktivpfad;
              Start via `adb shell am start -n com.vivid.debug/com.vivid.irlbroadcaster.WhipSmokeActivity`. -->

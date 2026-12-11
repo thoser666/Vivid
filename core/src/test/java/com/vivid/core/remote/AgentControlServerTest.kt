@@ -9,9 +9,13 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import java.net.URI
@@ -28,6 +32,37 @@ import kotlin.time.Duration.Companion.seconds
 
 @Timeout(30)
 class AgentControlServerTest {
+    @Test
+    fun managedSessionsReuseTheirOwnGrantAndLeaveManualPairingAlone() {
+        val server = AgentControlServer { Stub() }
+        val read = setOf(AgentPermission.READ)
+        val live = read + AgentPermission.LIVE
+        runTest(timeout = 20.seconds) {
+            try {
+                server.start(read)
+                val manual = requireNotNull(server.connection.value)
+                assertNull(server.openManagedSession(live, previous = null))
+                assertFalse(server.closeManagedSession(previous = null))
+                assertSame(manual, server.connection.value)
+                server.stop()
+
+                val first = requireNotNull(server.openManagedSession(read, previous = null))
+                assertSame(first, server.openManagedSession(read, previous = first))
+                val next = requireNotNull(server.openManagedSession(live, previous = first))
+                assertNotEquals(first.token, next.token)
+                assertFalse(server.closeManagedSession(previous = first))
+                Socket(next.port, next.token).use {
+                    assertNotNull(it.call("counter.add")["result"])
+                    assertTrue(server.closeManagedSession(previous = next))
+                    it.closed.get(5, SECONDS)
+                }
+                assertNull(server.connection.value)
+            } finally {
+                server.stop()
+            }
+        }
+    }
+
     @Test
     fun upgradeRequiresAuthorizationAndRejectsOrigin() {
         val server = AgentControlServer { Stub() }
