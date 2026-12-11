@@ -3,6 +3,7 @@ package com.vivid.core.remote
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonArray
@@ -139,6 +140,33 @@ class AgentControlServerTest {
     }
 
     @Test
+    fun invalidRequestsReturnProtocolErrorsAndKeepTheConnectionUsable() {
+        val server = AgentControlServer { Stub() }
+        runTest(timeout = 20.seconds) {
+            server.start(setOf(AgentPermission.READ))
+            try {
+                val connection = requireNotNull(server.connection.value)
+                Socket(connection.port, connection.token).use { socket ->
+                    val malformed = socket.exchange("{")
+                    assertEquals(JsonNull, malformed["id"])
+                    assertEquals(JsonPrimitive(-32700), malformed.getValue("error").jsonObject["code"])
+
+                    val invalidCall = socket.exchange("""{"jsonrpc":"2.0","id":true,"method":"capabilities.get"}""")
+                    assertEquals(JsonNull, invalidCall["id"])
+                    assertEquals(JsonPrimitive(-32600), invalidCall.getValue("error").jsonObject["code"])
+
+                    val invalidParams = socket.exchange("""{"jsonrpc":"2.0","id":"p1","method":"capabilities.get","params":[]}""")
+                    assertEquals(JsonPrimitive("p1"), invalidParams["id"])
+                    assertEquals(JsonPrimitive(-32602), invalidParams.getValue("error").jsonObject["code"])
+                    assertNotNull(socket.call("capabilities.get")["result"])
+                }
+            } finally {
+                server.stop()
+            }
+        }
+    }
+
+    @Test
     fun subscriptionAndDeduplicationSurviveReconnectUntilRevocation() {
         val service = Stub()
         val server = AgentControlServer { service }
@@ -264,6 +292,11 @@ class AgentControlServerTest {
         fun call(method: String, params: JsonObject = JsonObject(emptyMap())): JsonObject {
             send(method, params)
             return requireNotNull(messages.poll(5, SECONDS)) { "No response to " + method }
+        }
+
+        fun exchange(text: String): JsonObject {
+            socket.sendText(text, true).get(5, SECONDS)
+            return requireNotNull(messages.poll(5, SECONDS)) { "No response to request" }
         }
 
         fun send(method: String, params: JsonObject) {

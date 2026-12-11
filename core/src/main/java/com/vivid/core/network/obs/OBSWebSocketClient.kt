@@ -133,27 +133,32 @@ class OBSWebSocketClient @Inject constructor(
     fun connect(password: String, ip: String, port: Int, useTls: Boolean = false) {
         disconnect()
         val generationNow = generation.get()
-        connectionJob = scope.launch {
-            try {
-                httpClient.webSocket(urlString = buildObsWebSocketUrl(ip, port, useTls)) {
-                    if (generation.get() != generationNow) return@webSocket
-                    session = this
-                    for (frame in incoming) {
-                        if (generation.get() != generationNow) break
-                        if (frame is Frame.Text) handleMessage(frame.readText(), password)
-                    }
-                }
-            } catch (t: Throwable) {
-                if (t !is CancellationException && generation.get() == generationNow) {
-                    Timber.e(t, "OBS WebSocket failure")
-                }
-            } finally {
-                if (generation.get() == generationNow) {
-                    session = null
-                    _isConnected.value = false
-                    resetState()
-                }
+        val url = buildObsWebSocketUrl(ip, port, useTls)
+        connectionJob = scope.launch { runConnection(url, password, generationNow) }
+    }
+
+    private suspend fun runConnection(url: String, password: String, expectedGeneration: Int) {
+        try {
+            httpClient.webSocket(urlString = url) { receiveMessages(password, expectedGeneration) }
+        } catch (t: Throwable) {
+            if (t !is CancellationException && generation.get() == expectedGeneration) {
+                Timber.e(t, "OBS WebSocket failure")
             }
+        } finally {
+            if (generation.get() == expectedGeneration) {
+                session = null
+                _isConnected.value = false
+                resetState()
+            }
+        }
+    }
+
+    private suspend fun DefaultClientWebSocketSession.receiveMessages(password: String, expectedGeneration: Int) {
+        if (generation.get() != expectedGeneration) return
+        session = this
+        for (frame in incoming) {
+            if (generation.get() != expectedGeneration) break
+            if (frame is Frame.Text) handleMessage(frame.readText(), password)
         }
     }
 

@@ -127,8 +127,8 @@ internal class AgentScenes @Inject constructor(
                 val old = original?.sources?.find { it.id == source.id && it.type == source.type }
                 val locator = when {
                     source.locator == "local" && old != null -> old.locator
-                    source.locator.startsWith("asset:") -> media.resolve(
-                        source.locator.removePrefix("asset:"), source.type == SceneSourceType.VIDEO,
+                    source.locator.startsWith(ASSET_PREFIX) -> media.resolve(
+                        source.locator.removePrefix(ASSET_PREFIX), source.type == SceneSourceType.VIDEO,
                     )
                     else -> throw IllegalArgumentException()
                 }
@@ -178,7 +178,7 @@ internal class AgentScenes @Inject constructor(
             val sanitized = graph.copy(sources = graph.sources.map { source ->
                 when (source.type) {
                     SceneSourceType.IMAGE, SceneSourceType.VIDEO -> source.copy(
-                        locator = media.publicId(source.locator)?.let { "asset:" + it } ?: "local",
+                        locator = media.publicId(source.locator)?.let { ASSET_PREFIX + it } ?: "local",
                     )
                     else -> source
                 }
@@ -205,6 +205,7 @@ internal class AgentScenes @Inject constructor(
     private fun encodeWidget(widget: StreamWidget) = json.encodeToJsonElement(StreamWidget.serializer(), widget) as JsonObject
 
     private companion object {
+        const val ASSET_PREFIX = "asset:"
         val json = Json { encodeDefaults = true }
         val sceneFields = setOf("name", "enabled", "cameraId", "widgets", "videoSource", "composition")
         val widgetFields = setOf("name", "enabled", "type", "configuration")

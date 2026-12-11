@@ -177,76 +177,113 @@ class AgentControlServer @Inject constructor(private val operations: Provider<Ag
             for (frame in incoming) {
                 if (!active.isValid) break
                 val text = (frame as? Frame.Text)?.takeIf { it.data.size <= MAX_MESSAGE_BYTES }?.readText() ?: break
-                val message = try {
-                    Json.parseToJsonElement(text)
-                } catch (_: IllegalArgumentException) {
-                    send(Frame.Text(error(JsonNull, "PARSE_ERROR", -32700).toString()))
-                    continue
-                }
-                val request = message as? JsonObject
-                val id = request?.get("id") as? JsonPrimitive
-                val method = (request?.get("method") as? JsonPrimitive)?.takeIf { it.isString }?.content
-                val validId = id?.takeUnless { it === JsonNull || !it.isString && it.booleanOrNull != null }
-                if (request?.get("jsonrpc") != JsonPrimitive("2.0") || method == null || validId == null) {
-                    send(Frame.Text(error(validId ?: JsonNull, "INVALID_REQUEST", -32600).toString()))
-                    continue
-                }
-                val rawParams = request["params"]
-                val params = (rawParams as? JsonObject) ?: JsonObject(emptyMap())
-                val response = try {
-                    if (rawParams != null && rawParams !is JsonObject) throw AgentFailure("INVALID_PARAMS", -32602)
-                    val result = when (method) {
-                        "capabilities.get" -> service.capabilities(active.permissions)
-                        "events.subscribe" -> {
-                            if (AgentPermission.READ !in active.permissions) throw AgentFailure("FORBIDDEN")
-                            events?.cancel()
-                            val snapshots = service.state(active.permissions).buffer(1).produceIn(this)
-                            var sequence = 0L
-                            val baseline = withTimeout(5_000) { snapshots.receive() }
-                            if (!active.isValid) {
-                                snapshots.cancel()
-                                break
-                            }
-                            send(Frame.Text(success(validId, sequenced(sequence, baseline)).toString()))
-                            events = launch {
-                                try {
-                                    for (value in snapshots) {
-                                        if (!active.isValid) break
-                                        send(Frame.Text(buildJsonObject {
-                                            put("jsonrpc", "2.0")
-                                            put("method", "state.changed")
-                                            put("params", sequenced(++sequence, value))
-                                        }.toString()))
-                                    }
-                                } finally {
-                                    snapshots.cancel()
-                                }
-                            }
-                            continue
-                        }
-                        else -> {
-                            val operation = service.methods[method] ?: throw AgentFailure("METHOD_NOT_FOUND", -32601)
-                            if (operation.permission !in active.permissions) throw AgentFailure("FORBIDDEN")
-                            active.execute(method, operation, params)
-                        }
+                val response = handleRequest(text) { request ->
+                    if (request.method == "events.subscribe") {
+                        events?.cancel()
+                        events = subscribeToEvents(this@coroutineScope, active, service, request.id)
+                        null // The subscription sends its snapshot before launching notifications.
+                    } else {
+                        invokeMethod(active, service, request)
                     }
-                    success(validId, result)
-                } catch (failure: AgentFailure) {
-                    error(validId, failure.reason, failure.code)
-                } catch (_: IllegalArgumentException) {
-                    error(validId, "INVALID_PARAMS", -32602)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    error(validId, "OPERATION_FAILED", -32603)
                 }
-                val packet = response.toString()
-                if (active.isValid) send(Frame.Text(if (packet.toByteArray().size <= MAX_MESSAGE_BYTES) packet
-                    else error(validId, "RESPONSE_TOO_LARGE", -32000).toString()))
+                if (response != null) sendResponse(active, response)
             }
         } finally {
             events?.cancel()
         }
+    }
+
+    private data class RpcRequest(val id: JsonPrimitive, val method: String, val params: JsonObject)
+
+    private class RequestRejected(val id: JsonPrimitive, val reason: String, val code: Int) :
+        IllegalArgumentException(reason)
+
+    private fun parseRequest(text: String): RpcRequest {
+        val message = try {
+            Json.parseToJsonElement(text) as? JsonObject
+        } catch (_: IllegalArgumentException) {
+            throw RequestRejected(JsonNull, "PARSE_ERROR", -32700)
+        }
+        val id = (message?.get("id") as? JsonPrimitive)?.takeUnless {
+            it === JsonNull || !it.isString && it.booleanOrNull != null
+        }
+        val method = (message?.get("method") as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if (message?.get("jsonrpc") != JsonPrimitive("2.0") || method == null || id == null) {
+            throw RequestRejected(id ?: JsonNull, "INVALID_REQUEST", -32600)
+        }
+        val params = when (val value = message["params"]) {
+            null -> JsonObject(emptyMap())
+            is JsonObject -> value
+            else -> throw RequestRejected(id, "INVALID_PARAMS", -32602)
+        }
+        return RpcRequest(id, method, params)
+    }
+
+    private suspend fun handleRequest(text: String, execute: suspend (RpcRequest) -> JsonElement?): JsonObject? {
+        val request = try {
+            parseRequest(text)
+        } catch (failure: RequestRejected) {
+            return error(failure.id, failure.reason, failure.code)
+        }
+        return try {
+            execute(request)?.let { success(request.id, it) }
+        } catch (failure: AgentFailure) {
+            error(request.id, failure.reason, failure.code)
+        } catch (_: IllegalArgumentException) {
+            error(request.id, "INVALID_PARAMS", -32602)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            error(request.id, "OPERATION_FAILED", -32603)
+        }
+    }
+
+    private suspend fun invokeMethod(active: Grant, service: AgentOperations, request: RpcRequest): JsonElement {
+        if (request.method == "capabilities.get") return service.capabilities(active.permissions)
+        val operation = service.methods[request.method] ?: throw AgentFailure("METHOD_NOT_FOUND", -32601)
+        if (operation.permission !in active.permissions) throw AgentFailure("FORBIDDEN")
+        return active.execute(request.method, operation, request.params)
+    }
+
+    private suspend fun DefaultWebSocketServerSession.subscribeToEvents(
+        connectionScope: CoroutineScope,
+        active: Grant,
+        service: AgentOperations,
+        id: JsonPrimitive,
+    ): Job? {
+        if (AgentPermission.READ !in active.permissions) throw AgentFailure("FORBIDDEN")
+        val snapshots = service.state(active.permissions).buffer(1).produceIn(connectionScope)
+        try {
+            val baseline = withTimeout(5_000) { snapshots.receive() }
+            if (!active.isValid) {
+                snapshots.cancel()
+                return null
+            }
+            send(Frame.Text(success(id, sequenced(0, baseline)).toString()))
+        } catch (failure: Exception) {
+            snapshots.cancel()
+            throw failure
+        }
+        return connectionScope.launch {
+            var sequence = 0L
+            for (value in snapshots) {
+                if (!active.isValid) break
+                val notification = buildJsonObject {
+                    put("jsonrpc", "2.0")
+                    put("method", "state.changed")
+                    put("params", sequenced(++sequence, value))
+                }
+                send(Frame.Text(notification.toString()))
+            }
+        }.also { updates -> updates.invokeOnCompletion { snapshots.cancel() } }
+    }
+
+    private suspend fun DefaultWebSocketServerSession.sendResponse(active: Grant, response: JsonObject) {
+        if (!active.isValid) return
+        val packet = response.toString()
+        val text = if (packet.toByteArray().size <= MAX_MESSAGE_BYTES) packet
+            else error(response.getValue("id") as JsonPrimitive, "RESPONSE_TOO_LARGE", -32000).toString()
+        send(Frame.Text(text))
     }
 
     private class Grant(val permissions: Set<AgentPermission>, lifetimeMillis: Long) {
