@@ -13,6 +13,9 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
+private const val ALLOWED = "allowed"
+private const val INPUT_SCHEMA = "inputSchema"
+
 enum class AgentPermission { READ, CONFIGURE, LIVE, OBS, CREDENTIALS, DIAGNOSTICS, PREVIEW }
 
 class AgentFailure(val reason: String, val code: Int = -32000) : RuntimeException(reason)
@@ -60,18 +63,18 @@ interface AgentOperations {
         put("permissions", JsonArray(permissions.sortedBy { it.ordinal }.map { JsonPrimitive(it.name) }))
         put("methods", buildJsonObject {
             val emptyInput = controlInputSchema(JsonObject(emptyMap()), emptySet())
-            put("capabilities.get", buildJsonObject { put("allowed", true); put("inputSchema", emptyInput) })
+            put("capabilities.get", buildJsonObject { put(ALLOWED, true); put(INPUT_SCHEMA, emptyInput) })
             put("events.subscribe", buildJsonObject {
                 put("permission", AgentPermission.READ.name)
-                put("allowed", AgentPermission.READ in permissions)
-                put("inputSchema", emptyInput)
+                put(ALLOWED, AgentPermission.READ in permissions)
+                put(INPUT_SCHEMA, emptyInput)
             })
             for ((name, method) in methods) {
                 put(name, buildJsonObject {
                     put("permission", method.permission.name)
-                    put("allowed", method.permission in permissions)
+                    put(ALLOWED, method.permission in permissions)
                     put("params", method.fields)
-                    put("inputSchema", controlInputSchema(method.fields, method.optionalFields))
+                    put(INPUT_SCHEMA, controlInputSchema(method.fields, method.optionalFields))
                 })
             }
         })

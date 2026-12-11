@@ -32,6 +32,15 @@ import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
 
+private const val CHANGES = "changes"
+private const val COUNTER_ADD = "counter.add"
+private const val ERROR = "error"
+private const val MESSAGE = "message"
+private const val PARAMS = "params"
+private const val RESULT = "result"
+private const val STREAM_KEY = "streamKey"
+private const val VIDEO_FPS = "videoFps"
+
 @Timeout(30)
 class AgentControlServerTest {
     @Test
@@ -39,10 +48,10 @@ class AgentControlServerTest {
         val fields = buildJsonObject {
             put("id", "string|null")
             put("expectedRevision", "revision")
-            put("changes", buildJsonObject {
-                put("fields", JsonArray(listOf(JsonPrimitive("streamKey"), JsonPrimitive("videoFps"))))
-                put("writeOnly", JsonArray(listOf(JsonPrimitive("streamKey"))))
-                put("videoFps", JsonArray(listOf(JsonPrimitive(30), JsonPrimitive(60))))
+            put(CHANGES, buildJsonObject {
+                put("fields", JsonArray(listOf(JsonPrimitive(STREAM_KEY), JsonPrimitive(VIDEO_FPS))))
+                put("writeOnly", JsonArray(listOf(JsonPrimitive(STREAM_KEY))))
+                put(VIDEO_FPS, JsonArray(listOf(JsonPrimitive(30), JsonPrimitive(60))))
             })
         }
         val action = AgentMethod(AgentPermission.CONFIGURE, fields, optionalFields = setOf("id")) { JsonPrimitive(true) }
@@ -52,14 +61,14 @@ class AgentControlServerTest {
         }.capabilities(setOf(AgentPermission.READ))
         val tool = catalog.getValue("methods").jsonObject.getValue("profiles.save").jsonObject
         assertEquals(JsonPrimitive(false), tool["allowed"])
-        assertEquals(fields, tool["params"])
+        assertEquals(fields, tool[PARAMS])
         val schema = tool.getValue("inputSchema").jsonObject
-        assertEquals(JsonArray(listOf(JsonPrimitive("expectedRevision"), JsonPrimitive("changes"))), schema["required"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("expectedRevision"), JsonPrimitive(CHANGES))), schema["required"])
         val props = schema.getValue("properties").jsonObject
         assertEquals(JsonArray(listOf(JsonPrimitive("string"), JsonPrimitive("null"))), props.getValue("id").jsonObject["type"])
-        val profile = props.getValue("changes").jsonObject.getValue("properties").jsonObject
-        assertEquals(JsonPrimitive(true), profile.getValue("streamKey").jsonObject["writeOnly"])
-        assertEquals(JsonArray(listOf(JsonPrimitive(30), JsonPrimitive(60))), profile.getValue("videoFps").jsonObject["enum"])
+        val profile = props.getValue(CHANGES).jsonObject.getValue("properties").jsonObject
+        assertEquals(JsonPrimitive(true), profile.getValue(STREAM_KEY).jsonObject["writeOnly"])
+        assertEquals(JsonArray(listOf(JsonPrimitive(30), JsonPrimitive(60))), profile.getValue(VIDEO_FPS).jsonObject["enum"])
     }
 
     @Test
@@ -77,12 +86,13 @@ class AgentControlServerTest {
                 server.stop()
 
                 val first = requireNotNull(server.openManagedSession(read, previous = null))
+                assertFalse(first.toString().contains(first.token))
                 assertSame(first, server.openManagedSession(read, previous = first))
                 val next = requireNotNull(server.openManagedSession(live, previous = first))
                 assertNotEquals(first.token, next.token)
                 assertFalse(server.closeManagedSession(previous = first))
                 Socket(next.port, next.token).use {
-                    assertNotNull(it.call("counter.add")["result"])
+                    assertNotNull(it.call(COUNTER_ADD)[RESULT])
                     assertTrue(server.closeManagedSession(previous = next))
                     it.closed.get(5, SECONDS)
                 }
@@ -129,9 +139,9 @@ class AgentControlServerTest {
                     assertEquals(401, error.response.statusCode())
                 }
                 Socket(connection.port, connection.token).use {
-                    assertNotNull(it.call("capabilities.get")["result"])
-                    val denied = it.call("counter.add")["error"]!!.jsonObject
-                    assertEquals(JsonPrimitive("FORBIDDEN"), denied["message"])
+                    assertNotNull(it.call("capabilities.get")[RESULT])
+                    val denied = it.call(COUNTER_ADD)[ERROR]!!.jsonObject
+                    assertEquals(JsonPrimitive("FORBIDDEN"), denied[MESSAGE])
                 }
             } finally {
                 server.stop()
@@ -149,16 +159,16 @@ class AgentControlServerTest {
                 Socket(connection.port, connection.token).use { socket ->
                     val malformed = socket.exchange("{")
                     assertEquals(JsonNull, malformed["id"])
-                    assertEquals(JsonPrimitive(-32700), malformed.getValue("error").jsonObject["code"])
+                    assertEquals(JsonPrimitive(-32700), malformed.getValue(ERROR).jsonObject["code"])
 
                     val invalidCall = socket.exchange("""{"jsonrpc":"2.0","id":true,"method":"capabilities.get"}""")
                     assertEquals(JsonNull, invalidCall["id"])
-                    assertEquals(JsonPrimitive(-32600), invalidCall.getValue("error").jsonObject["code"])
+                    assertEquals(JsonPrimitive(-32600), invalidCall.getValue(ERROR).jsonObject["code"])
 
-                    val invalidParams = socket.exchange("""{"jsonrpc":"2.0","id":"p1","method":"capabilities.get","params":[]}""")
+                    val invalidParams = socket.exchange("""{"jsonrpc":"2.0","id":"p1","method":"capabilities.get","$PARAMS":[]}""")
                     assertEquals(JsonPrimitive("p1"), invalidParams["id"])
-                    assertEquals(JsonPrimitive(-32602), invalidParams.getValue("error").jsonObject["code"])
-                    assertNotNull(socket.call("capabilities.get")["result"])
+                    assertEquals(JsonPrimitive(-32602), invalidParams.getValue(ERROR).jsonObject["code"])
+                    assertNotNull(socket.call("capabilities.get")[RESULT])
                 }
             } finally {
                 server.stop()
@@ -176,16 +186,16 @@ class AgentControlServerTest {
                 val active = requireNotNull(server.connection.value)
                 val params = buildJsonObject { put("operationId", "unique") }
                 Socket(active.port, active.token).use {
-                    assertEquals(JsonPrimitive(0), it.call("events.subscribe")["result"]!!.jsonObject["sequence"])
-                    it.call("counter.add", params)
+                    assertEquals(JsonPrimitive(0), it.call("events.subscribe")[RESULT]!!.jsonObject["sequence"])
+                    it.call(COUNTER_ADD, params)
                     val change = it.receiveEvent()
-                    assertEquals(JsonPrimitive(1), change["params"]!!.jsonObject["sequence"])
+                    assertEquals(JsonPrimitive(1), change[PARAMS]!!.jsonObject["sequence"])
                 }
                 Socket(active.port, active.token).use {
-                    assertEquals(JsonPrimitive(1), it.call("counter.add", params)["result"])
+                    assertEquals(JsonPrimitive(1), it.call(COUNTER_ADD, params)[RESULT])
                     assertEquals(1, service.counter.get())
-                    val reused = it.call("counter.add", JsonObject(params + ("other" to JsonPrimitive(true))))
-                    assertEquals(JsonPrimitive("OPERATION_ID_REUSED"), reused["error"]!!.jsonObject["message"])
+                    val reused = it.call(COUNTER_ADD, JsonObject(params + ("other" to JsonPrimitive(true))))
+                    assertEquals(JsonPrimitive("OPERATION_ID_REUSED"), reused[ERROR]!!.jsonObject[MESSAGE])
                     server.stop()
                     it.closed.get(5, SECONDS)
                 }
@@ -203,7 +213,7 @@ class AgentControlServerTest {
             try {
                 val active = requireNotNull(server.connection.value)
                 Socket(active.port, active.token).use { socket ->
-                    assertNotNull(socket.call("capabilities.get")["result"])
+                    assertNotNull(socket.call("capabilities.get")[RESULT])
                     socket.closed.get(10, SECONDS)
                 }
                 assertNull(server.connection.value)
@@ -224,8 +234,8 @@ class AgentControlServerTest {
                 val active = requireNotNull(server.connection.value)
                 Socket(active.port, active.token).use { socket ->
                     val response = socket.call("counter.large")
-                    assertEquals(JsonPrimitive("RESPONSE_TOO_LARGE"), response.getValue("error").jsonObject["message"])
-                    socket.send("counter.add", buildJsonObject { put("unused", "x".repeat(256 * 1024)) })
+                    assertEquals(JsonPrimitive("RESPONSE_TOO_LARGE"), response.getValue(ERROR).jsonObject[MESSAGE])
+                    socket.send(COUNTER_ADD, buildJsonObject { put("unused", "x".repeat(256 * 1024)) })
                     socket.closed.get(5, SECONDS)
                     assertEquals(0, service.counter.get())
                 }
@@ -239,7 +249,7 @@ class AgentControlServerTest {
         val counter = AtomicInteger()
         private val snapshot = MutableStateFlow(buildJsonObject { put("count", 0) })
         override val methods = mapOf(
-            "counter.add" to AgentMethod(AgentPermission.LIVE, JsonObject(emptyMap())) {
+            COUNTER_ADD to AgentMethod(AgentPermission.LIVE, JsonObject(emptyMap())) {
                 val count = counter.incrementAndGet()
                 snapshot.value = buildJsonObject { put("count", count) }
                 JsonPrimitive(count)
@@ -301,7 +311,7 @@ class AgentControlServerTest {
 
         fun send(method: String, params: JsonObject) {
             val request = buildJsonObject {
-                put("jsonrpc", "2.0"); put("id", 1); put("method", method); put("params", params)
+                put("jsonrpc", "2.0"); put("id", 1); put("method", method); put(PARAMS, params)
             }
             socket.sendText(request.toString(), true).get(5, SECONDS)
         }

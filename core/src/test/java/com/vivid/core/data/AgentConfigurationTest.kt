@@ -15,24 +15,27 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
+private const val CHAT_OVERLAY_ENABLED = "chatOverlayEnabled"
+private const val VALUES = "values"
+
 class AgentConfigurationTest {
     @Test
     fun settingsValidateAndCommitTogetherWithoutOverwritingAnInterveningUiEdit() = runTest {
         val repository = SettingsRepository(InMemoryPreferencesDataStore())
         val initial = repository.agentSettings(false).first()
-        val invalid = buildJsonObject { put("chatOverlayEnabled", true); put("imageWidgetOpacity", 2) }
+        val invalid = buildJsonObject { put(CHAT_OVERLAY_ENABLED, true); put("imageWidgetOpacity", 2) }
         failsWith<IllegalArgumentException> { repository.editAgentSettings(revision(initial), invalid, false, false) }
         assertFalse(repository.appSettingsFlow.first().chatOverlayEnabled)
 
         repository.updateThemeSettings(ThemeMode.DARK, AccentColor.VIVID_GREEN)
-        val change = buildJsonObject { put("chatOverlayEnabled", true); put("cameraControls.mirrorFrontCamera", true) }
+        val change = buildJsonObject { put(CHAT_OVERLAY_ENABLED, true); put("cameraControls.mirrorFrontCamera", true) }
         assertEquals("REVISION_CONFLICT", failsWith<AgentFailure> {
             repository.editAgentSettings(revision(initial), change, false, false)
         }.reason)
         val fresh = revision(repository.agentSettings(false).first())
         val updated = repository.editAgentSettings(fresh, change, false, false)
-        assertEquals(JsonPrimitive(true), updated["values"]!!.jsonObject["chatOverlayEnabled"])
-        assertFalse("sentryEnabled" in updated["values"]!!.jsonObject)
+        assertEquals(JsonPrimitive(true), updated[VALUES]!!.jsonObject[CHAT_OVERLAY_ENABLED])
+        assertFalse("sentryEnabled" in updated[VALUES]!!.jsonObject)
         val actual = repository.appSettingsFlow.first()
         assertTrue(actual.cameraControls.mirrorFrontCamera)
         assertEquals(ThemeMode.DARK, actual.themeMode)
@@ -48,7 +51,7 @@ class AgentConfigurationTest {
         }.reason)
         val result = repository.editAgentSettings(initial, key, true, true)
         assertFalse("fixture-password-pattern" in result.toString())
-        assertEquals(JsonPrimitive(true), result["values"]!!.jsonObject["chatBotApiKey"])
+        assertEquals(JsonPrimitive(true), result[VALUES]!!.jsonObject["chatBotApiKey"])
         val host = buildJsonObject { put("chatBotApiBaseUrl", "https://localhost/v1") }
         assertEquals("CREDENTIAL_REPLACEMENT_REQUIRED", failsWith<AgentFailure> {
             repository.editAgentSettings(revision(result), host, true, true)

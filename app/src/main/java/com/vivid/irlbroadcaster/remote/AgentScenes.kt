@@ -35,11 +35,11 @@ internal class AgentScenes @Inject constructor(
         put("revision", snapshot.revision)
         put("activeId", snapshot.activeId?.let(::JsonPrimitive) ?: JsonNull)
         put("scenes", JsonArray(snapshot.scenes.map(::publicScene)))
-        put("widgets", JsonArray(snapshot.widgets.map(::publicWidget)))
+        put(WIDGETS, JsonArray(snapshot.widgets.map(::publicWidget)))
     }
 
     suspend fun change(group: String, action: String, params: AgentParameters): JsonObject {
-        val expected = params.string("expectedRevision")
+        val expected = params.string(EXPECTED_REVISION)
         val stored = repository.librarySnapshots.first()
         AgentRevision.check(expected, stored.revision)
         val scenes = group == "scenes"
@@ -74,16 +74,16 @@ internal class AgentScenes @Inject constructor(
         ))
         require(next.name.isNotBlank() && next.name.length <= 160)
         val widgetIds = stored.widgets.mapTo(mutableSetOf()) { it.id }
-        if ("widgets" in changes) {
+        if (WIDGETS in changes) {
             val placements = requireNotNull(next.widgets)
             require(placements.size <= 64 && placements.map { it.widgetId }.toSet().size == placements.size)
             require(placements.all { it.widgetId in widgetIds && it == it.normalized() })
         }
         if ("videoSource" in changes) require(next.videoSource != SceneVideoSource.REPLAY || base.replayPath != null)
-        val mapping = if ("composition" in changes) {
+        val mapping = if (COMPOSITION in changes) {
             next.composition?.let { graph -> resolveSources(graph, base.composition, widgetIds) }
         } else next.composition
-        return repository.saveScene(next.copy(name = next.name.trim(), composition = mapping), params.string("expectedRevision"))
+        return repository.saveScene(next.copy(name = next.name.trim(), composition = mapping), params.string(EXPECTED_REVISION))
     }
 
     private suspend fun saveWidget(stored: SceneRepository.LibrarySnapshot, params: AgentParameters): SceneRepository.LibrarySnapshot {
@@ -95,19 +95,19 @@ internal class AgentScenes @Inject constructor(
             StreamWidget(UUID.randomUUID().toString(), "", WidgetType.TEXT)
         } else stored.widgets.find { it.id == id } ?: notFound()
         val original = encodeWidget(base)
-        val configChanges = changes["configuration"]?.let { it as? JsonObject ?: throw IllegalArgumentException() }
+        val configChanges = changes[CONFIGURATION]?.let { it as? JsonObject ?: throw IllegalArgumentException() }
         val merged = if (configChanges == null) original + changes else {
-            val config = mergeWidgetConfig(original.getValue("configuration") as JsonObject, configChanges)
-            original + changes + ("configuration" to config)
+            val config = mergeWidgetConfig(original.getValue(CONFIGURATION) as JsonObject, configChanges)
+            original + changes + (CONFIGURATION to config)
         }
         val next = json.decodeFromJsonElement(StreamWidget.serializer(), JsonObject(merged))
         require(next.name.isNotBlank() && next.name.length <= 160)
         if (configChanges != null) validateWidgetConfig(next.configuration)
         val visibility = params.values["visibility"]?.let { params.obj("visibility") }.orEmpty().mapValues { (key, value) ->
             require(stored.scenes.any { it.id == key })
-            AgentParameters(JsonObject(mapOf("enabled" to value)), emptySet()).boolean("enabled")
+            AgentParameters(JsonObject(mapOf(ENABLED to value)), emptySet()).boolean(ENABLED)
         }
-        return repository.saveWidgetWithSceneVisibility(next.copy(name = next.name.trim()), visibility, params.string("expectedRevision"))
+        return repository.saveWidgetWithSceneVisibility(next.copy(name = next.name.trim()), visibility, params.string(EXPECTED_REVISION))
     }
 
     private suspend fun resolveSources(
@@ -139,21 +139,21 @@ internal class AgentScenes @Inject constructor(
 
     private suspend fun mergeWidgetConfig(original: JsonObject, updates: JsonObject): JsonObject {
         require(updates.keys.all {
-            it in original && it != "imageWidgetUri" && it != "slideshowWidgetUris" || it in assetFields
+            it in original && it != IMAGE_WIDGET_URI && it != SLIDESHOW_WIDGET_URIS || it in assetFields
         })
         val params = AgentParameters(updates, emptySet())
         val merged = (original + (updates - assetFields)).toMutableMap()
-        if ("imageAssetId" in updates) {
-            val id = params.nullableString("imageAssetId")
-            merged["imageWidgetUri"] = JsonPrimitive(id?.let { media.resolve(it) }.orEmpty())
+        if (IMAGE_ASSET_ID in updates) {
+            val id = params.nullableString(IMAGE_ASSET_ID)
+            merged[IMAGE_WIDGET_URI] = JsonPrimitive(id?.let { media.resolve(it) }.orEmpty())
         }
-        if ("slideshowAssetIds" in updates) {
-            val ids = params.stringList("slideshowAssetIds")
+        if (SLIDESHOW_ASSET_IDS in updates) {
+            val ids = params.stringList(SLIDESHOW_ASSET_IDS)
             require(ids.size <= 32)
-            merged["slideshowWidgetUris"] = JsonPrimitive(ids.map { media.resolve(it) }.joinToString("\n"))
+            merged[SLIDESHOW_WIDGET_URIS] = JsonPrimitive(ids.map { media.resolve(it) }.joinToString("\n"))
         }
-        if ("browserUrl" in updates) {
-            val uri = URI.create(params.string("browserUrl"))
+        if (BROWSER_URL in updates) {
+            val uri = URI.create(params.string(BROWSER_URL))
             require(uri.scheme in setOf("https", "http") && uri.host != null && uri.userInfo == null)
         }
         return JsonObject(merged)
@@ -172,9 +172,9 @@ internal class AgentScenes @Inject constructor(
 
     private fun publicScene(scene: StreamScene): JsonObject = buildJsonObject {
         val encoded = encodeScene(scene)
-        for (field in sceneFields - "composition") put(field, encoded.getValue(field))
+        for (field in sceneFields - COMPOSITION) put(field, encoded.getValue(field))
         put("id", scene.id)
-        put("composition", scene.composition?.let { graph ->
+        put(COMPOSITION, scene.composition?.let { graph ->
             val sanitized = graph.copy(sources = graph.sources.map { source ->
                 when (source.type) {
                     SceneSourceType.IMAGE, SceneSourceType.VIDEO -> source.copy(
@@ -189,14 +189,14 @@ internal class AgentScenes @Inject constructor(
 
     private fun publicWidget(widget: StreamWidget): JsonObject = buildJsonObject {
         val encoded = encodeWidget(widget)
-        for (field in widgetFields - "configuration") put(field, encoded.getValue(field))
+        for (field in widgetFields - CONFIGURATION) put(field, encoded.getValue(field))
         put("id", widget.id)
-        put("configuration", buildJsonObject {
-            val original = encoded["configuration"] as JsonObject
+        put(CONFIGURATION, buildJsonObject {
+            val original = encoded[CONFIGURATION] as JsonObject
             for ((key, value) in original - privateWidgetFields) put(key, value)
-            put("browserUrl", agentEndpointOrigin(widget.configuration.browserUrl))
-            put("imageAssetId", media.publicId(widget.configuration.imageWidgetUri)?.let(::JsonPrimitive) ?: JsonNull)
-            put("slideshowAssetIds", JsonArray(widget.configuration.slideshowWidgetUris.split('\n', ';').asSequence()
+            put(BROWSER_URL, agentEndpointOrigin(widget.configuration.browserUrl))
+            put(IMAGE_ASSET_ID, media.publicId(widget.configuration.imageWidgetUri)?.let(::JsonPrimitive) ?: JsonNull)
+            put(SLIDESHOW_ASSET_IDS, JsonArray(widget.configuration.slideshowWidgetUris.split('\n', ';').asSequence()
                 .mapNotNull(media::publicId).map(::JsonPrimitive).toList()))
         })
     }
@@ -205,11 +205,21 @@ internal class AgentScenes @Inject constructor(
     private fun encodeWidget(widget: StreamWidget) = json.encodeToJsonElement(StreamWidget.serializer(), widget) as JsonObject
 
     private companion object {
+        const val BROWSER_URL = "browserUrl"
+        const val COMPOSITION = "composition"
+        const val CONFIGURATION = "configuration"
+        const val ENABLED = "enabled"
+        const val EXPECTED_REVISION = "expectedRevision"
+        const val IMAGE_ASSET_ID = "imageAssetId"
+        const val IMAGE_WIDGET_URI = "imageWidgetUri"
+        const val SLIDESHOW_ASSET_IDS = "slideshowAssetIds"
+        const val SLIDESHOW_WIDGET_URIS = "slideshowWidgetUris"
+        const val WIDGETS = "widgets"
         const val ASSET_PREFIX = "asset:"
         val json = Json { encodeDefaults = true }
-        val sceneFields = setOf("name", "enabled", "cameraId", "widgets", "videoSource", "composition")
-        val widgetFields = setOf("name", "enabled", "type", "configuration")
-        val assetFields = setOf("imageAssetId", "slideshowAssetIds")
-        val privateWidgetFields = setOf("imageWidgetUri", "slideshowWidgetUris", "browserUrl")
+        val sceneFields = setOf("name", ENABLED, "cameraId", WIDGETS, "videoSource", COMPOSITION)
+        val widgetFields = setOf("name", ENABLED, "type", CONFIGURATION)
+        val assetFields = setOf(IMAGE_ASSET_ID, SLIDESHOW_ASSET_IDS)
+        val privateWidgetFields = setOf(IMAGE_WIDGET_URI, SLIDESHOW_WIDGET_URIS, BROWSER_URL)
     }
 }

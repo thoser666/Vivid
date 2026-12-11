@@ -67,9 +67,9 @@ internal class AgentProfiles @Inject constructor(private val repository: Setting
         require(changes.isNotEmpty() && changes.keys.all { it in MUTABLE_FIELDS })
         if (changes.keys.any { it in CREDENTIAL_FIELDS }) params.requirePermission(AgentPermission.CREDENTIALS)
         val existing = encode(base)
-        checkDestination(existing, changes, base.streamKey, "streamKey", "streamUrl", "streamUseTls")
-        checkDestination(existing, changes, base.secondaryStreamKey, "secondaryStreamKey", "secondaryStreamUrl", "secondaryStreamUseTls")
-        checkDestination(existing, changes, base.obsPassword, "obsPassword", "obsHost", "obsPort", "obsUseTls")
+        checkDestination(existing, changes, base.streamKey, "streamKey", STREAM_URL, "streamUseTls")
+        checkDestination(existing, changes, base.secondaryStreamKey, "secondaryStreamKey", SECONDARY_STREAM_URL, "secondaryStreamUseTls")
+        checkDestination(existing, changes, base.obsPassword, "obsPassword", OBS_HOST, "obsPort", "obsUseTls")
         val updated = json.decodeFromJsonElement(StreamProfile.serializer(), JsonObject(existing + changes))
         val sanitized = updated.copy(
             name = updated.name.trim(), streamUrl = updated.streamUrl.trim(), secondaryStreamUrl = updated.secondaryStreamUrl.trim(),
@@ -83,9 +83,9 @@ internal class AgentProfiles @Inject constructor(private val repository: Setting
         val fields = encode(profile)
         for (name in PUBLIC_FIELDS) {
             when (name) {
-                "streamUrl" -> put(name, agentEndpointOrigin(profile.streamUrl))
-                "secondaryStreamUrl" -> put(name, agentEndpointOrigin(profile.secondaryStreamUrl))
-                "obsHost" -> put(name, profile.obsHost.takeIf(::validObsHost).orEmpty())
+                STREAM_URL -> put(name, agentEndpointOrigin(profile.streamUrl))
+                SECONDARY_STREAM_URL -> put(name, agentEndpointOrigin(profile.secondaryStreamUrl))
+                OBS_HOST -> put(name, profile.obsHost.takeIf(::validObsHost).orEmpty())
                 else -> put(name, fields.getValue(name))
             }
         }
@@ -123,13 +123,16 @@ internal class AgentProfiles @Inject constructor(private val repository: Setting
         host.isNotBlank() && host.length <= 253 && host.none { it.isWhitespace() || it in "/?#@" }
 
     companion object {
+        private const val OBS_HOST = "obsHost"
+        private const val SECONDARY_STREAM_URL = "secondaryStreamUrl"
+        private const val STREAM_URL = "streamUrl"
         private val json = Json { encodeDefaults = true }
         private val CREDENTIAL_FIELDS = setOf("streamKey", "secondaryStreamKey", "obsPassword", "twitchChannelOauthToken")
         private val PUBLIC_FIELDS = setOf(
-            "id", "name", "platform", "streamUrl", "streamUseTls", "secondaryStreamUrl", "secondaryStreamUseTls",
+            "id", "name", "platform", STREAM_URL, "streamUseTls", SECONDARY_STREAM_URL, "secondaryStreamUseTls",
             "encoderPreset", "videoCodecPreference", "encoderAutoFallback", "adaptiveBitrateEnabled", "videoFps",
             "videoBitrateKbps", "keyframeIntervalSeconds", "lowLightBoostEnabled", "replayAudioMode",
-            "twitchStreamTitle", "twitchStreamCategory", "obsRemoteEnabled", "obsHost", "obsPort", "obsUseTls",
+            "twitchStreamTitle", "twitchStreamCategory", "obsRemoteEnabled", OBS_HOST, "obsPort", "obsUseTls",
         )
         private val MUTABLE_FIELDS = PUBLIC_FIELDS - "id" + CREDENTIAL_FIELDS
 

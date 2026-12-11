@@ -6,6 +6,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+private const val TYPE_STRING = "string"
+
 /** JSON Schema projection of the v1 field inventory, which remains on the wire for existing clients. */
 internal fun controlInputSchema(fields: JsonObject, optional: Set<String>): JsonObject = buildJsonObject {
     put("type", "object")
@@ -23,14 +25,14 @@ internal fun controlInputSchema(fields: JsonObject, optional: Set<String>): Json
 private fun controlFieldSchema(type: String): JsonObject = buildJsonObject {
     when (type) {
         "revision" -> {
-            put("type", "string")
+            put("type", TYPE_STRING)
             put("description", "Use the revision from the most recent read of this resource.")
         }
         "string[]" -> {
             put("type", "array")
-            put("items", buildJsonObject { put("type", "string") })
+            put("items", buildJsonObject { put("type", TYPE_STRING) })
         }
-        "string|null" -> put("type", JsonArray(listOf(JsonPrimitive("string"), JsonPrimitive("null"))))
+        "string|null" -> put("type", JsonArray(listOf(JsonPrimitive(TYPE_STRING), JsonPrimitive("null"))))
         else -> put("type", type)
     }
 }
@@ -57,7 +59,7 @@ private fun profilePatchFields(fields: JsonObject, names: JsonArray): JsonObject
                     put("maximum", bounds[1])
                 }
                 name.endsWith("Enabled") || name.endsWith("Tls") || name == "encoderAutoFallback" -> put("type", "boolean")
-                else -> put("type", "string")
+                else -> put("type", TYPE_STRING)
             }
             if (entry in writeOnly) put("writeOnly", true)
         })

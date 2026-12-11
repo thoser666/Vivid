@@ -17,6 +17,8 @@ import java.net.URI
 
 /** The remote settings contract is an allowlist independent of Preferences key names. */
 object AgentSettingsFields {
+    private const val TYPE_STRING = "string"
+
     private val defaults = AppSettings()
     private val fields = listOf(
         enum("uiMode", PrefKeys.UI_MODE, defaults.uiMode),
@@ -189,21 +191,21 @@ object AgentSettingsFields {
         Field(name, key, default, type("boolean"), { it.boolean(name) }, ::JsonPrimitive)
 
     private fun text(name: String, key: Preferences.Key<String>, default: String) =
-        Field(name, key, default, type("string"), { it.string(name).also { value -> require(value.length <= 16_384) } },
+        Field(name, key, default, type(TYPE_STRING), { it.string(name).also { value -> require(value.length <= 16_384) } },
             ::JsonPrimitive)
 
     private fun secret(name: String, key: Preferences.Key<String>, default: String) =
-        Field(name, key, default, buildJsonObject { put("type", "string"); put("writeOnly", true) },
+        Field(name, key, default, buildJsonObject { put("type", TYPE_STRING); put("writeOnly", true) },
             { it.string(name).also { value -> require(value.length <= 4096) } }, ::JsonPrimitive, secret = true,
             redact = { JsonPrimitive(it.isNotBlank()) })
 
     private fun color(name: String, key: Preferences.Key<String>, default: String) =
-        Field(name, key, default, type("string"), {
+        Field(name, key, default, type(TYPE_STRING), {
             it.string(name).also { value -> require(Regex("#[0-9a-fA-F]{6}").matches(value)) }
         }, ::JsonPrimitive)
 
     private fun endpoint(name: String, key: Preferences.Key<String>, default: String) =
-        Field(name, key, default, type("string"), {
+        Field(name, key, default, type(TYPE_STRING), {
             it.string(name).trim().also { value ->
                 if (value.isNotEmpty() || default.isNotEmpty()) {
                     val uri = URI.create(value)
@@ -228,7 +230,7 @@ object AgentSettingsFields {
 
     private inline fun <reified E : Enum<E>> enum(name: String, key: Preferences.Key<String>, default: E) =
         Field(name, key, default.name, buildJsonObject {
-            put("type", "string"); put("enum", JsonArray(enumValues<E>().map { JsonPrimitive(it.name) }))
+            put("type", TYPE_STRING); put("enum", JsonArray(enumValues<E>().map { JsonPrimitive(it.name) }))
         }, { enumValueOf<E>(it.string(name)).name }, ::JsonPrimitive)
 
     private fun presets(name: String, key: Preferences.Key<String>, default: List<Float>) =

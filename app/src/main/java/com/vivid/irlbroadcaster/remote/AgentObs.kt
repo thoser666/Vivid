@@ -95,15 +95,15 @@ internal class AgentObs @Inject constructor(
                 if (scene !in client.scenes.value) notFound()
                 setScene(scene)
             }
-            "mute" -> request(SetInputMute(input(params), params.boolean("enabled")), RequestType.SetInputMute)
+            "mute" -> request(SetInputMute(input(params), params.boolean(ENABLED)), RequestType.SetInputMute)
             "sync" -> {
                 val offset = params.int("milliseconds")
                 require(offset in -950..20_000)
                 request(SetInputAudioSyncOffset(input(params), offset), RequestType.SetInputAudioSyncOffset)
             }
-            "stream" -> output(recording = false, enabled = params.boolean("enabled"))
-            "record" -> output(recording = true, enabled = params.boolean("enabled"))
-            "blackout" -> blackout(params.boolean("enabled"))
+            "stream" -> output(recording = false, enabled = params.boolean(ENABLED))
+            "record" -> output(recording = true, enabled = params.boolean(ENABLED))
+            "blackout" -> blackout(params.boolean(ENABLED))
             "screenshot" -> {
                 val source = client.currentProgramScene.value ?: notFound()
                 val frame = request(TakeSourceScreenshot(source, "png", 160, 90), RequestType.GetSourceScreenshot)
@@ -168,5 +168,8 @@ internal class AgentObs @Inject constructor(
         return response
     }
 
-    private companion object { const val BLACK_SCENE = "Vivid Agent Blackout" }
+    private companion object {
+        const val BLACK_SCENE = "Vivid Agent Blackout"
+        const val ENABLED = "enabled"
+    }
 }

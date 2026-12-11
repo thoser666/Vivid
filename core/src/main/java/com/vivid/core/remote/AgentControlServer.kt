@@ -1,5 +1,6 @@
 package com.vivid.core.remote
 
+import com.vivid.core.coroutines.rethrowCancellation
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCallPipeline
@@ -16,7 +17,6 @@ import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +52,9 @@ import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
 
-class AgentConnection(val port: Int, val token: String, val permissions: Set<AgentPermission>)
+class AgentConnection(val port: Int, val token: String, val permissions: Set<AgentPermission>) {
+    override fun toString() = "AgentConnection(port=$port, permissions=$permissions)"
+}
 
 @Singleton
 class AgentControlServer @Inject constructor(private val operations: Provider<AgentOperations>) {
@@ -208,7 +210,7 @@ class AgentControlServer @Inject constructor(private val operations: Provider<Ag
             it === JsonNull || !it.isString && it.booleanOrNull != null
         }
         val method = (message?.get("method") as? JsonPrimitive)?.takeIf { it.isString }?.content
-        if (message?.get("jsonrpc") != JsonPrimitive("2.0") || method == null || id == null) {
+        if (message?.get(JSON_RPC) != JsonPrimitive("2.0") || method == null || id == null) {
             throw RequestRejected(id ?: JsonNull, "INVALID_REQUEST", -32600)
         }
         val params = when (val value = message["params"]) {
@@ -227,14 +229,17 @@ class AgentControlServer @Inject constructor(private val operations: Provider<Ag
         }
         return try {
             execute(request)?.let { success(request.id, it) }
-        } catch (failure: AgentFailure) {
-            error(request.id, failure.reason, failure.code)
-        } catch (_: IllegalArgumentException) {
-            error(request.id, "INVALID_PARAMS", -32602)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            error(request.id, "OPERATION_FAILED", -32603)
+        } catch (failure: Exception) {
+            operationError(request.id, failure)
+        }
+    }
+
+    private fun operationError(id: JsonPrimitive, failure: Exception): JsonObject {
+        failure.rethrowCancellation()
+        return when (failure) {
+            is AgentFailure -> error(id, failure.reason, failure.code)
+            is IllegalArgumentException -> error(id, "INVALID_PARAMS", -32602)
+            else -> error(id, "OPERATION_FAILED", -32603)
         }
     }
 
@@ -269,7 +274,7 @@ class AgentControlServer @Inject constructor(private val operations: Provider<Ag
             for (value in snapshots) {
                 if (!active.isValid) break
                 val notification = buildJsonObject {
-                    put("jsonrpc", "2.0")
+                    put(JSON_RPC, "2.0")
                     put("method", "state.changed")
                     put("params", sequenced(++sequence, value))
                 }
@@ -327,6 +332,7 @@ class AgentControlServer @Inject constructor(private val operations: Provider<Ag
     }
 
     private companion object {
+        const val JSON_RPC = "jsonrpc"
         const val PATH = "/api/v1/ws"
         const val MAX_MESSAGE_BYTES = 256 * 1024
         const val MAX_CLIENTS = 4
@@ -334,13 +340,13 @@ class AgentControlServer @Inject constructor(private val operations: Provider<Ag
         const val SESSION_MILLIS = 30L * 60 * 1000
 
         fun success(id: JsonPrimitive, value: JsonElement) = buildJsonObject {
-            put("jsonrpc", "2.0")
+            put(JSON_RPC, "2.0")
             put("id", id)
             put("result", value)
         }
 
         fun error(id: JsonPrimitive, message: String, code: Int) = buildJsonObject {
-            put("jsonrpc", "2.0")
+            put(JSON_RPC, "2.0")
             put("id", id)
             put("error", buildJsonObject {
                 put("code", code)

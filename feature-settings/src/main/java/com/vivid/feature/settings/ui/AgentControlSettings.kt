@@ -20,11 +20,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.vivid.core.coroutines.rethrowCancellation
 import com.vivid.core.remote.AgentControlServer
 import com.vivid.core.remote.AgentPermission
 import com.vivid.feature.settings.R
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -54,9 +54,8 @@ class AgentControlSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 operation()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
+            } catch (failure: Exception) {
+                failure.rethrowCancellation()
                 failed = true
             } finally {
                 busy = false

@@ -53,6 +53,7 @@ class OBSWebSocketClient @Inject constructor(
     private val gson: Gson,
 ) {
     companion object {
+        private const val OUTPUT_ACTIVE = "outputActive"
         // General (1), Scenes (4), Inputs (8), Outputs (64), InputVolumeMeters (8192).
         const val EVENT_SUBSCRIPTION_MASK = 8192 + 64 + 8 + 4 + 1
 
@@ -250,17 +251,11 @@ class OBSWebSocketClient @Inject constructor(
                 val inputMuted = eventData.get("inputMuted")?.asBoolean ?: return
                 _muteStates.value = _muteStates.value + (inputName to inputMuted)
             }
-            "CurrentProgramSceneChanged" -> {
-                eventData.get("currentProgramSceneName")?.asString?.let { _currentProgramScene.value = it }
-            }
+            "CurrentProgramSceneChanged" -> updateProgramScene(eventData, "currentProgramSceneName")
             "SceneListChanged" -> refreshScenes()
             "InputCreated", "InputRemoved", "InputNameChanged" -> refreshInputs()
-            "StreamStateChanged" -> eventData.get("outputActive")?.asBoolean?.let { active ->
-                _outputs.value = _outputs.value.copy(streaming = active)
-            }
-            "RecordStateChanged" -> eventData.get("outputActive")?.asBoolean?.let { active ->
-                _outputs.value = _outputs.value.copy(recording = active)
-            }
+            "StreamStateChanged" -> updateOutputActivity(eventData, recording = false)
+            "RecordStateChanged" -> updateOutputActivity(eventData, recording = true)
         }
     }
 
@@ -288,8 +283,8 @@ class OBSWebSocketClient @Inject constructor(
         val confirmed = d.get("requestId")?.asString?.let { pending[it] }?.takeIf { it.type.name == requestType }
         val ok = status?.get("result")?.asBoolean == true
         if (ok) {
-            applyResponse(requestType, responseData)
-            applyConfirmedChange(confirmed?.body)
+            responseData?.let { applyResponse(requestType, it) }
+            confirmed?.let { applyConfirmedChange(it.body) }
         } else {
             Timber.w("OBS request failed: %s (%s)", requestType, status?.get("code")?.asString)
         }
@@ -297,12 +292,12 @@ class OBSWebSocketClient @Inject constructor(
         // before resuming the caller, even when an event has yet to arrive.
         confirmed?.reply?.complete(ConfirmedReply(
             ok,
-            responseData?.get("outputActive")?.asBoolean,
+            responseData?.get(OUTPUT_ACTIVE)?.asBoolean,
             responseData?.get("imageData")?.asString,
         ))
     }
 
-    private fun applyConfirmedChange(body: Request?) {
+    private fun applyConfirmedChange(body: Request) {
         when (body) {
             is SetCurrentProgramScene -> _currentProgramScene.value = body.sceneName
             is SetInputMute -> _muteStates.value = _muteStates.value + (body.inputName to body.inputMuted)
@@ -311,34 +306,32 @@ class OBSWebSocketClient @Inject constructor(
         }
     }
 
-    private fun applyResponse(requestType: String, responseData: JsonObject?) {
-        if (responseData == null) return
+    private fun applyResponse(requestType: String, responseData: JsonObject) {
         when (requestType) {
             RequestType.GetInputList.name -> parseInputList(responseData)
             RequestType.GetSceneList.name -> parseSceneList(responseData)
-            RequestType.GetCurrentProgramScene.name -> {
-                responseData.get("currentProgramSceneName")?.asString?.let {
-                    _currentProgramScene.value = it
-                }
-            }
+            RequestType.GetCurrentProgramScene.name -> updateProgramScene(responseData, "currentProgramSceneName")
             RequestType.GetInputMute.name, RequestType.ToggleInputMute.name -> parseInputMute(responseData)
             RequestType.SetInputMute.name -> Unit // Toggle/Get/Events halten den Flow aktuell
-            RequestType.SetCurrentProgramScene.name -> {
-                responseData.get("sceneName")?.asString?.let {
-                    _currentProgramScene.value = it
-                }
-            }
+            RequestType.SetCurrentProgramScene.name -> updateProgramScene(responseData, "sceneName")
             RequestType.GetInputSettings.name, RequestType.SetInputSettings.name -> parseInputSettings(responseData)
             RequestType.GetSourceScreenshot.name -> parseScreenshot(responseData)
-            RequestType.GetStreamStatus.name -> responseData.get("outputActive")?.asBoolean?.let {
-                _outputs.value = _outputs.value.copy(streaming = it)
-            }
-            RequestType.GetRecordStatus.name -> responseData.get("outputActive")?.asBoolean?.let {
-                _outputs.value = _outputs.value.copy(recording = it)
-            }
+            RequestType.GetStreamStatus.name -> updateOutputActivity(responseData, recording = false)
+            RequestType.GetRecordStatus.name -> updateOutputActivity(responseData, recording = true)
             RequestType.CreateScene.name, RequestType.CreateInput.name -> Unit // einmalige Aktionen
             else -> Timber.d("OBS response for unhandled requestType: $requestType")
         }
+    }
+
+    private fun updateProgramScene(data: JsonObject, field: String) {
+        val scene = data.get(field)?.asString ?: return
+        _currentProgramScene.value = scene
+    }
+
+    private fun updateOutputActivity(data: JsonObject, recording: Boolean) {
+        val active = data.get(OUTPUT_ACTIVE)?.asBoolean ?: return
+        _outputs.value = if (recording) _outputs.value.copy(recording = active)
+            else _outputs.value.copy(streaming = active)
     }
 
     private fun parseInputList(responseData: JsonObject) {

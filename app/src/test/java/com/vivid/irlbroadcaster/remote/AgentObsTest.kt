@@ -32,6 +32,10 @@ import org.junit.Test
 import java.io.File
 import java.util.Base64
 
+private const val FIXTURE_SCENE = "Vivid Agent Fixture"
+private const val FIXTURE_INPUT = "Vivid Fixture Audio"
+private const val PROGRAM_SCENE = "programScene"
+
 class AgentObsTest {
     @Test
     fun connectsOnlyAfterReadingStateAndRejectsCommandsForChangedProfile() = runTest {
@@ -52,7 +56,7 @@ class AgentObsTest {
             OBSWebSocketClient.ConfirmedReply(true, false, null)
         }
         val obs = AgentObs(client, repository(settings))
-        assertEquals(JsonPrimitive("Live"), obs.connect()["programScene"])
+        assertEquals(JsonPrimitive("Live"), obs.connect()[PROGRAM_SCENE])
         assertEquals(listOf(RequestType.GetInputList, RequestType.GetSceneList, RequestType.GetStreamStatus,
             RequestType.GetRecordStatus), requests)
 
@@ -75,23 +79,23 @@ class AgentObsTest {
         try {
             runBlocking {
                 val state = obs.connect()
-                assertTrue(JsonPrimitive("Vivid Agent Fixture") in state.getValue("scenes").jsonArray)
-                assertTrue(JsonPrimitive("Vivid Fixture Audio") in state.getValue("inputs").jsonArray)
+                assertTrue(JsonPrimitive(FIXTURE_SCENE) in state.getValue("scenes").jsonArray)
+                assertTrue(JsonPrimitive(FIXTURE_INPUT) in state.getValue("inputs").jsonArray)
                 assertEquals(JsonPrimitive(false), state["streaming"])
                 assertEquals(JsonPrimitive(false), state["recording"])
-                assertEquals(JsonPrimitive("Vivid Agent Fixture"), obs.command("scene",
-                    params("id" to JsonPrimitive("Vivid Agent Fixture")))["programScene"])
-                val audio = "id" to JsonPrimitive("Vivid Fixture Audio")
+                assertEquals(JsonPrimitive(FIXTURE_SCENE), obs.command("scene",
+                    params("id" to JsonPrimitive(FIXTURE_SCENE)))[PROGRAM_SCENE])
+                val audio = "id" to JsonPrimitive(FIXTURE_INPUT)
                 val enabled = "enabled" to JsonPrimitive(true)
                 val disabled = "enabled" to JsonPrimitive(false)
                 assertEquals(JsonPrimitive(true), obs.command("mute", params(audio, enabled))["muted"]!!
-                    .jsonObject["Vivid Fixture Audio"])
+                    .jsonObject[FIXTURE_INPUT])
                 val sync = obs.command("sync", params(audio, "milliseconds" to JsonPrimitive(70)))
-                assertEquals(JsonPrimitive(70), sync.getValue("syncOffsetsMillis").jsonObject["Vivid Fixture Audio"])
+                assertEquals(JsonPrimitive(70), sync.getValue("syncOffsetsMillis").jsonObject[FIXTURE_INPUT])
                 obs.command("mute", params(audio, disabled))
 
-                assertEquals(JsonPrimitive("Vivid Agent Blackout"), obs.command("blackout", params(enabled))["programScene"])
-                assertEquals(JsonPrimitive("Vivid Agent Fixture"), obs.command("blackout", params(disabled))["programScene"])
+                assertEquals(JsonPrimitive("Vivid Agent Blackout"), obs.command("blackout", params(enabled))[PROGRAM_SCENE])
+                assertEquals(JsonPrimitive(FIXTURE_SCENE), obs.command("blackout", params(disabled))[PROGRAM_SCENE])
                 val data = obs.command("screenshot", params()).getValue("data") as JsonPrimitive
                 val png = Base64.getDecoder().decode(data.content.substringAfter(','))
                 assertEquals(listOf(80, 78, 71), png.slice(1..3).map(Byte::toInt))
@@ -117,7 +121,7 @@ class AgentObsTest {
                     obs.command("stream", params(disabled))
                     withTimeout(6_000) { client.outputs.first { it.streaming == false } }
                 }
-                assertEquals(JsonNull, obs.disconnect()["programScene"])
+                assertEquals(JsonNull, obs.disconnect()[PROGRAM_SCENE])
             }
         } finally {
             client.disconnect()

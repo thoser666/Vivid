@@ -78,7 +78,7 @@ internal class VividAgentOperations @Inject constructor(
         val settingState = combine(publicSettings, settings.profileSnapshots, sceneRepository.librarySnapshots,
             zones.configuration) { settings, profiles, library, privacy ->
             buildJsonObject {
-                put("settingsRevision", settings.getValue("revision"))
+                put("settingsRevision", settings.getValue(REVISION))
                 put("profilesRevision", profiles.revision)
                 put("libraryRevision", library.revision)
                 put("privacyRevision", privacy.revision)
@@ -118,58 +118,58 @@ internal class VividAgentOperations @Inject constructor(
             }
         })
         put("settings.get", rpc(READ) { publicSettings.first() })
-        put("settings.update", rpc(CONFIGURE, "expectedRevision" to revision, "changes" to AgentSettingsFields.schema(hasTelemetry)) {
-            settings.editAgentSettings(it.string("expectedRevision"), it.obj("changes"), CREDENTIALS in it.permissions, hasTelemetry)
+        put("settings.update", rpc(CONFIGURE, EXPECTED_REVISION to revision, CHANGES to AgentSettingsFields.schema(hasTelemetry)) {
+            settings.editAgentSettings(it.string(EXPECTED_REVISION), it.obj(CHANGES), CREDENTIALS in it.permissions, hasTelemetry)
         })
         put("profiles.list", rpc(READ) { profiles.view(settings.profileSnapshots.first()) })
-        put("profiles.create", rpc(CONFIGURE, "expectedRevision" to revision, "changes" to AgentProfiles.schema) {
+        put("profiles.create", rpc(CONFIGURE, EXPECTED_REVISION to revision, CHANGES to AgentProfiles.schema) {
             profiles.change("create", it)
         })
-        put("profiles.update", rpc(CONFIGURE, "id" to string, "expectedRevision" to revision, "changes" to AgentProfiles.schema) {
+        put("profiles.update", rpc(CONFIGURE, "id" to string, EXPECTED_REVISION to revision, CHANGES to AgentProfiles.schema) {
             profiles.change("update", it)
         })
-        put("profiles.select", rpc(CONFIGURE, "id" to JsonPrimitive("string|null"), "expectedRevision" to revision) {
+        put("profiles.select", rpc(CONFIGURE, "id" to JsonPrimitive("string|null"), EXPECTED_REVISION to revision) {
             profiles.change("select", it)
         })
-        put("profiles.delete", rpc(CONFIGURE, "id" to string, "expectedRevision" to revision) { profiles.change("delete", it) })
-        put("profiles.reorder", rpc(CONFIGURE, "ids" to strings, "expectedRevision" to revision) { profiles.change("reorder", it) })
+        put("profiles.delete", rpc(CONFIGURE, "id" to string, EXPECTED_REVISION to revision) { profiles.change("delete", it) })
+        put("profiles.reorder", rpc(CONFIGURE, "ids" to strings, EXPECTED_REVISION to revision) { profiles.change("reorder", it) })
 
         put("scenes.list", rpc(READ) { scenes.get() })
         put("widgets.list", rpc(READ) { scenes.get() })
         for (group in listOf("scenes", "widgets")) {
             val extras = if (group == "widgets") arrayOf("visibility" to obj) else emptyArray()
-            put(group + ".save", rpc(CONFIGURE, "id" to string, "expectedRevision" to revision, "changes" to obj, *extras,
+            put(group + ".save", rpc(CONFIGURE, "id" to string, EXPECTED_REVISION to revision, CHANGES to obj, *extras,
                 optional = setOf("id", "visibility"),
             ) {
                 scenes.change(group, "save", it)
             })
-            put(group + ".delete", rpc(CONFIGURE, "id" to string, "expectedRevision" to revision) { scenes.change(group, "delete", it) })
-            put(group + ".reorder", rpc(CONFIGURE, "ids" to strings, "expectedRevision" to revision) { scenes.change(group, "reorder", it) })
+            put(group + ".delete", rpc(CONFIGURE, "id" to string, EXPECTED_REVISION to revision) { scenes.change(group, "delete", it) })
+            put(group + ".reorder", rpc(CONFIGURE, "ids" to strings, EXPECTED_REVISION to revision) { scenes.change(group, "reorder", it) })
         }
         put("scenes.activate", rpc(LIVE, "id" to string) { live.activate(it.string("id")) })
-        put("scenes.setAutoSwitch", rpc(LIVE, "enabled" to bool, "intervalSeconds" to number) { live.autoSwitch(it) })
+        put("scenes.setAutoSwitch", rpc(LIVE, ENABLED to bool, "intervalSeconds" to number) { live.autoSwitch(it) })
 
         put("assets.begin", rpc(CONFIGURE, "bytes" to number, "mimeType" to string) {
             buildJsonObject { put("id", media.begin(it.long("bytes"), it.string("mimeType"))) }
         })
-        put("assets.append", rpc(CONFIGURE, "id" to string, "offset" to number, "base64" to string) {
-            buildJsonObject { put("offset", media.append(it.string("id"), it.long("offset"), it.string("base64"))) }
+        put("assets.append", rpc(CONFIGURE, "id" to string, OFFSET to number, "base64" to string) {
+            buildJsonObject { put(OFFSET, media.append(it.string("id"), it.long(OFFSET), it.string("base64"))) }
         })
         put("assets.commit", rpc(CONFIGURE, "id" to string) {
             media.commit(it.string("id"))
             AgentLive.accepted()
         })
         put("privacy.get", rpc(READ) { privacyView(zones.configuration.first()) })
-        put("privacy.update", rpc(CONFIGURE, "expectedRevision" to revision, "changes" to obj) {
-            val changes = it.obj("changes")
+        put("privacy.update", rpc(CONFIGURE, EXPECTED_REVISION to revision, CHANGES to obj) {
+            val changes = it.obj(CHANGES)
             require(changes.isNotEmpty() && changes.keys.all { key -> key in privacyFields })
             val values = AgentParameters(changes, it.permissions)
-            val current = zones.configure(it.string("expectedRevision")) { previous -> previous.copy(
-                enabled = if ("enabled" in changes) values.boolean("enabled") else previous.enabled,
-                faceBlur = if ("faceBlur" in changes) values.boolean("faceBlur") else previous.faceBlur,
-                fullFrameBlur = if ("fullFrameBlur" in changes) values.boolean("fullFrameBlur") else previous.fullFrameBlur,
-                environmentBlur = if ("environmentBlur" in changes) values.boolean("environmentBlur") else previous.environmentBlur,
-                zones = if ("zones" in changes) Json.decodeFromJsonElement(zoneList, values.array("zones")) else previous.zones,
+            val current = zones.configure(it.string(EXPECTED_REVISION)) { previous -> previous.copy(
+                enabled = if (ENABLED in changes) values.boolean(ENABLED) else previous.enabled,
+                faceBlur = if (FACE_BLUR in changes) values.boolean(FACE_BLUR) else previous.faceBlur,
+                fullFrameBlur = if (FULL_FRAME_BLUR in changes) values.boolean(FULL_FRAME_BLUR) else previous.fullFrameBlur,
+                environmentBlur = if (ENVIRONMENT_BLUR in changes) values.boolean(ENVIRONMENT_BLUR) else previous.environmentBlur,
+                zones = if (ZONES in changes) Json.decodeFromJsonElement(zoneList, values.array(ZONES)) else previous.zones,
             ) }
             withContext(Dispatchers.Main.immediate) {
                 engine.setPrivacyZones(current.zones)
@@ -184,15 +184,15 @@ internal class VividAgentOperations @Inject constructor(
         put("stream.get", rpc(READ) { live.status() })
         put("preview.capture", rpc(AgentPermission.PREVIEW) { live.preview() })
         put("stream.preflight", rpc(READ) { live.preflight() })
-        put("stream.start", rpc(LIVE, "operationId" to string) { it.string("operationId"); live.start() })
-        put("stream.stop", rpc(LIVE, "operationId" to string) { it.string("operationId"); live.stop() })
+        put("stream.start", rpc(LIVE, OPERATION_ID to string) { it.string(OPERATION_ID); live.start() })
+        put("stream.stop", rpc(LIVE, OPERATION_ID to string) { it.string(OPERATION_ID); live.stop() })
         put("source.select", rpc(LIVE, "kind" to string, "id" to string, "assetId" to string,
             optional = setOf("id", "assetId"),
         ) { live.source(it) })
         put("replays.list", rpc(READ) { live.replays() })
-        put("replays.setRecording", rpc(LIVE, "enabled" to bool, "operationId" to string) {
-            it.string("operationId")
-            live.replaySetting(it.boolean("enabled"))
+        put("replays.setRecording", rpc(LIVE, ENABLED to bool, OPERATION_ID to string) {
+            it.string(OPERATION_ID)
+            live.replaySetting(it.boolean(ENABLED))
         })
         put("replays.delete", rpc(LIVE, "id" to string) { live.deleteReplay(it.string("id")) })
         for (action in listOf("start", "pause", "skip", "reset")) {
@@ -200,30 +200,30 @@ internal class VividAgentOperations @Inject constructor(
         }
 
         put("camera.get", rpc(READ) { live.cameraState() })
-        put("camera.setZoom", rpc(LIVE, "value" to number) { live.camera("zoom", it) })
-        put("camera.setTorch", rpc(LIVE, "enabled" to bool) { live.camera("torch", it) })
+        put("camera.setZoom", rpc(LIVE, VALUE to number) { live.camera("zoom", it) })
+        put("camera.setTorch", rpc(LIVE, ENABLED to bool) { live.camera("torch", it) })
         put("camera.setFocusDistance", rpc(LIVE, "diopters" to number) { live.camera("focus", it) })
-        put("camera.setFocusMode", rpc(LIVE, "value" to string) { live.camera("focusMode", it) })
+        put("camera.setFocusMode", rpc(LIVE, VALUE to string) { live.camera("focusMode", it) })
         put("camera.focusAt", rpc(LIVE, "x" to number, "y" to number) { live.camera("focusAt", it) })
-        put("camera.setLowLightBoost", rpc(LIVE, "enabled" to bool) { live.camera("lowLight", it) })
+        put("camera.setLowLightBoost", rpc(LIVE, ENABLED to bool) { live.camera("lowLight", it) })
         put("camera.selectLens", rpc(LIVE, "id" to string) { live.camera("lens", it) })
-        put("camera.setExposure", rpc(LIVE, "value" to number) { live.camera("exposure", it) })
-        put("camera.setAutoExposure", rpc(LIVE, "enabled" to bool) { live.camera("autoExposure", it) })
-        put("camera.setAutoWhiteBalance", rpc(LIVE, "enabled" to bool) { live.camera("autoWhiteBalance", it) })
-        put("camera.setFilter", rpc(LIVE, "value" to string) { live.camera("filter", it) })
-        put("camera.setLut", rpc(LIVE, "value" to string) { live.camera("lut", it) })
-        put("camera.setColorSpace", rpc(LIVE, "value" to string) { live.camera("colorSpace", it) })
+        put("camera.setExposure", rpc(LIVE, VALUE to number) { live.camera("exposure", it) })
+        put("camera.setAutoExposure", rpc(LIVE, ENABLED to bool) { live.camera("autoExposure", it) })
+        put("camera.setAutoWhiteBalance", rpc(LIVE, ENABLED to bool) { live.camera("autoWhiteBalance", it) })
+        put("camera.setFilter", rpc(LIVE, VALUE to string) { live.camera("filter", it) })
+        put("camera.setLut", rpc(LIVE, VALUE to string) { live.camera("lut", it) })
+        put("camera.setColorSpace", rpc(LIVE, VALUE to string) { live.camera("colorSpace", it) })
 
         put("obs.get", rpc(OBS) { obs.status() })
         put("obs.connect", rpc(OBS) { obs.connect() })
         put("obs.disconnect", rpc(OBS) { obs.disconnect() })
         put("obs.setScene", rpc(OBS, "id" to string) { obs.command("scene", it) })
-        put("obs.setMute", rpc(OBS, "id" to string, "enabled" to bool) { obs.command("mute", it) })
+        put("obs.setMute", rpc(OBS, "id" to string, ENABLED to bool) { obs.command("mute", it) })
         put("obs.setSyncOffset", rpc(OBS, "id" to string, "milliseconds" to number) { obs.command("sync", it) })
-        put("obs.setStreaming", rpc(OBS, "enabled" to bool) { obs.command("stream", it) })
-        put("obs.setRecording", rpc(OBS, "enabled" to bool) { obs.command("record", it) })
-        put("obs.setBlackout", rpc(OBS, "enabled" to bool) { obs.command("blackout", it) })
-        put("obs.screenshot", rpc(OBS, "operationId" to string) { it.string("operationId"); obs.command("screenshot", it) })
+        put("obs.setStreaming", rpc(OBS, ENABLED to bool) { obs.command("stream", it) })
+        put("obs.setRecording", rpc(OBS, ENABLED to bool) { obs.command("record", it) })
+        put("obs.setBlackout", rpc(OBS, ENABLED to bool) { obs.command("blackout", it) })
+        put("obs.screenshot", rpc(OBS, OPERATION_ID to string) { it.string(OPERATION_ID); obs.command("screenshot", it) })
 
         put("chat.testAlert", rpc(LIVE, "type" to string) {
             if (!chat.triggerSharedTestAlert(enumValueOf<ChatAlertType>(it.string("type")))) throw AgentFailure("BUSY")
@@ -256,29 +256,40 @@ internal class VividAgentOperations @Inject constructor(
     }
 
     private fun privacyView(value: ZoneRepository.Configuration) = buildJsonObject {
-        put("revision", value.revision)
-        put("enabled", value.enabled)
-        put("faceBlur", value.faceBlur)
-        put("fullFrameBlur", value.fullFrameBlur)
-        put("environmentBlur", value.environmentBlur)
-        put("zones", Json.encodeToJsonElement(zoneList, value.zones))
+        put(REVISION, value.revision)
+        put(ENABLED, value.enabled)
+        put(FACE_BLUR, value.faceBlur)
+        put(FULL_FRAME_BLUR, value.fullFrameBlur)
+        put(ENVIRONMENT_BLUR, value.environmentBlur)
+        put(ZONES, Json.encodeToJsonElement(zoneList, value.zones))
     }
 
     private companion object {
+        const val CHANGES = "changes"
+        const val ENABLED = "enabled"
+        const val ENVIRONMENT_BLUR = "environmentBlur"
+        const val EXPECTED_REVISION = "expectedRevision"
+        const val FACE_BLUR = "faceBlur"
+        const val FULL_FRAME_BLUR = "fullFrameBlur"
+        const val OFFSET = "offset"
+        const val OPERATION_ID = "operationId"
+        const val REVISION = "revision"
+        const val VALUE = "value"
+        const val ZONES = "zones"
         val string = JsonPrimitive("string")
-        val revision = JsonPrimitive("revision")
+        val revision = JsonPrimitive(REVISION)
         val strings = JsonPrimitive("string[]")
         val number = JsonPrimitive("number")
         val bool = JsonPrimitive("boolean")
         val obj = JsonPrimitive("object")
         val zoneList = ListSerializer(PrivacyZone.serializer())
-        val privacyFields = setOf("enabled", "faceBlur", "fullFrameBlur", "environmentBlur", "zones")
+        val privacyFields = setOf(ENABLED, FACE_BLUR, FULL_FRAME_BLUR, ENVIRONMENT_BLUR, ZONES)
 
         fun rpc(permission: AgentPermission, vararg params: Pair<String, JsonElement>, optional: Set<String> = emptySet(),
                 action: suspend (AgentParameters) -> JsonElement): AgentMethod {
             val fields = params.toMap()
             return AgentMethod(permission, JsonObject(fields), optional) { input ->
-                require(input.values.keys.all { it in fields || it == "operationId" })
+                require(input.values.keys.all { it in fields || it == OPERATION_ID })
                 action(input)
             }
         }

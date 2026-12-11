@@ -179,23 +179,23 @@ internal class AgentLive @Inject constructor(
     suspend fun camera(action: String, params: AgentParameters): JsonObject = withContext(Dispatchers.Main.immediate) {
         val applied = when (action) {
             "zoom" -> {
-                val value = params.float("value")
+                val value = params.float(VALUE)
                 val domain = engine.cameraZoomRange() ?: unavailable()
                 require(value in domain.min..domain.max)
                 engine.applyZoomPreset(engine.isFrontCamera(), value)
             }
-            "torch" -> engine.setTorchEnabled(params.boolean("enabled"))
+            "torch" -> engine.setTorchEnabled(params.boolean(ENABLED))
             "focus" -> engine.setCameraFocusDistance(params.float("diopters").also { require(it >= 0f) })
-            "focusMode" -> engine.setFocusMode(enumValueOf<FocusMode>(params.string("value")))
+            "focusMode" -> engine.setFocusMode(enumValueOf<FocusMode>(params.string(VALUE)))
             "focusAt" -> engine.focusAt(params.float("x"), params.float("y"))
-            "lowLight" -> engine.setLowLightBoost(params.boolean("enabled"))
+            "lowLight" -> engine.setLowLightBoost(params.boolean(ENABLED))
             "lens" -> engine.selectLens(params.string("id"))
-            "exposure" -> engine.setExposure(params.int("value").also { require(it in (engine.exposureRange.value ?: unavailable())) })
-            "autoExposure" -> engine.setAutoExposure(params.boolean("enabled"))
-            "autoWhiteBalance" -> engine.setAutoWhiteBalance(params.boolean("enabled"))
-            "filter" -> engine.setVideoFilter(enumValueOf<VideoFilter>(params.string("value")))
-            "lut" -> engine.setLutPreset(enumValueOf<LutPreset>(params.string("value")))
-            "colorSpace" -> engine.setColorSpace(enumValueOf<ColorSpace>(params.string("value")))
+            "exposure" -> engine.setExposure(params.int(VALUE).also { require(it in (engine.exposureRange.value ?: unavailable())) })
+            "autoExposure" -> engine.setAutoExposure(params.boolean(ENABLED))
+            "autoWhiteBalance" -> engine.setAutoWhiteBalance(params.boolean(ENABLED))
+            "filter" -> engine.setVideoFilter(enumValueOf<VideoFilter>(params.string(VALUE)))
+            "lut" -> engine.setLutPreset(enumValueOf<LutPreset>(params.string(VALUE)))
+            "colorSpace" -> engine.setColorSpace(enumValueOf<ColorSpace>(params.string(VALUE)))
             else -> false
         }
         if (!applied) unavailable()
@@ -210,24 +210,26 @@ internal class AgentLive @Inject constructor(
         val replay = if (source == VideoSourceKind.REPLAY) replayFile(params.string("id")) else null
         return withContext(Dispatchers.Main.immediate) {
             val applied = when (source) {
-                VideoSourceKind.UVC -> {
-                    engine.refreshUvcVideoDevices()
-                    val id = params.optionalString("id")
-                    val device = engine.uvcVideoDevices.value.firstOrNull { id == null || it.deviceName == id }
-                        ?: unavailable()
-                    if (!device.permissionGranted) throw AgentFailure("USER_ACTION_REQUIRED")
-                    engine.selectUvcDevice(device.deviceName)
-                }
+                VideoSourceKind.UVC -> selectUvcSource(params)
                 VideoSourceKind.VIDEO_PLAYER -> asset != null && engine.setVideoPlayerUri(asset) && engine.switchSource(source)
                 VideoSourceKind.REPLAY -> replay != null && engine.useReplayAsSource(replay)
                 else -> engine.switchSource(source)
             }
             if (!applied) unavailable()
             if (source == VideoSourceKind.SCREEN_CAPTURE && engine.needsScreenCaptureConsent()) {
-                throw AgentFailure("USER_ACTION_REQUIRED")
+                throw AgentFailure(USER_ACTION_REQUIRED)
             }
             status()
         }
+    }
+
+    private fun selectUvcSource(params: AgentParameters): Boolean {
+        engine.refreshUvcVideoDevices()
+        val id = params.optionalString("id")
+        val device = engine.uvcVideoDevices.value.firstOrNull { id == null || it.deviceName == id }
+            ?: unavailable()
+        if (!device.permissionGranted) throw AgentFailure(USER_ACTION_REQUIRED)
+        return engine.selectUvcDevice(device.deviceName)
     }
 
     suspend fun activate(id: String): JsonObject {
@@ -245,8 +247,8 @@ internal class AgentLive @Inject constructor(
         val seconds = params.long("intervalSeconds")
         require(seconds in AutoSceneSwitcher.MIN_INTERVAL_SECONDS..86_400)
         autoScenes.setIntervalSeconds(seconds)
-        autoScenes.setEnabled(params.boolean("enabled"))
-        buildJsonObject { put("enabled", autoScenes.enabled.value); put("intervalSeconds", autoScenes.intervalSeconds.value) }
+        autoScenes.setEnabled(params.boolean(ENABLED))
+        buildJsonObject { put(ENABLED, autoScenes.enabled.value); put("intervalSeconds", autoScenes.intervalSeconds.value) }
     }
 
     suspend fun replaySetting(enabled: Boolean): JsonObject = withContext(Dispatchers.Main.immediate) {
@@ -296,7 +298,7 @@ internal class AgentLive @Inject constructor(
     private fun checkCapture(audio: Boolean = true) {
         if (!AgentForeground.allowed()) throw AgentFailure("APP_NOT_FOREGROUND")
         if (requiredPermissions(audio).isNotEmpty() || engine.needsScreenCaptureConsent()) {
-            throw AgentFailure("USER_ACTION_REQUIRED")
+            throw AgentFailure(USER_ACTION_REQUIRED)
         }
     }
 
@@ -313,6 +315,9 @@ internal class AgentLive @Inject constructor(
     }
 
     companion object {
+        private const val USER_ACTION_REQUIRED = "USER_ACTION_REQUIRED"
+        private const val ENABLED = "enabled"
+        private const val VALUE = "value"
         fun accepted(): JsonObject = buildJsonObject { put("accepted", true) }
         fun unavailable(): Nothing = throw AgentFailure("UNAVAILABLE_IN_CURRENT_STATE")
     }

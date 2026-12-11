@@ -43,14 +43,13 @@ class SceneRepository @Inject constructor(private val dataStore: DataStore<Prefe
             .joinToString("") { value -> (value?.length ?: -1).toString() + ":" + value.orEmpty() },
     )
 
-    private fun checkRevision(expected: String?, prefs: Preferences) {
-        if (expected != null) AgentRevision.check(expected, libraryRevision(prefs))
-    }
+    private fun checkRevision(expected: String, prefs: Preferences) =
+        AgentRevision.check(expected, libraryRevision(prefs))
 
     suspend fun saveScene(scene: StreamScene) { saveScene(scene, expectedRevision = null) }
 
     suspend fun saveScene(scene: StreamScene, expectedRevision: String?) = dataStore.edit { prefs ->
-        checkRevision(expectedRevision, prefs)
+        expectedRevision?.let { checkRevision(it, prefs) }
         val scenes = decodeScenesForWrite(prefs)
         if (scene.composition != null && prefs[LEGACY_SCENES_BACKUP] == null) {
             prefs[LEGACY_SCENES_BACKUP] = prefs[SCENES_JSON].orEmpty()
@@ -63,7 +62,7 @@ class SceneRepository @Inject constructor(private val dataStore: DataStore<Prefe
     suspend fun deleteScene(id: String) { deleteScene(id, expectedRevision = null) }
 
     suspend fun deleteScene(id: String, expectedRevision: String?) = dataStore.edit { prefs ->
-        checkRevision(expectedRevision, prefs)
+        expectedRevision?.let { checkRevision(it, prefs) }
         prefs[SCENES_JSON] = json.encodeToString(decodeScenesForWrite(prefs).filterNot { it.id == id })
         if (prefs[ACTIVE_SCENE_ID] == id) prefs.remove(ACTIVE_SCENE_ID)
     }.let(::librarySnapshot)
@@ -75,7 +74,7 @@ class SceneRepository @Inject constructor(private val dataStore: DataStore<Prefe
     suspend fun reorderScenes(ids: List<String>) { reorderScenes(ids, expectedRevision = null) }
 
     suspend fun reorderScenes(ids: List<String>, expectedRevision: String?) = dataStore.edit { prefs ->
-        checkRevision(expectedRevision, prefs)
+        expectedRevision?.let { checkRevision(it, prefs) }
         prefs[SCENES_JSON] = json.encodeToString(order(decodeScenesForWrite(prefs), ids) { it.id })
     }.let(::librarySnapshot)
 
@@ -89,7 +88,7 @@ class SceneRepository @Inject constructor(private val dataStore: DataStore<Prefe
     suspend fun saveWidgetWithSceneVisibility(
         widget: StreamWidget, visibility: Map<String, Boolean>, expectedRevision: String?,
     ): LibrarySnapshot = dataStore.edit { prefs ->
-        checkRevision(expectedRevision, prefs)
+        expectedRevision?.let { checkRevision(it, prefs) }
         val widgets = decodeWidgets(prefs)
         val previous = widgets.find { it.id == widget.id }
         val globalVisibility = previous?.takeIf { it.enabled != widget.enabled }?.let { widget.enabled }
@@ -121,14 +120,14 @@ class SceneRepository @Inject constructor(private val dataStore: DataStore<Prefe
     suspend fun reorderWidgets(ids: List<String>) { reorderWidgets(ids, expectedRevision = null) }
 
     suspend fun reorderWidgets(ids: List<String>, expectedRevision: String?) = dataStore.edit { prefs ->
-        checkRevision(expectedRevision, prefs)
+        expectedRevision?.let { checkRevision(it, prefs) }
         prefs[WIDGETS_JSON] = json.encodeToString(order(decodeWidgets(prefs), ids) { it.id })
     }.let(::librarySnapshot)
 
     suspend fun deleteWidget(id: String) { deleteWidget(id, expectedRevision = null) }
 
     suspend fun deleteWidget(id: String, expectedRevision: String?) = dataStore.edit { prefs ->
-        checkRevision(expectedRevision, prefs)
+        expectedRevision?.let { checkRevision(it, prefs) }
         prefs[WIDGETS_JSON] = json.encodeToString(decodeWidgets(prefs).filterNot { it.id == id })
         prefs[SCENES_JSON] = json.encodeToString(decodeScenesForWrite(prefs).map { scene ->
             scene.copy(widgets = scene.widgets?.filterNot { it.widgetId == id })

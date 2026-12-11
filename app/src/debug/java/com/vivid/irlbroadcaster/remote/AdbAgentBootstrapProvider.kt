@@ -8,6 +8,7 @@ import android.os.FileObserver
 import android.os.Handler
 import android.os.Looper
 import android.util.AtomicFile
+import com.vivid.core.coroutines.rethrowCancellation
 import com.vivid.core.remote.AgentConnection
 import com.vivid.core.remote.AgentControlServer
 import com.vivid.core.remote.AgentPermission
@@ -19,7 +20,6 @@ import dagger.hilt.components.SingletonComponent
 import java.io.File
 import java.io.FileNotFoundException
 import java.util.UUID
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -87,8 +87,7 @@ class AdbAgentBootstrapProvider : ContentProvider() {
                 exchange(data, server)
             }
         } catch (failure: Exception) {
-            if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
-            errorReply(if (failure is IllegalArgumentException) INVALID_REQUEST else "BOOTSTRAP_FAILED")
+            bootstrapFailure(failure)
         } finally {
             request.delete()
         }
@@ -103,43 +102,53 @@ class AdbAgentBootstrapProvider : ContentProvider() {
         }
     }
 
+    private fun bootstrapFailure(failure: Exception): JsonObject {
+        if (failure !is TimeoutCancellationException) failure.rethrowCancellation()
+        return errorReply(if (failure is IllegalArgumentException) INVALID_REQUEST else "BOOTSTRAP_FAILED")
+    }
+
     private suspend fun exchange(data: JsonObject, server: AgentControlServer): JsonObject {
         if (CrashSafeModeState.active) return errorReply("SAFE_MODE")
-        return when ((data["action"] as? JsonPrimitive)?.content) {
-            "open", "resume" -> {
-                val requested = data["scopes"] as? JsonArray ?: return errorReply(INVALID_REQUEST)
-                val permissions = requested.map {
-                    val name = (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content
-                        ?: throw IllegalArgumentException()
-                    AgentPermission.valueOf(name)
-                }.toSet()
-                if (permissions.isEmpty()) return errorReply(INVALID_REQUEST)
-                val prefix = permissions.map(AgentPermission::name).sorted().joinToString(",", postfix = ":")
-                val resuming = (data["action"] as? JsonPrimitive)?.content == "resume"
-                val lease = if (resuming) {
-                    val requestedLease = (data["lease"] as? JsonPrimitive)?.content
-                    val stored = readLease()
-                    if (stored == null || stored != requestedLease || !stored.startsWith(prefix)) {
-                        return errorReply("SESSION_REVOKED")
-                    }
-                    stored
-                } else leaseFor(prefix)
-                val connection = server.openManagedSession(permissions, owned,
-                    mayOpen = { readLease() == lease }, onRevoke = { clearLease(lease) },
-                ) ?: return errorReply(if (resuming && readLease() != lease) "SESSION_REVOKED" else "SESSION_IN_USE")
-                owned = connection
-                buildJsonObject {
-                    put("port", connection.port)
-                    put("token", connection.token)
-                    put("lease", lease)
-                }
-            }
+        return when (val action = (data["action"] as? JsonPrimitive)?.content) {
+            "open", "resume" -> openSession(data, server, resuming = action == "resume")
             "close" -> {
                 if (!server.closeManagedSession(owned) { clearLease() }) return errorReply("SESSION_IN_USE")
                 owned = null
                 buildJsonObject { put("revoked", true) }
             }
             else -> errorReply(INVALID_REQUEST)
+        }
+    }
+
+    private suspend fun openSession(
+        data: JsonObject,
+        server: AgentControlServer,
+        resuming: Boolean,
+    ): JsonObject {
+        val requested = data["scopes"] as? JsonArray ?: return errorReply(INVALID_REQUEST)
+        val permissions = requested.map {
+            val name = (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content
+                ?: throw IllegalArgumentException()
+            AgentPermission.valueOf(name)
+        }.toSet()
+        if (permissions.isEmpty()) return errorReply(INVALID_REQUEST)
+        val prefix = permissions.map(AgentPermission::name).sorted().joinToString(",", postfix = ":")
+        val lease = if (resuming) {
+            val requestedLease = (data["lease"] as? JsonPrimitive)?.content
+            val stored = readLease()
+            if (stored == null || stored != requestedLease || !stored.startsWith(prefix)) {
+                return errorReply("SESSION_REVOKED")
+            }
+            stored
+        } else leaseFor(prefix)
+        val connection = server.openManagedSession(
+            permissions, owned, mayOpen = { readLease() == lease }, onRevoke = { clearLease(lease) },
+        ) ?: return errorReply(if (resuming && readLease() != lease) "SESSION_REVOKED" else "SESSION_IN_USE")
+        owned = connection
+        return buildJsonObject {
+            put("port", connection.port)
+            put("token", connection.token)
+            put("lease", lease)
         }
     }
 
