@@ -206,6 +206,7 @@
     <string name="agent_scope_obs">Управление OBS</string>
     <string name="agent_scope_credentials">Изменение учётных данных</string>
     <string name="agent_scope_diagnostics">Чтение журналов с маскировкой данных</string>
+    <string name="agent_scope_preview">Снимать кадр итогового предпросмотра</string>
     <string name="agent_start">Начать сеанс USB</string>
     <string name="agent_stop">Отозвать сеанс</string>
     <string name="agent_port">Порт USB %1$d</string>

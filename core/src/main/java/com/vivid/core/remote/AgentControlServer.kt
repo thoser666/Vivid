@@ -63,34 +63,42 @@ class AgentControlServer @Inject constructor(private val operations: Provider<Ag
     private var listener: EmbeddedServer<*, *>? = null
     private var grant: Grant? = null
     private var expiration: Job? = null
+    private var revokeManaged: (() -> Unit)? = null
 
     suspend fun start(permissions: Set<AgentPermission>) {
         startSession(permissions, SESSION_MILLIS)
     }
 
     internal suspend fun startSession(permissions: Set<AgentPermission>, lifetimeMillis: Long) = withContext(Dispatchers.IO) {
-        lifecycle.withLock { startLocked(permissions, lifetimeMillis) }
+        lifecycle.withLock {
+            revokeManaged?.invoke()
+            startLocked(permissions, lifetimeMillis)
+        }
     }
 
     /** A local client may reuse or rotate only the session it opened. */
     suspend fun openManagedSession(
         permissions: Set<AgentPermission>,
         previous: AgentConnection?,
+        mayOpen: () -> Boolean = { true },
+        onRevoke: () -> Unit = {},
     ): AgentConnection? = withContext(Dispatchers.IO) {
         lifecycle.withLock {
             val current = _connection.value
             if (current != null && current !== previous) return@withLock null
+            if (!mayOpen()) return@withLock null
             if (current != null && current.permissions == permissions && grant?.isValid == true) {
                 return@withLock current
             }
-            startLocked(permissions, SESSION_MILLIS)
+            startLocked(permissions, SESSION_MILLIS).also { revokeManaged = onRevoke }
         }
     }
 
-    suspend fun closeManagedSession(previous: AgentConnection?): Boolean = withContext(Dispatchers.IO) {
+    suspend fun closeManagedSession(previous: AgentConnection?, onRevoke: (() -> Unit)? = null): Boolean = withContext(Dispatchers.IO) {
         lifecycle.withLock {
             val current = _connection.value
             if (current != null && current !== previous) return@withLock false
+            (onRevoke ?: revokeManaged)?.invoke()
             stopLocked()
             true
         }
@@ -144,9 +152,15 @@ class AgentControlServer @Inject constructor(private val operations: Provider<Ag
         }
     }
 
-    suspend fun stop() = withContext(Dispatchers.IO) { lifecycle.withLock { stopLocked() } }
+    suspend fun stop() = withContext(Dispatchers.IO) {
+        lifecycle.withLock {
+            revokeManaged?.invoke()
+            stopLocked()
+        }
+    }
 
     private suspend fun stopLocked() {
+        revokeManaged = null
         grant?.scope?.cancel()
         grant = null
         _connection.value = null

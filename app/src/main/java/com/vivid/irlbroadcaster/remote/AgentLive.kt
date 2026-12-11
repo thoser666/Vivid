@@ -3,7 +3,9 @@ package com.vivid.irlbroadcaster.remote
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
+import android.util.Base64
 import androidx.core.content.ContextCompat
 import com.vivid.core.data.ReplayAudioMode
 import com.vivid.core.data.SceneRepository
@@ -39,8 +41,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.io.ByteArrayOutputStream
 import java.io.File
 import javax.inject.Inject
+import kotlin.math.roundToInt
 
 /** Written and read on the main dispatcher. */
 internal object AgentForeground {
@@ -102,6 +106,38 @@ internal class AgentLive @Inject constructor(
     suspend fun stop(): JsonObject = withContext(Dispatchers.Main.immediate) {
         stream.stop()
         accepted()
+    }
+
+    suspend fun preview(): JsonObject = withContext(Dispatchers.Main.immediate) {
+        checkCapture(audio = false)
+        val frame = engine.composedPreview() ?: throw AgentFailure("PREVIEW_UNAVAILABLE")
+        try {
+            checkCapture(audio = false)
+            withContext(Dispatchers.Default) { encodePreview(frame) }.also { checkCapture(audio = false) }
+        } finally {
+            frame.recycle()
+        }
+    }
+
+    private fun encodePreview(frame: Bitmap): JsonObject {
+        val scale = minOf(1.0, 480.0 / maxOf(frame.width, frame.height))
+        val width = (frame.width * scale).roundToInt().coerceAtLeast(1)
+        val height = (frame.height * scale).roundToInt().coerceAtLeast(1)
+        val scaled = Bitmap.createScaledBitmap(frame, width, height, true)
+        try {
+            val bytes = ByteArrayOutputStream()
+            if (!scaled.compress(Bitmap.CompressFormat.JPEG, 80, bytes) || bytes.size() > 128 * 1024) {
+                throw AgentFailure("PREVIEW_ENCODING_FAILED")
+            }
+            return buildJsonObject {
+                put("mimeType", "image/jpeg")
+                put("width", width)
+                put("height", height)
+                put("base64", Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP))
+            }
+        } finally {
+            if (scaled !== frame) scaled.recycle()
+        }
     }
 
     suspend fun cameraState(): JsonObject = withContext(Dispatchers.Main.immediate) {

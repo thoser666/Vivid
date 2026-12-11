@@ -180,6 +180,7 @@ internal class VividAgentOperations @Inject constructor(
         })
 
         put("stream.get", rpc(READ) { live.status() })
+        put("preview.capture", rpc(AgentPermission.PREVIEW) { live.preview() })
         put("stream.preflight", rpc(READ) { live.preflight() })
         put("stream.start", rpc(LIVE, "operationId" to string) { it.string("operationId"); live.start() })
         put("stream.stop", rpc(LIVE, "operationId" to string) { it.string("operationId"); live.stop() })

@@ -204,6 +204,7 @@
     <string name="agent_scope_obs">Control OBS</string>
     <string name="agent_scope_credentials">Change credentials</string>
     <string name="agent_scope_diagnostics">Read redacted logs</string>
+    <string name="agent_scope_preview">Capture the composed preview</string>
     <string name="agent_start">Start USB session</string>
     <string name="agent_stop">Revoke session</string>
     <string name="agent_port">USB port %1$d</string>

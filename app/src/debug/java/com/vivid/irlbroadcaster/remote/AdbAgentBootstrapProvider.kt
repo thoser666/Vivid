@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.FileObserver
 import android.os.Handler
 import android.os.Looper
+import android.util.AtomicFile
 import com.vivid.core.remote.AgentConnection
 import com.vivid.core.remote.AgentControlServer
 import com.vivid.core.remote.AgentPermission
@@ -16,6 +17,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import java.io.File
+import java.io.FileNotFoundException
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +44,7 @@ class AdbAgentBootstrapProvider : ContentProvider() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pending = Channel<String>(Channel.BUFFERED)
     private lateinit var observer: FileObserver
+    private lateinit var leaseFile: AtomicFile
     private var owned: AgentConnection? = null
 
     override fun onCreate(): Boolean {
@@ -49,6 +53,7 @@ class AdbAgentBootstrapProvider : ContentProvider() {
         Handler(Looper.getMainLooper()).post {
             val directory = File(application.cacheDir, "vivid-agent-adb")
             if (!directory.isDirectory && !directory.mkdirs()) return@post
+            leaseFile = AtomicFile(File(application.noBackupFilesDir, "vivid-agent-lease"))
             val server = EntryPointAccessors.fromApplication(application, Dependencies::class.java).agentControlServer()
             startWatching(directory, server)
         }
@@ -106,7 +111,7 @@ class AdbAgentBootstrapProvider : ContentProvider() {
     private suspend fun exchange(data: JsonObject, server: AgentControlServer): JsonObject {
         if (CrashSafeModeState.active) return errorReply("SAFE_MODE")
         return when ((data["action"] as? JsonPrimitive)?.content) {
-            "open" -> {
+            "open", "resume" -> {
                 val requested = data["scopes"] as? JsonArray ?: return errorReply("INVALID_REQUEST")
                 val permissions = requested.map {
                     val name = (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content
@@ -114,20 +119,62 @@ class AdbAgentBootstrapProvider : ContentProvider() {
                     AgentPermission.valueOf(name)
                 }.toSet()
                 if (permissions.isEmpty()) return errorReply("INVALID_REQUEST")
-                val connection = server.openManagedSession(permissions, owned)
-                    ?: return errorReply("SESSION_IN_USE")
+                val prefix = permissions.map(AgentPermission::name).sorted().joinToString(",", postfix = ":")
+                val resuming = (data["action"] as? JsonPrimitive)?.content == "resume"
+                val lease = if (resuming) {
+                    val requestedLease = (data["lease"] as? JsonPrimitive)?.content
+                    val stored = readLease()
+                    if (stored == null || stored != requestedLease || !stored.startsWith(prefix)) {
+                        return errorReply("SESSION_REVOKED")
+                    }
+                    stored
+                } else leaseFor(prefix)
+                val connection = server.openManagedSession(permissions, owned,
+                    mayOpen = { readLease() == lease }, onRevoke = { clearLease(lease) },
+                ) ?: return errorReply(if (resuming && readLease() != lease) "SESSION_REVOKED" else "SESSION_IN_USE")
                 owned = connection
                 buildJsonObject {
                     put("port", connection.port)
                     put("token", connection.token)
+                    put("lease", lease)
                 }
             }
             "close" -> {
-                if (!server.closeManagedSession(owned)) return errorReply("SESSION_IN_USE")
+                if (!server.closeManagedSession(owned) { clearLease() }) return errorReply("SESSION_IN_USE")
                 owned = null
                 buildJsonObject { put("revoked", true) }
             }
             else -> errorReply("INVALID_REQUEST")
+        }
+    }
+
+    @Synchronized
+    private fun readLease(): String? = try {
+        leaseFile.readFully().decodeToString()
+    } catch (_: FileNotFoundException) {
+        null
+    }
+
+    @Synchronized
+    private fun leaseFor(prefix: String): String {
+        readLease()?.takeIf { it.startsWith(prefix) }?.let { return it }
+        val lease = prefix + UUID.randomUUID()
+        val output = leaseFile.startWrite()
+        try {
+            output.write(lease.encodeToByteArray())
+            leaseFile.finishWrite(output)
+        } catch (failure: Exception) {
+            leaseFile.failWrite(output)
+            throw failure
+        }
+        return lease
+    }
+
+    @Synchronized
+    private fun clearLease(expected: String? = null) {
+        if (expected == null || readLease() == expected) {
+            leaseFile.delete()
+            check(readLease() == null)
         }
     }
 

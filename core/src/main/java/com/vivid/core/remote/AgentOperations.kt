@@ -13,7 +13,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
-enum class AgentPermission { READ, CONFIGURE, LIVE, OBS, CREDENTIALS, DIAGNOSTICS }
+enum class AgentPermission { READ, CONFIGURE, LIVE, OBS, CREDENTIALS, DIAGNOSTICS, PREVIEW }
 
 class AgentFailure(val reason: String, val code: Int = -32000) : RuntimeException(reason)
 
@@ -56,6 +56,7 @@ interface AgentOperations {
 
     fun capabilities(permissions: Set<AgentPermission>): JsonObject = buildJsonObject {
         put("version", 1)
+        put("permissions", JsonArray(permissions.sortedBy { it.ordinal }.map { JsonPrimitive(it.name) }))
         put("methods", buildJsonObject {
             put("capabilities.get", buildJsonObject { put("allowed", true) })
             put("events.subscribe", buildJsonObject {

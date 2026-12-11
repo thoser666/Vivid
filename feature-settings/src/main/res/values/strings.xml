@@ -204,6 +204,7 @@
     <string name="agent_scope_obs">OBS steuern</string>
     <string name="agent_scope_credentials">Zugangsdaten ändern</string>
     <string name="agent_scope_diagnostics">Geschwärzte Logs lesen</string>
+    <string name="agent_scope_preview">Zusammengesetztes Vorschaubild abrufen</string>
     <string name="agent_start">USB-Sitzung starten</string>
     <string name="agent_stop">Sitzung widerrufen</string>
     <string name="agent_port">USB-Port %1$d</string>

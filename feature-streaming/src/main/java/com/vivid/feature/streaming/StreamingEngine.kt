@@ -9,6 +9,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
 import android.Manifest
 import android.content.BroadcastReceiver
@@ -27,6 +31,7 @@ import com.vivid.feature.streaming.compositor.gl.SceneCompositorFilterRender
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Rect
+import android.graphics.Bitmap
 import com.vivid.feature.streaming.compositor.matchesSceneIdentity
 import android.net.Uri
 import androidx.core.net.toUri
@@ -723,6 +728,28 @@ class StreamingEngine @Inject constructor(
         VideoSourceKind.VIDEO_PLAYER -> videoPlayerSource?.glInterface
         VideoSourceKind.REPLAY -> replaySource?.glInterface
         VideoSourceKind.UVC -> uvcVideoSource?.glInterface
+    }
+
+    private val previewCapture = Mutex()
+
+    /** Capture the filtered encoder view from main without replacing the active output surface. */
+    suspend fun composedPreview(): Bitmap? = previewCapture.withLock {
+        val gl = activeGlInterface()?.takeIf { it.isRunning && !it.isVideoMuted } ?: return@withLock null
+        val frame = withTimeoutOrNull(3_000) {
+            suspendCancellableCoroutine<Bitmap?> { result ->
+                gl.takePhoto { bitmap ->
+                    if (!privacyComposer.protectsFrame(gl)) {
+                        bitmap.recycle()
+                        result.resume(null) { _, _, _ -> }
+                    } else result.resume(bitmap) { _, discarded, _ -> discarded?.recycle() }
+                }
+            }
+        } ?: return@withLock null
+        if (activeGlInterface() !== gl || !gl.isRunning || gl.isVideoMuted) {
+            frame.recycle()
+            return@withLock null
+        }
+        frame
     }
 
     /**

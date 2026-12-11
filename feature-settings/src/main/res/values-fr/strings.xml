@@ -205,6 +205,7 @@
     <string name="agent_scope_obs">Contrôler OBS</string>
     <string name="agent_scope_credentials">Modifier les identifiants</string>
     <string name="agent_scope_diagnostics">Lire les journaux expurgés</string>
+    <string name="agent_scope_preview">Capturer l’aperçu composé</string>
     <string name="agent_start">Démarrer la session USB</string>
     <string name="agent_stop">Révoquer la session</string>
     <string name="agent_port">Port USB %1$d</string>

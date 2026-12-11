@@ -64,6 +64,26 @@ class AgentControlServerTest {
     }
 
     @Test
+    fun localStopInvalidatesTheManagedResumptionGrant() {
+        val server = AgentControlServer { Stub() }
+        val permissions = setOf(AgentPermission.READ)
+        runTest(timeout = 20.seconds) {
+            var valid = true
+            val first = server.openManagedSession(permissions, previous = null,
+                mayOpen = { valid }, onRevoke = { valid = false })
+            try {
+                assertNotNull(first)
+                server.stop()
+                assertFalse(valid)
+                assertNull(server.openManagedSession(permissions, previous = first, mayOpen = { valid }))
+                assertNull(server.connection.value)
+            } finally {
+                server.stop()
+            }
+        }
+    }
+
+    @Test
     fun upgradeRequiresAuthorizationAndRejectsOrigin() {
         val server = AgentControlServer { Stub() }
         runTest(timeout = 20.seconds) {

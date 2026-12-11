@@ -7,9 +7,9 @@ Die Agentensteuerung liefert den API-Teil von [Issue #359](https://github.com/th
 Der bestehende LAN-Server bietet `GET /status`, `POST /start`, `POST /stop` und `GET /logs`. Der OBS-WebSocket ist eine ausgehende Verbindung von Vivid zu OBS Studio. Die neue Vivid-API erhält einen eigenen Ktor-CIO-Listener mit `GET /api/v1/ws` als WebSocket-Upgrade am Loopback-Interface `127.0.0.1`. Der Agent auf dem Rechner erreicht diesen Listener über `adb forward` auf einem vom Nutzer autorisierten Android-Gerät. Die App zeigt den tatsächlichen Port an. Dieser Pfad nutzt dieselbe Implementierung in `standard` und `foss`. [Bestehender LAN-Server](../../core/src/main/java/com/vivid/core/remote/RemoteControlServer.kt), [OBS-Client](../../core/src/main/java/com/vivid/core/network/obs/OBSWebSocketClient.kt), [ADB-Portweiterleitung](https://developer.android.com/tools/adb#forwardports), [Ktor-WebSockets](https://ktor.io/docs/server-websockets.html).
 
 - Der Nutzer aktiviert die Agentensteuerung in **Remote & Privacy**, wählt die erlaubten Aktionen und erzeugt lokal ein separates, befristetes Sitzungstoken. Die Verbindung prüft `Authorization: Bearer …` vor dem Upgrade. Widerruf und Ablauf schließen bestehende Sitzungen und sperren weitere Befehle. Der Safe Mode lässt den Listener aus.
-- Berechtigungen gelten für jede Methode und jedes Ereignis. Lesen, Konfigurieren, Live-Steuerung, OBS-Aktionen, Zugangsdaten und Diagnose erhalten eigene Berechtigungen. Der Loopback-Dienst akzeptiert in dieser Version native Clients wie `vividctl`. Browser-Upgrades mit `Origin` werden abgewiesen. Der bestehende LAN-Listener bekommt die neue Route nicht registriert.
+- Berechtigungen gelten für jede Methode und jedes Ereignis. Lesen, Konfigurieren, Live-Steuerung, OBS-Aktionen, Zugangsdaten, Diagnose und Bildvorschau erhalten eigene Berechtigungen. Der Loopback-Dienst akzeptiert in dieser Version native Clients wie `vividctl`. Browser-Upgrades mit `Origin` werden abgewiesen. Der bestehende LAN-Listener bekommt die neue Route nicht registriert.
 - Ein berechtigter Client kann Geräteberechtigungen und ausstehenden Zustimmungsbedarf abfragen. Android bestätigt Systemberechtigungen, MediaProjection, Dateiauswahl und interaktive OAuth-Anmeldung auf dem Gerät. Falls ein Start eine sichtbare Activity oder eine Freigabe benötigt, liefert die API einen konkreten Status, etwa `APP_NOT_FOREGROUND` oder `USER_ACTION_REQUIRED`. [Android-Vorgaben für Foreground Services](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start).
-- Die Browseroberfläche und die Vorschau aus #359 können später denselben Vertrag über eine explizit aktivierte, verschlüsselte LAN-Verbindung verwenden. Für einen konkreten Android-Client auf demselben Gerät kann ein Binder/AIDL-Adapter dieselben Befehle an die Anwendungslogik delegieren. Der USB-Pfad liefert den Rechnerzugang für diese PR.
+- Die Browseroberfläche und eine kontinuierliche Vorschau aus #359 können später denselben Vertrag über eine explizit aktivierte, verschlüsselte LAN-Verbindung verwenden. Für einen konkreten Android-Client auf demselben Gerät kann ein Binder/AIDL-Adapter dieselben Befehle an die Anwendungslogik delegieren. Der USB-Pfad liefert den Rechnerzugang für diese PR.
 
 ## Verwendung
 
@@ -37,6 +37,39 @@ python3 scripts/vividctl.py --debug-app com.vivid.debug revoke
 ```
 
 Standardmäßig erhält der autorisierte Debug-Client alle Agentenrechte. Wiederholte `--scope`-Optionen beschränken sie. Weitere Befehle mit denselben Rechten verwenden die gültige Debug-Sitzung weiter und beziehen nach Ablauf eine neue. Eine manuell gekoppelte Sitzung bleibt unter Kontrolle der Android-Oberfläche.
+
+`watch` setzt eine unterbrochene Debug-Sitzung mit denselben Rechten fort. Nach USB-Verlust, Ablauf oder App-Neustart erhält der Client einen neuen Snapshot mit Sequenz `0`. Die Wartezeit pro Unterbrechung beträgt standardmäßig 120 Sekunden und lässt sich mit `watch --reconnect-timeout SEKUNDEN` einstellen. `0` schaltet die Wiederverbindung ab. Widerruf und Wechsel der Debug-Rechte beenden die bisherige Subscription. Eine neue Kopplung erfolgt dann erst durch einen ausdrücklich gestarteten Befehl. Bei manueller Kopplung endet `watch`, sobald die Verbindung endet.
+
+### Deklarative Konfiguration
+
+Die Konfigurationsdatei kann `settings`, `profiles`, `widgets`, `scenes` und `activeProfile` enthalten. Einträge werden über einen eindeutigen Namen oder eine vorhandene Geräte-ID gefunden. Mit `id` lässt sich ein bestehender Eintrag umbenennen. Neu angelegte Widgets können in Szenen über `"@Name"` als `widgetId` und bei `WIDGET`-Quellen als `locator` referenziert werden. Eine fehlende Eigenschaft bleibt unverändert. Deklarierte Szenenlisten und Kompositionen ersetzen die jeweilige Eigenschaft. `activeProfile: null` hebt die Profilauswahl auf.
+
+```json
+{
+  "settings": {"localOverlays.showFps": true},
+  "profiles": [{"name": "Studio", "streamUrl": "rtmp://ingest.example/live", "videoBitrateKbps": 6000}],
+  "widgets": [{"name": "Uhr", "type": "TEXT", "configuration": {"widgetShowTime": true}}],
+  "scenes": [{"name": "Kamera", "widgets": [{"widgetId": "@Uhr"}]}],
+  "activeProfile": "Studio"
+}
+```
+
+```bash
+python3 scripts/vividctl.py --debug-app com.vivid.foss.debug plan vivid.json > plan.json
+python3 scripts/vividctl.py --debug-app com.vivid.foss.debug apply vivid.json --expect-plan plan.json
+```
+
+`plan` liest die Zustände und zeigt das Diff. `apply` nutzt dieselben Daten für die Revisionsprüfung und meldet jeden bestätigten Schritt. Mit `--expect-plan` prüft es zusätzlich das zuvor gespeicherte Diff gegen den aktuellen Stand. Bei einem Konflikt endet die Folge nach den bereits bestätigten Änderungen. Bei einem Verbindungsabbruch meldet der Client den Ausgang des letzten Schreibschritts als unbekannt. Ein erneutes `plan` liest den aktuellen Zustand. Für geschwärzte URL-Bestandteile zeigt das Diff einen Prüfhinweis, da nur der Ursprung lesbar ist. Beim Anwenden meldet die gespeicherte Revision, ob sich das Ziel geändert hat.
+
+`--credentials-file` übergibt Zugangsdaten getrennt von der Konfiguration. Die separate JSON-Datei hat die Form `{"settings": {"chatBotApiKey": "…"}, "profiles": {"Studio": {"streamKey": "…"}}}`. Profilschlüssel beziehen sich auf den Namen oder die explizite ID des dazugehörigen Konfigurationseintrags. Inhalte der Zugangsdaten und geschwärzte URL-Bestandteile fehlen im Diff. Ein erneuter Aufruf ohne `--credentials-file` verwendet die gespeicherten Zugangsdaten weiter. Nur einer der Dateiparameter kann `-` für stdin verwenden.
+
+### Zusammengesetzte Einzelbildvorschau
+
+```bash
+python3 scripts/vividctl.py --debug-app com.vivid.foss.debug --foreground preview vivid.jpg
+```
+
+`preview.capture` liefert ein JPEG des aktiven Vivid-Renderpfads mit höchstens 480 Pixeln an der längsten Seite. Szene, Widgets, Filter und eingeblendete Datenschutzmasken stammen aus der Ausgabe der Engine. Der Abruf erfordert das Recht `PREVIEW`, die sichtbare App und eine laufende Bildquelle mit den nötigen Android-Freigaben. Bei nicht bereitem oder stummgeschaltetem Bild meldet Vivid `PREVIEW_UNAVAILABLE`. Die CLI legt die Ausgabedatei neu an und gibt Dateiname und Bildgröße als JSON aus.
 
 ## Bedienumfang
 
@@ -82,6 +115,13 @@ Der Client liest die echte Revision aus `profiles.list` und sendet sie zusammen 
 Der Geräte-Smoke-Test `AgentControlInstrumentedTest` öffnet die Agentensteuerung in der Oberfläche, prüft eine Lesesitzung und deren Widerruf und ändert in einer zweiten Sitzung eine gespeicherte Overlay-Einstellung. Er prüft auch den Konflikt einer veralteten Revision und stellt den ursprünglichen Wert wieder her. Auf einer dedizierten Testinstallation von Standard oder FOSS wird er mit `-e runAgentControl true` aktiviert. [Gerätetest](../../app/src/androidTest/java/com/vivid/irlbroadcaster/AgentControlInstrumentedTest.kt).
 
 Der Live-Test derselben Klasse wird mit `-e runAgentLive true` aktiviert. Zwei lokale RTMP-Empfänger akzeptieren die ausgehenden Streams unter den mit `-e localRtmpPort PORT` und `-e localSecondaryRtmpPort PORT` angegebenen Ports. Mit `adb reverse tcp:PORT tcp:PORT` erreicht das Gerät jeweils den Empfänger auf dem Testrechner. Der Test legt Profil, Szene und Widget über WebSocket an, prüft die ausstehende Bildschirmfreigabe, aktiviert einen Kamerafilter, zeichnet einen lokalen Replay auf und prüft nach dem Stoppen den Status über eine neue WebSocket-Verbindung.
+
+Der Hosttest `python3 scripts/test_vividctl.py` prüft Diff, Revisionskonflikte, Schreibrechte und Wiederverbindung. Der End-to-End-Test verwendet eine dedizierte Debug-Installation mit Kamera- und Mikrofonberechtigungen, ein bereits autorisiertes ADB-Gerät sowie `websocket-client`, `ffmpeg` und `ffprobe` auf dem Rechner. Er startet die App neu, prüft `plan/apply`, den nächsten Watch-Snapshot nach dem Prozessneustart, das JPEG und den Widerruf. Zwei lokale Empfänger bestätigen Video. Der Test stellt die geänderten Einstellungen wieder her und entfernt seine Daten und Weiterleitungen.
+
+```bash
+python3 scripts/test_vivid_agent_device.py --device SERIENNUMMER --debug-app com.vivid.foss.debug
+python3 scripts/test_vivid_agent_device.py --device SERIENNUMMER --debug-app com.vivid.debug
+```
 
 Der optionale OBS-Test verwendet eine isolierte lokale OBS-Instanz mit der Szene `Vivid Agent Fixture` und dem Audioeingang `Vivid Fixture Audio`. `VIVID_TEST_OBS_PORT` und `VIVID_TEST_OBS_PASSWORD` aktivieren ihn. Für den zusätzlichen RTMP-Test zeigt der OBS-Streamdienst auf einen lokalen Testempfänger und `VIVID_TEST_OBS_INGEST=local` aktiviert die Übertragung. `VIVID_TEST_OBS_CAPTURE` zeigt auf die Datei des Empfängers, `VIVID_TEST_OBS_RECORDINGS` auf das temporäre Aufnahmeverzeichnis von OBS. [OBS-Test](../../app/src/test/java/com/vivid/irlbroadcaster/remote/AgentObsTest.kt).
 

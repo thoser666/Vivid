@@ -91,6 +91,7 @@ fun AgentControlSettings(viewModel: AgentControlSettingsViewModel = hiltViewMode
                     AgentPermission.OBS -> R.string.agent_scope_obs
                     AgentPermission.CREDENTIALS -> R.string.agent_scope_credentials
                     AgentPermission.DIAGNOSTICS -> R.string.agent_scope_diagnostics
+                    AgentPermission.PREVIEW -> R.string.agent_scope_preview
                 }))
             }
         }

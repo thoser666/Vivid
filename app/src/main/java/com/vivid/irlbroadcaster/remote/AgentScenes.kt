@@ -44,7 +44,7 @@ internal class AgentScenes @Inject constructor(
         AgentRevision.check(expected, stored.revision)
         val scenes = group == "scenes"
         val ids = if (scenes) stored.scenes.map { it.id } else stored.widgets.map { it.id }
-        when (action) {
+        val committed = when (action) {
             "save" -> if (scenes) saveScene(stored, params) else saveWidget(stored, params)
             "delete" -> {
                 val id = params.string("id")
@@ -56,11 +56,12 @@ internal class AgentScenes @Inject constructor(
                 require(order.size == ids.size && order.toSet() == ids.toSet())
                 if (scenes) repository.reorderScenes(order, expected) else repository.reorderWidgets(order, expected)
             }
+            else -> error("Unknown scene library operation")
         }
-        return get()
+        return view(committed)
     }
 
-    private suspend fun saveScene(stored: SceneRepository.LibrarySnapshot, params: AgentParameters) {
+    private suspend fun saveScene(stored: SceneRepository.LibrarySnapshot, params: AgentParameters): SceneRepository.LibrarySnapshot {
         val id = params.optionalString("id")
         val base = if (id == null) {
             require(stored.scenes.size < 64)
@@ -82,10 +83,10 @@ internal class AgentScenes @Inject constructor(
         val mapping = if ("composition" in changes) {
             next.composition?.let { graph -> resolveSources(graph, base.composition, widgetIds) }
         } else next.composition
-        repository.saveScene(next.copy(name = next.name.trim(), composition = mapping), params.string("expectedRevision"))
+        return repository.saveScene(next.copy(name = next.name.trim(), composition = mapping), params.string("expectedRevision"))
     }
 
-    private suspend fun saveWidget(stored: SceneRepository.LibrarySnapshot, params: AgentParameters) {
+    private suspend fun saveWidget(stored: SceneRepository.LibrarySnapshot, params: AgentParameters): SceneRepository.LibrarySnapshot {
         val id = params.optionalString("id")
         val changes = params.obj("changes")
         require(changes.isNotEmpty() && changes.keys.all { it in widgetFields })
@@ -106,7 +107,7 @@ internal class AgentScenes @Inject constructor(
             require(stored.scenes.any { it.id == key })
             AgentParameters(JsonObject(mapOf("enabled" to value)), emptySet()).boolean("enabled")
         }
-        repository.saveWidgetWithSceneVisibility(next.copy(name = next.name.trim()), visibility, params.string("expectedRevision"))
+        return repository.saveWidgetWithSceneVisibility(next.copy(name = next.name.trim()), visibility, params.string("expectedRevision"))
     }
 
     private suspend fun resolveSources(
