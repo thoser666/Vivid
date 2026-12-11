@@ -282,6 +282,7 @@ Dieses Dokument ist die Arbeitsliste hinter dem [Parity-Status in der README](RE
 
 | Datum | Commit | Änderung |
 |-------|--------|----------|
+| 2026-12-11 | `58722e6` | **Folgebefunde aus SonarCloud und DeepSource bearbeitet** — der RPC-Parser prüft das JSON-Objekt vor dem Feldzugriff. Der Hilt-Binding-Vertrag ist ein funktionales Interface. Tests prüfen die Ablehnung von JSON-RPC-Batches und den Schutz einer Debug-Sitzung gegen wertgleiche Kopien ihrer Verbindungsdaten. |
 | 2026-12-11 | `bc09733` | **Vollständigen DeepSource-Bericht für PR #522 bearbeitet** — Protokollkonstanten in Implementierung und Tests zusammengeführt und OBS-Antworten, Quellenauswahl sowie den ADB-Start aufgeteilt. Alte Einstellungen verwenden ihre bisherigen Standardwerte. Sitzungsdiagnosen geben den Kopplungstoken nicht aus. |
 | 2026-12-11 | `3857e8f` | **DeepSource-Befunde zur USB-Steuerung behoben** — gemeinsame JSON-RPC-Schlüssel und Methodennamen sind im Gerätetest als Konstanten definiert. Der Debug-ADB-Einstieg behandelt Zeitüberschreitungen als Bootstrap-Fehler und reicht die übrigen Coroutine-Abbrüche weiter. |
 | 2026-12-11 | `dce546a` | **Vier Sonar-Befunde zur USB-Steuerung behoben** — JSON-RPC-Parsing und Event-Abonnement sowie OBS-Verbindungsaufbau und Nachrichtenempfang sind in kleinere Funktionen aufgeteilt. Asset-Präfix und Hilt-Bindung folgen dem Projektmuster. Beide Debug-Builds und die WebSocket-Tests sind grün. Ein Regressionstest prüft JSON-RPC-Fehler und die weitere Nutzung derselben Verbindung. |
@@ -790,6 +791,7 @@ Roadmap-Buckets, spätere Nennungen), wurde per Diff geprüft, welcher
 Commit die Log-Zeile hinzufügte:
 
 | Datum | Commit | Eintrag | Kandidaten (Phrase in PARITY.md) | Vermerk |
+| 2026-12-11 | `58722e6` | fix(remote): clear follow-up analyzer findings | `58722e6` | JSON-RPC-Typprüfung, Hilt-Funktionsinterface und Sitzungsidentität |
 | 2026-12-11 | `bc09733` | refactor(remote): resolve remaining DeepSource findings | `bc09733` | DeepSource-Befunde in den Steuerungsmodulen und ihren Tests behoben |
 | 2026-12-11 | `3857e8f` | fix(remote): address DeepSource USB control findings | `3857e8f` | Protokollkonstanten im Gerätetest und Abbruchbehandlung im ADB-Bootstrap |
 | 2026-12-11 | `dce546a` | refactor(remote): address Sonar findings in Vivid controls | `dce546a` | Sonar-Befunde in JSON-RPC, OBS, Szenen und Hilt behoben |
