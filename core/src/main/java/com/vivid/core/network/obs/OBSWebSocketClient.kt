@@ -13,6 +13,7 @@ import com.vivid.core.network.obs.requests.GetVersion
 import com.vivid.core.network.obs.requests.Request
 import com.vivid.core.network.obs.requests.RequestType
 import com.vivid.core.network.obs.requests.SetCurrentProgramScene
+import com.vivid.core.network.obs.requests.SetInputAudioSyncOffset
 import com.vivid.core.network.obs.requests.SetInputMute
 import com.vivid.core.network.obs.requests.SetInputSettings
 import com.vivid.core.network.obs.requests.TakeSourceScreenshot
@@ -28,6 +29,7 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.readText
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,11 +37,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import timber.log.Timber
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -49,10 +53,8 @@ class OBSWebSocketClient @Inject constructor(
     private val gson: Gson,
 ) {
     companion object {
-        // Event-Subscriptions für die OBS-Steuerung: General (1) | Inputs (8) |
-        // InputVolumeMeters (8192) — letzteres liefert InputAudioLevelsChanged- und
-        // InputMuteStateChanged-Events (OBS WebSocket 5.x EventSubscription).
-        const val EVENT_SUBSCRIPTION_MASK = 8192 + 8 + 1
+        // General (1), Scenes (4), Inputs (8), Outputs (64), InputVolumeMeters (8192).
+        const val EVENT_SUBSCRIPTION_MASK = 8192 + 64 + 8 + 4 + 1
 
         /** Ziel-URL des OBS-WebSocket (eine Quelle für Produktion und Tests). */
         internal fun buildObsWebSocketUrl(ip: String, port: Int, useTls: Boolean): String =
@@ -78,9 +80,18 @@ class OBSWebSocketClient @Inject constructor(
     private val generation = AtomicInteger(0)
 
     private val requestIdCounter = AtomicInteger(1)
+    private val pending = ConcurrentHashMap<String, PendingRequest>()
+
+    data class ConfirmedReply(val ok: Boolean, val active: Boolean?, val image: String?)
+    data class OutputStatus(val streaming: Boolean? = null, val recording: Boolean? = null)
+    private data class PendingRequest(
+        val body: Request,
+        val type: RequestType,
+        val reply: CompletableDeferred<ConfirmedReply?> = CompletableDeferred(),
+    )
 
     private var connectionJob: Job? = null
-    private var session: DefaultClientWebSocketSession? = null
+    @Volatile private var session: DefaultClientWebSocketSession? = null
 
     private val _isConnected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
@@ -105,6 +116,8 @@ class OBSWebSocketClient @Inject constructor(
 
     private val _snapshot = MutableStateFlow<ByteArray?>(null)
     val snapshot: StateFlow<ByteArray?> = _snapshot.asStateFlow()
+    private val _outputs = MutableStateFlow(OutputStatus())
+    val outputs: StateFlow<OutputStatus> = _outputs.asStateFlow()
 
     /**
      * Verbindet mit OBS. Standard ist [useTls] = false → `ws://` (OBS Studio
@@ -123,8 +136,10 @@ class OBSWebSocketClient @Inject constructor(
         connectionJob = scope.launch {
             try {
                 httpClient.webSocket(urlString = buildObsWebSocketUrl(ip, port, useTls)) {
+                    if (generation.get() != generationNow) return@webSocket
                     session = this
                     for (frame in incoming) {
+                        if (generation.get() != generationNow) break
                         if (frame is Frame.Text) handleMessage(frame.readText(), password)
                     }
                 }
@@ -193,25 +208,21 @@ class OBSWebSocketClient @Inject constructor(
     }
 
     private fun handleHello(message: String, password: String) {
-        if (password.isBlank()) {
+        val challenge = gson.fromJson(message, AuthenticationChallenge::class.java)
+        val authentication = challenge.d.authentication
+        if (authentication != null && password.isBlank()) {
             Timber.e("OBS Password is not set, cannot authenticate.")
             disconnect()
             return
         }
-
-        val challenge = gson.fromJson(message, AuthenticationChallenge::class.java)
-        challenge.d.authentication?.let {
-            val authString = generateAuthenticationString(password, it.salt, it.challenge)
-            val response = AuthenticationResponse(
-                op = 1,
-                d = AuthenticationResponse.Data(
-                    rpcVersion = challenge.d.rpcVersion,
-                    authentication = authString,
-                    eventSubscriptions = EVENT_SUBSCRIPTION_MASK,
-                ),
-            )
-            send(response)
-        }
+        send(AuthenticationResponse(
+            op = 1,
+            d = AuthenticationResponse.Data(
+                rpcVersion = minOf(1, challenge.d.rpcVersion),
+                authentication = authentication?.let { generateAuthenticationString(password, it.salt, it.challenge) },
+                eventSubscriptions = EVENT_SUBSCRIPTION_MASK,
+            ),
+        ))
     }
 
     private fun handleIdentified() {
@@ -238,6 +249,13 @@ class OBSWebSocketClient @Inject constructor(
                 eventData.get("currentProgramSceneName")?.asString?.let { _currentProgramScene.value = it }
             }
             "SceneListChanged" -> refreshScenes()
+            "InputCreated", "InputRemoved", "InputNameChanged" -> refreshInputs()
+            "StreamStateChanged" -> eventData.get("outputActive")?.asBoolean?.let { active ->
+                _outputs.value = _outputs.value.copy(streaming = active)
+            }
+            "RecordStateChanged" -> eventData.get("outputActive")?.asBoolean?.let { active ->
+                _outputs.value = _outputs.value.copy(recording = active)
+            }
         }
     }
 
@@ -256,19 +274,40 @@ class OBSWebSocketClient @Inject constructor(
         }
     }
 
-    // Request-Responses (OpCode 7): Auswertung ausschließlich über den vom Server
-    // gespiegelten `requestType` — die `responseData` trägt alle nötigen Feldnamen,
-    // eine RequestId-Korrelation ist damit nicht erforderlich.
     private fun handleRequestResponse(message: String) {
         val root = gson.fromJson(message, JsonObject::class.java)
         val d = root.getAsJsonObject("d")
         val status = d.getAsJsonObject("requestStatus")
         val requestType = d.get("requestType")?.asString ?: return
-        if (status?.get("result")?.asBoolean == false) {
-            Timber.w("OBS request failed: $requestType — ${status.get("comment")?.asString}")
-            return
+        val responseData = d.get("responseData")?.asJsonObject
+        val confirmed = d.get("requestId")?.asString?.let { pending[it] }?.takeIf { it.type.name == requestType }
+        val ok = status?.get("result")?.asBoolean == true
+        if (ok) {
+            applyResponse(requestType, responseData)
+            applyConfirmedChange(confirmed?.body)
+        } else {
+            Timber.w("OBS request failed: %s (%s)", requestType, status?.get("code")?.asString)
         }
-        val responseData = d.get("responseData")?.asJsonObject ?: return
+        // OBS setters generally acknowledge without responseData. Publish the accepted values
+        // before resuming the caller, even when an event has yet to arrive.
+        confirmed?.reply?.complete(ConfirmedReply(
+            ok,
+            responseData?.get("outputActive")?.asBoolean,
+            responseData?.get("imageData")?.asString,
+        ))
+    }
+
+    private fun applyConfirmedChange(body: Request?) {
+        when (body) {
+            is SetCurrentProgramScene -> _currentProgramScene.value = body.sceneName
+            is SetInputMute -> _muteStates.value = _muteStates.value + (body.inputName to body.inputMuted)
+            is SetInputAudioSyncOffset ->
+                _syncOffsets.value = _syncOffsets.value + (body.inputName to body.inputAudioSyncOffset * 1_000_000L)
+        }
+    }
+
+    private fun applyResponse(requestType: String, responseData: JsonObject?) {
+        if (responseData == null) return
         when (requestType) {
             RequestType.GetInputList.name -> parseInputList(responseData)
             RequestType.GetSceneList.name -> parseSceneList(responseData)
@@ -285,7 +324,13 @@ class OBSWebSocketClient @Inject constructor(
                 }
             }
             RequestType.GetInputSettings.name, RequestType.SetInputSettings.name -> parseInputSettings(responseData)
-            RequestType.TakeSourceScreenshot.name -> parseScreenshot(responseData)
+            RequestType.GetSourceScreenshot.name -> parseScreenshot(responseData)
+            RequestType.GetStreamStatus.name -> responseData.get("outputActive")?.asBoolean?.let {
+                _outputs.value = _outputs.value.copy(streaming = it)
+            }
+            RequestType.GetRecordStatus.name -> responseData.get("outputActive")?.asBoolean?.let {
+                _outputs.value = _outputs.value.copy(recording = it)
+            }
             RequestType.CreateScene.name, RequestType.CreateInput.name -> Unit // einmalige Aktionen
             else -> Timber.d("OBS response for unhandled requestType: $requestType")
         }
@@ -317,11 +362,11 @@ class OBSWebSocketClient @Inject constructor(
     }
 
     private fun parseScreenshot(responseData: JsonObject) {
-        val img = responseData.get("img")?.asString ?: run {
-            Timber.w("OBS screenshot response without img")
+        val img = responseData.get("imageData")?.asString ?: run {
+            Timber.w("OBS screenshot response without imageData")
             return
         }
-        ObsBase64.decode(img)?.let { _snapshot.value = it }
+        ObsBase64.decode(img.substringAfter(','))?.let { _snapshot.value = it }
     }
 
     fun sendRequest(request: Request, requestType: RequestType) {
@@ -330,6 +375,22 @@ class OBSWebSocketClient @Inject constructor(
             requestType = requestType,
         )
         send(requestWithId)
+    }
+
+    suspend fun confirm(request: Request, type: RequestType): ConfirmedReply? {
+        val connected = session ?: return null
+        if (!isConnected.value) return null
+        val id = requestIdCounter.getAndIncrement().toString()
+        val requestState = PendingRequest(request, type)
+        pending[id] = requestState
+        try {
+            if (session !== connected) return null
+            val payload = gson.toJson(request.toRequestWithId(requestId = id, requestType = type))
+            if (!connected.outgoing.trySend(Frame.Text(payload)).isSuccess) return null
+            return withTimeoutOrNull(4_000) { requestState.reply.await() }
+        } finally {
+            pending.remove(id, requestState)
+        }
     }
 
     // --- OBS-Steuerungs-Aktionen (PARITY Row 71) ---
@@ -390,11 +451,13 @@ class OBSWebSocketClient @Inject constructor(
     fun takeScreenshot(sourceName: String, width: Int? = null, height: Int? = null) {
         sendRequest(
             TakeSourceScreenshot(sourceName = sourceName, imageFormat = "png", imageWidth = width, imageHeight = height),
-            RequestType.TakeSourceScreenshot,
+            RequestType.GetSourceScreenshot,
         )
     }
 
     private fun resetState() {
+        pending.values.forEach { it.reply.complete(null) }
+        pending.clear()
         _inputs.value = emptyList()
         _muteStates.value = emptyMap()
         _audioLevels.value = emptyMap()
@@ -402,6 +465,7 @@ class OBSWebSocketClient @Inject constructor(
         _scenes.value = emptyList()
         _currentProgramScene.value = null
         _snapshot.value = null
+        _outputs.value = OutputStatus()
     }
 
     private fun send(data: Any) {

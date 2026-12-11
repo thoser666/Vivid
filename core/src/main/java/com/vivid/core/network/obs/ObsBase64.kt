@@ -6,7 +6,7 @@ import java.io.ByteArrayOutputStream
  * Minimaler Base64-Decoder/-Encoder (Standard-Alphabet) ohne Android-API:
  * `java.util.Base64` existiert erst ab API 26, `android.util.Base64` ist in
  * lokalen Unit-Tests nicht verfügbar. Bewusst klein, deterministisch testbar —
- * wird für das `img`-Feld der OBS-`TakeSourceScreenshot`-Antwort genutzt.
+ * wird für die Base64-Bilddaten der OBS-`GetSourceScreenshot`-Antwort genutzt.
  */
 internal object ObsBase64 {
 

@@ -31,6 +31,7 @@ fun SettingsRemotePrivacyScreen(
     viewModel: SettingsViewModel,
     remoteControl: RemoteControlInfo,
     onBack: () -> Unit,
+    agentControls: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
 
@@ -111,6 +112,8 @@ fun SettingsRemotePrivacyScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        agentControls()
 
         // Datenschutz: Sentry-Fehlerberichte an/aus (Opt-out, Default: an)
         Text(stringResource(R.string.privacy_section_title), style = MaterialTheme.typography.titleLarge)

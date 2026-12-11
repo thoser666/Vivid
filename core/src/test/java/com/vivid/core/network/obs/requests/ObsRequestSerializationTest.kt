@@ -64,7 +64,14 @@ class ObsRequestSerializationTest {
                 "SetCurrentProgramScene",
                 "CreateScene",
                 "CreateInput",
-                "TakeSourceScreenshot",
+                "GetSourceScreenshot",
+                "GetStreamStatus",
+                "GetRecordStatus",
+                "StartStream",
+                "StopStream",
+                "StartRecord",
+                "StopRecord",
+                "SetInputAudioSyncOffset",
             ),
             RequestType.entries.map { it.name },
         )
@@ -72,11 +79,11 @@ class ObsRequestSerializationTest {
 
     @Test
     fun `take source screenshot request drops null size fields and keeps format`() {
-        val wrapped = TakeSourceScreenshot("Scene 1").toRequestWithId("3", RequestType.TakeSourceScreenshot)
+        val wrapped = TakeSourceScreenshot("Scene 1").toRequestWithId("3", RequestType.GetSourceScreenshot)
 
         val jsonString = gson.toJson(wrapped)
 
-        assertTrue(jsonString.contains("\"requestType\":\"TakeSourceScreenshot\""))
+        assertTrue(jsonString.contains("\"requestType\":\"GetSourceScreenshot\""))
         assertTrue(jsonString.contains("\"sourceName\":\"Scene 1\""))
         assertTrue(jsonString.contains("\"imageFormat\":\"png\""))
         assertFalse(jsonString.contains("imageWidth"))
@@ -86,7 +93,7 @@ class ObsRequestSerializationTest {
     @Test
     fun `take source screenshot serializes explicit size`() {
         val wrapped = TakeSourceScreenshot("Scene 1", imageWidth = 1920, imageHeight = 1080)
-            .toRequestWithId("4", RequestType.TakeSourceScreenshot)
+            .toRequestWithId("4", RequestType.GetSourceScreenshot)
 
         val jsonString = gson.toJson(wrapped)
 

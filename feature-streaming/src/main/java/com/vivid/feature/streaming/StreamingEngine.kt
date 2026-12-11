@@ -103,6 +103,7 @@ enum class StreamTargetStatus {
 data class UvcDeviceSnapshot(
     val deviceName: String,
     val permissionGranted: Boolean,
+    val locator: String = "",
 )
 
 /** Zustand eines einzelnen Stream-Ziels inkl. URL und ggf. Fehlerursache. */
@@ -702,6 +703,7 @@ class StreamingEngine @Inject constructor(
             UvcDeviceSnapshot(
                 deviceName = device.deviceName,
                 permissionGranted = sceneUsbDevices.hasPermission(device),
+                locator = sceneUsbDevices.identity(device).encode(),
             )
         }
     }
@@ -765,6 +767,12 @@ class StreamingEngine @Inject constructor(
         }
     }
 
+    fun setLowLightBoost(enabled: Boolean): Boolean {
+        val gl = activeGlInterface() ?: return false
+        lowLightBoostController.setEnabled(enabled) { _ -> privacyComposer.requestRebuild { gl } }
+        return true
+    }
+
     /** Setzt den Low-Light-Boost-Zustand zurück (z.B. beim Stoppen des Streams). */
     fun resetLowLightBoost() {
         lowLightBoostController.resetState()
@@ -814,7 +822,7 @@ class StreamingEngine @Inject constructor(
      * @return true, wenn sich der Zustand geändert hat.
      */
     fun setPrivacyEnabled(enabled: Boolean): Boolean {
-        val gl = activeGlInterface() ?: return false
+        val gl = activeGlInterface()
         val changed = privacyComposer.setPrivacyEnabled(enabled, gl)
         if (changed) {
             // Der Master-Toggle bestimmt mit, ob überhaupt geblurrt wird:
@@ -1413,10 +1421,20 @@ class StreamingEngine @Inject constructor(
         return kind == VideoSourceKind.UVC && sceneSourceLocator(kind).isBlank()
     }
 
-    private fun installFallbackSceneForIdlePreview(kind: VideoSourceKind) {
+    fun selectUvcDevice(deviceName: String): Boolean {
+        if (_cameraModeStatus.value.preparing || (sceneSession == null && legacyEncoding())) return false
+        val device = sceneUsbDevices.deviceNamed(deviceName) ?: return false
+        if (!sceneUsbDevices.hasPermission(device)) return false
+        val kind = VideoSourceKind.UVC
+        val locator = sceneUsbDevices.identity(device).encode()
+        installFallbackSceneForIdlePreview(kind, locator)
+        return switchSceneBaseSource(kind, locator)
+    }
+
+    private fun installFallbackSceneForIdlePreview(kind: VideoSourceKind, locator: String = sceneSourceLocator(kind)) {
         if (!useSceneBackedIdlePreview || _sceneComposition.value != null || legacyEncoding()) return
         if (kind == VideoSourceKind.CAMERA && !cameraInputPermissionGranted()) return
-        setSceneComposition(fallbackSceneGraph(kind), animate = false)
+        setSceneComposition(fallbackSceneGraph(kind, locator), animate = false)
     }
 
     private fun applyLegacySourceSwitchEffects(kind: VideoSourceKind) {
@@ -1692,9 +1710,14 @@ class StreamingEngine @Inject constructor(
      * @return true, wenn der neue Modus von der Kamera übernommen wurde.
      */
     fun toggleFocusLock(): Boolean {
+        val mode = if (_focusMode.value == FocusMode.AUTO) FocusMode.LOCKED_INFINITY else FocusMode.AUTO
+        return setFocusMode(mode)
+    }
+
+    fun setFocusMode(mode: FocusMode): Boolean {
         if (experimentalCapture != null || _cameraModeStatus.value.preparing) return false
         val controller = focusController ?: return false
-        val changed = controller.toggleFocusLock()
+        val changed = controller.setMode(mode)
         if (changed) {
             _focusMode.value = controller.mode
         }
@@ -1795,6 +1818,32 @@ class StreamingEngine @Inject constructor(
         cameraControls?.tapToFocus(view, event)
     }
 
+    private var focusPreview: java.lang.ref.WeakReference<View>? = null
+
+    internal fun attachFocusPreview(view: View) {
+        focusPreview = java.lang.ref.WeakReference(view)
+    }
+
+    internal fun detachFocusPreview(view: View) {
+        if (focusPreview?.get() === view) focusPreview = null
+    }
+
+    /** Use the same preview coordinates as a local tap, without dispatching a UI gesture. */
+    fun focusAt(x: Float, y: Float): Boolean {
+        require(x in 0f..1f && y in 0f..1f)
+        if (experimentalCapture != null || _cameraModeStatus.value.preparing) return false
+        val controls = cameraControls ?: return false
+        val view = focusPreview?.get()?.takeIf { it.isShown && it.width > 0 && it.height > 0 } ?: return false
+        val now = android.os.SystemClock.uptimeMillis()
+        val event = MotionEvent.obtain(now, now, MotionEvent.ACTION_UP, x * view.width, y * view.height, 0)
+        try {
+            controls.tapToFocus(view, event)
+        } finally {
+            event.recycle()
+        }
+        return true
+    }
+
     /**
      * Schaltet die Video-Stabilisierung (OIS bevorzugt, sonst EIS) um.
      *
@@ -1817,14 +1866,17 @@ class StreamingEngine @Inject constructor(
      *
      * @return true, wenn die Kamera den neuen Zustand übernommen hat.
      */
-    fun toggleTorch(): Boolean {
+    fun toggleTorch(): Boolean = updateTorch(null)
+
+    fun setTorchEnabled(enabled: Boolean): Boolean = updateTorch(enabled)
+
+    private fun updateTorch(enabled: Boolean?): Boolean {
         if (experimentalCapture != null || _cameraModeStatus.value.preparing) return false
         val controls = cameraControls ?: return false
-        val changed = if (controls.isTorchEnabled()) {
-            controls.disableTorch()
-        } else {
-            controls.enableTorch()
-        }
+        val current = controls.isTorchEnabled()
+        val target = enabled ?: !current
+        val changed = if (target == current) controls.hasTorch()
+            else if (target) controls.enableTorch() else controls.disableTorch()
         if (changed) {
             _torchEnabled.value = controls.isTorchEnabled()
         }
@@ -1840,6 +1892,14 @@ class StreamingEngine @Inject constructor(
     fun setManualFocusDistance(distance: Float) {
         if (experimentalCapture != null || _cameraModeStatus.value.preparing) return
         manualCameraController?.setFocusDistance(distance)
+    }
+
+    fun setCameraFocusDistance(distance: Float): Boolean {
+        if (experimentalCapture != null || _cameraModeStatus.value.preparing) return false
+        val controls = manualCameraController ?: return false
+        if (!controls.hasManualFocus()) return false
+        controls.setFocusDistance(distance)
+        return true
     }
 
     /** Wechselt auf die Linse mit der angegebenen ID. */
@@ -3360,10 +3420,12 @@ class StreamingEngine @Inject constructor(
         }
     }
 
-    private fun fallbackSceneGraph(kind: VideoSourceKind = activeSourceKind.value): SceneComposition {
+    private fun fallbackSceneGraph(
+        kind: VideoSourceKind = activeSourceKind.value,
+        locator: String = sceneSourceLocator(kind),
+    ): SceneComposition {
         val old = _sceneComposition.value
         val type = sceneSourceType(kind)
-        val locator = sceneSourceLocator(kind)
         val inputId = scenePrimarySourceId ?: sceneFileAudioKey?.sourceId
         val source = old?.sources?.firstOrNull { it.id == inputId && it.matchesSceneIdentity(type, locator, ::sceneCameraIdentity) }
             ?: old?.sources?.firstOrNull { it.matchesSceneIdentity(type, locator, ::sceneCameraIdentity,
@@ -3427,13 +3489,13 @@ class StreamingEngine @Inject constructor(
         }
     }
 
-    private fun switchSceneBaseSource(kind: VideoSourceKind): Boolean {
+    private fun switchSceneBaseSource(kind: VideoSourceKind, locator: String = sceneSourceLocator(kind)): Boolean {
         val oldKind = activeSourceKind.value
         if ((kind in listOf(VideoSourceKind.VIDEO_PLAYER, VideoSourceKind.REPLAY) || kind == VideoSourceKind.UVC) &&
-            sceneSourceLocator(kind).isBlank()) return false
+            locator.isBlank()) return false
         val graph = _sceneComposition.value ?: return false
         val replacement = com.vivid.feature.streaming.compositor.replaceScenePrimarySource(graph, scenePrimarySourceId ?: desiredSceneRender?.inputSourceId,
-            sceneSourceType(oldKind), sceneSourceType(kind), sceneSourceLocator(kind), ::sceneCameraIdentity,
+            sceneSourceType(oldKind), sceneSourceType(kind), locator, ::sceneCameraIdentity,
             videoLoop = when (kind) { VideoSourceKind.VIDEO_PLAYER -> false; VideoSourceKind.REPLAY -> true; else -> null }) ?: return false
         if (kind == VideoSourceKind.CAMERA) { if (!videoSourceRegistry.switchTo(kind)) return false }
         else {

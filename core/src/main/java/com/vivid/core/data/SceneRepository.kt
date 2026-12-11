@@ -6,7 +6,9 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.vivid.core.remote.AgentRevision
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -27,7 +29,25 @@ class SceneRepository @Inject constructor(private val dataStore: DataStore<Prefe
     /** Original JSON before the first layered-scene write, available for recovery/export. */
     val legacyScenesBackupFlow: Flow<String?> = dataStore.data.map { it[LEGACY_SCENES_BACKUP] }
 
-    suspend fun saveScene(scene: StreamScene) = dataStore.edit { prefs ->
+    data class LibrarySnapshot(
+        val scenes: List<StreamScene>, val widgets: List<StreamWidget>, val activeId: String?, val revision: String,
+    )
+
+    val librarySnapshots: Flow<LibrarySnapshot> = dataStore.data.map { prefs ->
+        LibrarySnapshot(decodeScenes(prefs), decodeWidgets(prefs), prefs[ACTIVE_SCENE_ID], libraryRevision(prefs))
+    }.distinctUntilChanged()
+
+    private fun libraryRevision(prefs: Preferences) = AgentRevision.of(
+        "scenes", listOf(prefs[ACTIVE_SCENE_ID], prefs[SCENES_JSON], prefs[WIDGETS_JSON])
+            .joinToString("") { value -> (value?.length ?: -1).toString() + ":" + value.orEmpty() },
+    )
+
+    private fun checkRevision(expected: String?, prefs: Preferences) {
+        if (expected != null) AgentRevision.check(expected, libraryRevision(prefs))
+    }
+
+    suspend fun saveScene(scene: StreamScene, expectedRevision: String? = null) = dataStore.edit { prefs ->
+        checkRevision(expectedRevision, prefs)
         val scenes = decodeScenesForWrite(prefs)
         if (scene.composition != null && prefs[LEGACY_SCENES_BACKUP] == null) {
             prefs[LEGACY_SCENES_BACKUP] = prefs[SCENES_JSON].orEmpty()
@@ -37,7 +57,8 @@ class SceneRepository @Inject constructor(private val dataStore: DataStore<Prefe
         } else scenes + scene)
     }.let { }
 
-    suspend fun deleteScene(id: String) = dataStore.edit { prefs ->
+    suspend fun deleteScene(id: String, expectedRevision: String? = null) = dataStore.edit { prefs ->
+        checkRevision(expectedRevision, prefs)
         prefs[SCENES_JSON] = json.encodeToString(decodeScenesForWrite(prefs).filterNot { it.id == id })
         if (prefs[ACTIVE_SCENE_ID] == id) prefs.remove(ACTIVE_SCENE_ID)
     }.let { }
@@ -46,15 +67,19 @@ class SceneRepository @Inject constructor(private val dataStore: DataStore<Prefe
         if (id == null) prefs.remove(ACTIVE_SCENE_ID) else prefs[ACTIVE_SCENE_ID] = id
     }.let { }
 
-    suspend fun reorderScenes(ids: List<String>) = dataStore.edit { prefs ->
+    suspend fun reorderScenes(ids: List<String>, expectedRevision: String? = null) = dataStore.edit { prefs ->
+        checkRevision(expectedRevision, prefs)
         prefs[SCENES_JSON] = json.encodeToString(order(decodeScenesForWrite(prefs), ids) { it.id })
     }.let { }
 
     suspend fun saveWidget(widget: StreamWidget) = saveWidgetWithSceneVisibility(widget, emptyMap())
 
     /** Global enable changes update every existing placement; content-only edits keep scene visibility. */
-    suspend fun saveWidgetWithSceneVisibility(widget: StreamWidget, visibility: Map<String, Boolean>) {
+    suspend fun saveWidgetWithSceneVisibility(
+        widget: StreamWidget, visibility: Map<String, Boolean>, expectedRevision: String? = null,
+    ) {
         dataStore.edit { prefs ->
+            checkRevision(expectedRevision, prefs)
             val widgets = decodeWidgets(prefs)
             val previous = widgets.find { it.id == widget.id }
             val globalVisibility = previous?.takeIf { it.enabled != widget.enabled }?.let { widget.enabled }
@@ -84,11 +109,13 @@ class SceneRepository @Inject constructor(private val dataStore: DataStore<Prefe
         }
     }
 
-    suspend fun reorderWidgets(ids: List<String>) = dataStore.edit { prefs ->
+    suspend fun reorderWidgets(ids: List<String>, expectedRevision: String? = null) = dataStore.edit { prefs ->
+        checkRevision(expectedRevision, prefs)
         prefs[WIDGETS_JSON] = json.encodeToString(order(decodeWidgets(prefs), ids) { it.id })
     }.let { }
 
-    suspend fun deleteWidget(id: String) = dataStore.edit { prefs ->
+    suspend fun deleteWidget(id: String, expectedRevision: String? = null) = dataStore.edit { prefs ->
+        checkRevision(expectedRevision, prefs)
         prefs[WIDGETS_JSON] = json.encodeToString(decodeWidgets(prefs).filterNot { it.id == id })
         prefs[SCENES_JSON] = json.encodeToString(decodeScenesForWrite(prefs).map { scene ->
             scene.copy(widgets = scene.widgets?.filterNot { it.widgetId == id })

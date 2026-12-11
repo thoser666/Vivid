@@ -1,0 +1,73 @@
+# Agentensteuerung für Vivid
+
+Die Agentensteuerung liefert den API-Teil von [Issue #359](https://github.com/thoser666/Vivid/issues/359). Ein Client kann ein verbundenes Gerät einrichten, den Stream bedienen und Änderungen aus der Android-Oberfläche beobachten.
+
+## Transport und Zugriff
+
+Der bestehende LAN-Server bietet `GET /status`, `POST /start`, `POST /stop` und `GET /logs`. Der OBS-WebSocket ist eine ausgehende Verbindung von Vivid zu OBS Studio. Die neue Vivid-API erhält einen eigenen Ktor-CIO-Listener mit `GET /api/v1/ws` als WebSocket-Upgrade am Loopback-Interface `127.0.0.1`. Der Agent auf dem Rechner erreicht diesen Listener über `adb forward` auf einem vom Nutzer autorisierten Android-Gerät. Die App zeigt den tatsächlichen Port an. Dieser Pfad nutzt dieselbe Implementierung in `standard` und `foss`. [Bestehender LAN-Server](../../core/src/main/java/com/vivid/core/remote/RemoteControlServer.kt), [OBS-Client](../../core/src/main/java/com/vivid/core/network/obs/OBSWebSocketClient.kt), [ADB-Portweiterleitung](https://developer.android.com/tools/adb#forwardports), [Ktor-WebSockets](https://ktor.io/docs/server-websockets.html).
+
+- Der Nutzer aktiviert die Agentensteuerung in **Remote & Privacy**, wählt die erlaubten Aktionen und erzeugt lokal ein separates, befristetes Sitzungstoken. Die Verbindung prüft `Authorization: Bearer …` vor dem Upgrade. Widerruf und Ablauf schließen bestehende Sitzungen und sperren weitere Befehle. Der Safe Mode lässt den Listener aus.
+- Berechtigungen gelten für jede Methode und jedes Ereignis. Lesen, Konfigurieren, Live-Steuerung, OBS-Aktionen, Zugangsdaten und Diagnose erhalten eigene Berechtigungen. Der Loopback-Dienst akzeptiert in dieser Version native Clients wie `vividctl`. Browser-Upgrades mit `Origin` werden abgewiesen. Der bestehende LAN-Listener bekommt die neue Route nicht registriert.
+- Ein berechtigter Client kann Geräteberechtigungen und ausstehenden Zustimmungsbedarf abfragen. Android bestätigt Systemberechtigungen, MediaProjection, Dateiauswahl und interaktive OAuth-Anmeldung auf dem Gerät. Falls ein Start eine sichtbare Activity oder eine Freigabe benötigt, liefert die API einen konkreten Status, etwa `APP_NOT_FOREGROUND` oder `USER_ACTION_REQUIRED`. [Android-Vorgaben für Foreground Services](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start).
+- Die Browseroberfläche und die Vorschau aus #359 können später denselben Vertrag über eine explizit aktivierte, verschlüsselte LAN-Verbindung verwenden. Für einen konkreten Android-Client auf demselben Gerät kann ein Binder/AIDL-Adapter dieselben Befehle an die Anwendungslogik delegieren. Der USB-Pfad liefert den Rechnerzugang für diese PR.
+
+## Verwendung
+
+Auf dem Android-Gerät **Einstellungen → Remote & Datenschutz → Agentensteuerung** öffnen. Gewünschte Berechtigungen auswählen, die USB-Sitzung starten und den angezeigten Port verwenden. USB-Debugging und der Computer müssen in Android bereits autorisiert sein. Der Client fragt interaktiv nach dem Token. Für wiederholte Aufrufe unterstützt er eine lokale Tokendatei über `--token-file`. Fokus auf Bildkoordinaten benötigt eine sichtbare Kameravorschau.
+
+```bash
+python3 -m pip install websocket-client
+python3 scripts/vividctl.py --device-port <port> capabilities
+python3 scripts/vividctl.py --device-port <port> call profiles.list
+python3 scripts/vividctl.py --device-port <port> call stream.preflight
+python3 scripts/vividctl.py --device-port <port> watch
+```
+
+`--device` wählt bei mehreren ADB-Geräten die Seriennummer aus. Die Befehle leiten einen freien Host-Port weiter und entfernen die Weiterleitung am Ende. Über `--params-file -` liest `call` Parameter aus stdin. Schlüssel, Passwörter und Tokens können so übergeben werden, ohne sie als Prozessargumente zu hinterlegen. `upload <Datei>` liefert eine Medien-ID für Bild- und Videoquellen. Für eine explizit wiederholbare Live-Aktion kann der Client mit `--operation-id` denselben Bezeichner erneut verwenden.
+
+## Bedienumfang
+
+Der Methodenkatalog liefert die aufrufbaren Methoden, ihre Parameter und die Rechte der aktuellen Sitzung.
+
+| Bereich | Bedienung und Konfiguration |
+|---|---|
+| Streaming und Profile | Profile auflisten, anlegen, bearbeiten, löschen, umsortieren und aktivieren oder deaktivieren. Plattform, primäres und optionales zweites Ziel, TLS, Encoder, Codec, Auflösung, FPS, Bitrate, GOP, Low-Light, Fallback, adaptive Bitrate, Replay-Audio und Twitch-Kanaldaten einstellen. Preflight, Start, Stop und Abbruch während der Vorbereitung auslösen. Aktiven Stream und Zielzustände beobachten. |
+| OBS | Profilspezifische Verbindung verwalten und testen. Vorhandene OBS-Aktionen für Szenen, Streaming, Aufnahme, Audio-Mute, Sync-Offset, Screenshot und Blackout anbieten. Verfügbare Szenen und Eingänge anhand ihrer Kennungen auflisten. |
+| Kamera, Quellen und Replay | `camera.get` zeigt Objektive, USB-Geräte und Reglerbereiche. Kamera-Methoden schalten Objektiv, Zoom, Fokus, Belichtung, Weißabgleich und Lampe. Filter, LUT und Farbraum sind Live-Aktionen. Presets, Stabilisierung, Spiegelung und Kameramodus sind Einstellungen. `source.select` wählt die Quelle. Replay-Methoden starten oder beenden die Aufnahme, zeigen Clips und löschen einzelne Einträge. |
+| Szenen, Widgets und Medien | `scenes.*` und `widgets.*` verwalten Definitionen, Reihenfolge, Ebenen, Geometrie, Sichtbarkeit und Übergänge. `scenes.activate` übernimmt die gespeicherte Szene in die Engine. `scenes.setAutoSwitch` konfiguriert den automatischen Wechsel. `pomodoro.*` steuert die Timer. `assets.*` übernimmt PNG, JPEG, WebP und MP4 in privaten App-Speicher. |
+| Chat, Bot und Twitch | Kanal und Plattform-Overlays, Emotes, Layout, Farben und Testaktionen konfigurieren. Bot-Modus, Konten, LLM-Anbieter, Modelle, Prompts, Limits, Moderation und Owner-Einstellungen verwalten. Twitch-Anmeldung und Notification-Listener führen bei Bedarf zum lokalen Freigabeschritt. |
+| Erscheinungsbild, Datenschutz und Diagnose | Betriebsmodus, vorhandene Anzeigeoptionen, Theme und Akzent ändern. Privatzonen, Unschärfe und weitere Filter konfigurieren. Telemetrie-Einstellungen nur bei Verfügbarkeit im Flavor anzeigen. Version, Update-Status, verfügbare Diagnosewerte und geschwärzte Logs lesen. Kopplung, Widerruf und die Rechte der Agentensteuerung werden am Gerät verwaltet. |
+
+## API-Vertrag
+
+- `/api/v1/ws` verwendet Nachrichten im Format von JSON-RPC 2.0. Vivid v1 nimmt einzelne Aufrufe mit `id` und benannten Parametern entgegen. `capabilities.get` liefert den Methodenkatalog und Eingabefelder. `camera.get`, `stream.preflight` und `app.info` melden Hardware-, Berechtigungs- und Flavor-Informationen. [JSON-RPC 2.0](https://www.jsonrpc.org/specification).
+- Mit `source.select` und `kind: UVC` wählt der Client ein USB-Gerät über `id` aus `camera.get.uvcDevices`. Ohne `id` verwendet Vivid das erste aufgelistete Gerät. Für UVC-Quellen im Szenengraphen liefert derselbe Eintrag den `locator`. Die USB-Freigabe erfolgt auf Android.
+- Persistente Änderungen verwenden typisierte Felder und die zuletzt gelesene `expectedRevision`. Die Revision ist eine Zeichenkette aus dem Inhalt derselben DataStore-Ressource. Prüfung, Validierung und Schreiben erfolgen in einer Transaktion. Lokale UI-Änderungen sind beim nächsten Vergleich sichtbar. Bei `REVISION_CONFLICT` liest der Client die Ressource erneut und entscheidet über die Änderung. Nach einem Prozessneustart werden Revisionen neu bezogen.
+- Profiländerungen melden `effective: nextStart`. Live-Aktionen setzen explizite Zielwerte. `camera.setTorch` erwartet etwa `enabled`. `stream.start` bestätigt die Annahme und `stream.get` oder `state.changed` meldet das tatsächliche Ergebnis.
+- `events.subscribe` liefert einen Snapshot aus Ressourcenrevisionen und Laufzeitstatus. Danach folgen `state.changed`-Nachrichten mit Sequenznummern. Nach einer Unterbrechung bezieht der Client einen frischen Snapshot. Start, Stop, Replay-Aufnahme und OBS-Screenshot erwarten eine `operationId`. Die Sitzung hält die letzten 128 Belege für Wiederholungen innerhalb ihrer Laufzeit. Nach einem Prozessneustart prüft der Client den Zustand vor einer erneuten Live-Aktion.
+- Schlüssel, Passwörter und Tokens sind nur schreibbar. Antworten und Events melden höchstens, ob ein Wert gesetzt ist. Das gilt auch für Werte in URLs, Logs und Fehlermeldungen. Ändert der Client das Ziel einer vorhandenen Zugangsdatenkonfiguration, muss er die Zugangsdaten explizit ersetzen oder entfernen. Der Medien-Upload prüft Typ und Größe und gibt eine ID zurück. Eingaben verwenden ausschließlich freigegebene Methoden und Felder.
+
+Der Client liest die echte Revision aus `profiles.list` und sendet sie zusammen mit den geänderten Feldern. `profiles.update` antwortet mit der bereinigten Profilliste, Auswahl und neuer Revision.
+
+```json
+{"jsonrpc":"2.0","id":"42","method":"profiles.update","params":{"id":"profile-1","expectedRevision":"<revision>","changes":{"videoBitrateKbps":6000}}}
+```
+
+## Architektur
+
+`AgentControlServer` verwaltet den Loopback-Listener, die Sitzung und das RPC-Format. `VividAgentOperations` verbindet die Methoden per Hilt mit den Fachoperationen. WebSocket-Nachrichten und RPC-Antworten sind auf 256 KiB begrenzt. Die Sitzung erlaubt vier parallele Verbindungen. Uploads besitzen je nach Medientyp eigene Größen- und Speichergrenzen. [Listener](../../core/src/main/java/com/vivid/core/remote/AgentControlServer.kt), [Methodenkatalog](../../app/src/main/java/com/vivid/irlbroadcaster/remote/VividAgentOperations.kt).
+
+`SettingsRepository`, `SceneRepository` und `ZoneRepository` schreiben DataStore und vergleichen Ressourcenrevisionen innerhalb der jeweiligen Transaktion. `StreamStartCoordinator`, `StreamingEngine` und `SceneController` übernehmen Live-Aktionen. OBS-Befehle nutzen denselben Client und werten dessen Request-Antwort aus. DataStore-Flows und Zustandsquellen der Engine liefern Ereignisse für lokale und entfernte Änderungen. [Profile](stream-profiles.md), [Szenen und Widgets](scenes-widgets.md), [vividctl](../../scripts/vividctl.py).
+
+## Abnahme
+
+- Der Agent erkennt die Fähigkeiten eines angeschlossenen Geräts und kann ein Profil mit zwei Zielen, eine OBS-Verbindung, Chat, Kamera, Szenen und Widgets konfigurieren. Die Werte werden in der Android-Oberfläche angezeigt und sind nach einem Neustart erhalten. Eine UI-Änderung erscheint beim Client ohne erneute Kopplung.
+- Ein gleichzeitiger UI-Schreibzugriff führt bei einem veralteten RPC-Stand zu einem Konflikt. Eine ungültige Mehrfeldänderung hinterlässt keine Teiländerung. Tests decken bestehende Profil- und Szenendaten, unbekannte Felder sowie Grenzen für Bitrate, GOP und Kameraeigenschaften ab.
+- Ein Gerätetest über USB prüft Preflight, Start an einem Test-Ingest, Szenenwechsel, Kameraaktion, Replay, Stop und Wiederverbindung. Er prüft außerdem fehlende Rechte, verweigerte Aufnahmefreigabe und die Abbildung von `PREPARING` bis zum tatsächlichen Ergebnis. Die OBS-Aktionen werden gegen eine Testinstanz geprüft.
+- Transporttests prüfen Loopback-Bindung, Kompatibilität der vier HTTP-Routen, ungültige und widerrufene Tokens, fehlende Methodenrechte, Sitzungsablauf und Größenlimits. Test-Zugangsdaten erscheinen in keiner Antwort, keinem Ereignis und keinem Log. `standard` und `foss` erhalten jeweils einen Build und einen Verbindungstest.
+
+Der Geräte-Smoke-Test `AgentControlInstrumentedTest` öffnet die Agentensteuerung in der Oberfläche, prüft eine Lesesitzung und deren Widerruf und ändert in einer zweiten Sitzung eine gespeicherte Overlay-Einstellung. Er prüft auch den Konflikt einer veralteten Revision und stellt den ursprünglichen Wert wieder her. Auf einer Testinstallation der FOSS-Variante wird er mit `-e runAgentControl true` aktiviert. [Gerätetest](../../app/src/androidTest/java/com/vivid/irlbroadcaster/AgentControlInstrumentedTest.kt).
+
+Der optionale OBS-Test verwendet eine isolierte lokale OBS-Instanz mit der Szene `Vivid Agent Fixture` und dem Audioeingang `Vivid Fixture Audio`. `VIVID_TEST_OBS_PORT` und `VIVID_TEST_OBS_PASSWORD` aktivieren ihn. Für den zusätzlichen RTMP-Test zeigt der OBS-Streamdienst auf einen lokalen Testempfänger und `VIVID_TEST_OBS_INGEST=local` aktiviert die Übertragung. `VIVID_TEST_OBS_CAPTURE` zeigt auf die Datei des Empfängers, `VIVID_TEST_OBS_RECORDINGS` auf das temporäre Aufnahmeverzeichnis von OBS. [OBS-Test](../../app/src/test/java/com/vivid/irlbroadcaster/remote/AgentObsTest.kt).
+
+Die Agentensteuerung nutzt dieselbe Streaming-Pipeline wie die App und setzt in beiden Varianten auf Ktor und Android-Plattformwerkzeuge. [Vivid-Vision](../vision.md), [Remote-Control-Roadmap](../../RELEASE.md).

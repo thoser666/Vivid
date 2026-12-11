@@ -36,6 +36,14 @@ data class SetInputSettings(
 ) : Request
 
 class GetSceneList : Request
+class GetStreamStatus : Request
+class GetRecordStatus : Request
+class StartStream : Request
+class StopStream : Request
+class StartRecord : Request
+class StopRecord : Request
+
+data class SetInputAudioSyncOffset(val inputName: String, val inputAudioSyncOffset: Int) : Request
 
 class GetCurrentProgramScene : Request
 

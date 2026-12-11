@@ -6,7 +6,7 @@ data class AuthenticationResponse(
 ) {
     data class Data(
         val rpcVersion: Int,
-        val authentication: String,
+        val authentication: String?,
         val eventSubscriptions: Int,
     )
 }

@@ -1,0 +1,199 @@
+package com.vivid.core.remote
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.WebSocket
+import java.net.http.WebSocketHandshakeException
+import java.time.Duration
+import java.util.concurrent.CompletionStage
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit.SECONDS
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.seconds
+
+@Timeout(30)
+class AgentControlServerTest {
+    @Test
+    fun upgradeRequiresAuthorizationAndRejectsOrigin() {
+        val server = AgentControlServer { Stub() }
+        runTest(timeout = 20.seconds) {
+            server.start(setOf(AgentPermission.READ))
+            try {
+                val connection = requireNotNull(server.connection.value)
+                for ((token, origin) in listOf(
+                    null to null, "wrong" to null, connection.token to "https://example.org",
+                )) {
+                    val error = assertThrows(ExecutionException::class.java) {
+                        Socket(connection.port, token, origin)
+                    }.cause as WebSocketHandshakeException
+                    assertEquals(401, error.response.statusCode())
+                }
+                Socket(connection.port, connection.token).use {
+                    assertNotNull(it.call("capabilities.get")["result"])
+                    val denied = it.call("counter.add")["error"]!!.jsonObject
+                    assertEquals(JsonPrimitive("FORBIDDEN"), denied["message"])
+                }
+            } finally {
+                server.stop()
+            }
+        }
+    }
+
+    @Test
+    fun subscriptionAndDeduplicationSurviveReconnectUntilRevocation() {
+        val service = Stub()
+        val server = AgentControlServer { service }
+        runTest(timeout = 20.seconds) {
+            server.start(setOf(AgentPermission.LIVE, AgentPermission.READ))
+            try {
+                val active = requireNotNull(server.connection.value)
+                val params = buildJsonObject { put("operationId", "unique") }
+                Socket(active.port, active.token).use {
+                    assertEquals(JsonPrimitive(0), it.call("events.subscribe")["result"]!!.jsonObject["sequence"])
+                    it.call("counter.add", params)
+                    val change = it.receiveEvent()
+                    assertEquals(JsonPrimitive(1), change["params"]!!.jsonObject["sequence"])
+                }
+                Socket(active.port, active.token).use {
+                    assertEquals(JsonPrimitive(1), it.call("counter.add", params)["result"])
+                    assertEquals(1, service.counter.get())
+                    val reused = it.call("counter.add", JsonObject(params + ("other" to JsonPrimitive(true))))
+                    assertEquals(JsonPrimitive("OPERATION_ID_REUSED"), reused["error"]!!.jsonObject["message"])
+                    server.stop()
+                    it.closed.get(5, SECONDS)
+                }
+            } finally {
+                server.stop()
+            }
+        }
+    }
+
+    @Test
+    fun expiryClosesExistingConnectionsAndRetractsPairing() {
+        val server = AgentControlServer { Stub() }
+        runTest(timeout = 20.seconds) {
+            server.startSession(setOf(AgentPermission.READ), lifetimeMillis = 5_000)
+            try {
+                val active = requireNotNull(server.connection.value)
+                Socket(active.port, active.token).use { socket ->
+                    assertNotNull(socket.call("capabilities.get")["result"])
+                    socket.closed.get(10, SECONDS)
+                }
+                assertNull(server.connection.value)
+                assertThrows(ExecutionException::class.java) { Socket(active.port, active.token).close() }
+            } finally {
+                server.stop()
+            }
+        }
+    }
+
+    @Test
+    fun oversizedResponsesAreRejectedAndOversizedRequestsDoNotDispatch() {
+        val service = Stub()
+        val server = AgentControlServer { service }
+        runTest(timeout = 20.seconds) {
+            server.start(setOf(AgentPermission.READ, AgentPermission.LIVE))
+            try {
+                val active = requireNotNull(server.connection.value)
+                Socket(active.port, active.token).use { socket ->
+                    val response = socket.call("counter.large")
+                    assertEquals(JsonPrimitive("RESPONSE_TOO_LARGE"), response.getValue("error").jsonObject["message"])
+                    socket.send("counter.add", buildJsonObject { put("unused", "x".repeat(256 * 1024)) })
+                    socket.closed.get(5, SECONDS)
+                    assertEquals(0, service.counter.get())
+                }
+            } finally {
+                server.stop()
+            }
+        }
+    }
+
+    private class Stub : AgentOperations {
+        val counter = AtomicInteger()
+        private val snapshot = MutableStateFlow(buildJsonObject { put("count", 0) })
+        override val methods = mapOf(
+            "counter.add" to AgentMethod(AgentPermission.LIVE, JsonObject(emptyMap())) {
+                val count = counter.incrementAndGet()
+                snapshot.value = buildJsonObject { put("count", count) }
+                JsonPrimitive(count)
+            },
+            "counter.large" to AgentMethod(AgentPermission.READ, JsonObject(emptyMap())) {
+                JsonPrimitive("x".repeat(256 * 1024))
+            },
+        )
+        override fun state(permissions: Set<AgentPermission>) = snapshot
+    }
+
+    private class Socket(port: Int, token: String?, origin: String? = null) : AutoCloseable {
+        private val messages = LinkedBlockingQueue<JsonObject>()
+        private val events = LinkedBlockingQueue<JsonObject>()
+        val closed = java.util.concurrent.CompletableFuture<Unit>()
+        private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build()
+        private val socket: WebSocket
+
+        init {
+            val builder = client.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(3))
+            if (token != null) builder.header("Authorization", "Bearer " + token)
+            if (origin != null) builder.header("Origin", origin)
+            try {
+                socket = builder.buildAsync(URI("ws://127.0.0.1:" + port + "/api/v1/ws"), object : WebSocket.Listener {
+                    private val text = StringBuilder()
+                    override fun onText(socket: WebSocket, data: CharSequence, last: Boolean): CompletionStage<*>? {
+                        text.append(data)
+                        if (last) {
+                            val message = Json.parseToJsonElement(text.toString()).jsonObject
+                            if ("method" in message) events.add(message) else messages.add(message)
+                            text.clear()
+                        }
+                        socket.request(1)
+                        return null
+                    }
+
+                    override fun onClose(socket: WebSocket, code: Int, reason: String): CompletionStage<*>? {
+                        closed.complete(Unit)
+                        return null
+                    }
+
+                    override fun onError(socket: WebSocket, error: Throwable) { closed.complete(Unit) }
+                }).get(5, SECONDS)
+            } catch (failure: Exception) {
+                client.shutdownNow()
+                throw failure
+            }
+        }
+
+        fun call(method: String, params: JsonObject = JsonObject(emptyMap())): JsonObject {
+            send(method, params)
+            return requireNotNull(messages.poll(5, SECONDS)) { "No response to " + method }
+        }
+
+        fun send(method: String, params: JsonObject) {
+            val request = buildJsonObject {
+                put("jsonrpc", "2.0"); put("id", 1); put("method", method); put("params", params)
+            }
+            socket.sendText(request.toString(), true).get(5, SECONDS)
+        }
+
+        fun receiveEvent(): JsonObject = requireNotNull(events.poll(5, SECONDS))
+
+        override fun close() {
+            socket.abort()
+            client.shutdownNow()
+        }
+    }
+}
