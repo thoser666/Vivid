@@ -282,6 +282,7 @@ Dieses Dokument ist die Arbeitsliste hinter dem [Parity-Status in der README](RE
 
 | Datum | Commit | Änderung |
 |-------|--------|----------|
+| 2026-12-11 | `4b85603` | **Android KTX für USB-Vorschau und Mediendateien** — Bitmap-Skalierung und URI-Konvertierung verwenden die von App-Lint erwarteten Erweiterungen. |
 | 2026-12-11 | `395a686` | **Abgelaufenen rubyzip-Ignore entfernt** — Fastlane 2.240.1 verlangt bereits rubyzip ab 3.4.0, `Gemfile.lock` löst 3.7.0 auf. Die Policy und das Register führen die behobene Lücke nicht länger als aktive Ausnahme. Alle 15 Snyk-Selbsttests sind grün. Beim isolierten Rückbau warnt die alte Guard-Logik trotz entferntem Ignore und der neue Test schlägt fehl. [Snyk-Advisory](https://security.snyk.io/vuln/SNYK-RUBY-RUBYZIP-19666145). |
 | 2026-12-11 | `8177a20` | **USB-Steuerungs-API für CLI, Skripte und MCP** — der sprachunabhängige WebSocket-Vertrag veröffentlicht Eingaben als JSON Schema. Der Python-Client wird von `vividctl` und vom MCP-Server über stdio verwendet. Auf FOSS/Android 15 wurden MCP-Werkzeuge mit eingeschränkten und vollen Rechten, `plan/apply` mit CLI-Gegenprobe, das JPEG, Python-Events und Widerruf geprüft. Beide Debug-Builds, JVM-Transporttests und Hosttests sind grün. [MCP und eigene Clients](docs/architecture/agent-control.md#mcp-und-eigene-clients). |
 | 2026-12-11 | `d1668a5` | **Deklarative Agentensteuerung und Einzelbildvorschau** — `vividctl plan/apply` prüft Revisionen und meldet bestätigte Schreibschritte. Debug-`watch` setzt die Subscription nach Prozessneustart fort und endet bei Widerruf. Das JPEG stammt aus der zusammengesetzten Vivid-Ausgabe. Auf Android 15 mit Standard und FOSS geprüft, jeweils mit zwei lokalen RTMP-Zielen, Replay und aktivierter Ganzbild-Pixelierung für einen Vorschauabruf. Die JVM-Tests für Agentensteuerung und Szenen sowie die Streaming-, Widget- und CLI-Tests sind grün. [Anleitung](docs/architecture/agent-control.md#deklarative-konfiguration). |
@@ -785,6 +786,7 @@ Roadmap-Buckets, spätere Nennungen), wurde per Diff geprüft, welcher
 Commit die Log-Zeile hinzufügte:
 
 | Datum | Commit | Eintrag | Kandidaten (Phrase in PARITY.md) | Vermerk |
+| 2026-12-11 | `4b85603` | fix(app): use Android KTX in USB media controls | `4b85603` | UseKtx-Befunde in Vorschau und Medienpfad behoben |
 | 2026-12-11 | `395a686` | fix(ci): retire obsolete rubyzip Snyk exception | `395a686` | Policy und Register an den bereits aktualisierten rubyzip-Lock anpassen |
 | 2026-12-11 | `8177a20` | feat(remote): expose Vivid control to generic clients and MCP | `8177a20` | Clientübergreifendes JSON Schema, MCP-Server und USB-Geräteabnahme |
 | 2026-12-11 | `d1668a5` | feat(app): complete the Vivid agent automation workflow | `d1668a5` | Deklarative Konfiguration, Wiederverbindung, Vorschau und USB-Geräteabnahme |
