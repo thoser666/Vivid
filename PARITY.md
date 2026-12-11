@@ -282,6 +282,7 @@ Dieses Dokument ist die Arbeitsliste hinter dem [Parity-Status in der README](RE
 
 | Datum | Commit | Änderung |
 |-------|--------|----------|
+| 2026-12-11 | `d1668a5` | **Deklarative Agentensteuerung und Einzelbildvorschau** — `vividctl plan/apply` prüft Revisionen und meldet bestätigte Schreibschritte. Debug-`watch` setzt die Subscription nach Prozessneustart fort und endet bei Widerruf. Das JPEG stammt aus der zusammengesetzten Vivid-Ausgabe. Auf Android 15 mit Standard und FOSS geprüft, jeweils mit zwei lokalen RTMP-Zielen, Replay und aktivierter Ganzbild-Pixelierung für einen Vorschauabruf. Die JVM-Tests für Agentensteuerung und Szenen sowie die Streaming-, Widget- und CLI-Tests sind grün. [Anleitung](docs/architecture/agent-control.md#deklarative-konfiguration). |
 | 2026-12-11 | `1b27717` | **USB-Agentensteuerung ohne Kopplungsdialog im Debug-Build** — `vividctl --debug-app` startet die App und öffnet über autorisiertes ADB eine befristete Sitzung. Auf FOSS und Android 15 geprüft: Rechtewechsel, Konfiguration mit Revisionsprüfung, Szene, Kamera, Replay und zwei lokale RTMP-Ziele (154 und 156 Videopakete). Der Widerruf schließt die aktive Verbindung. Beide Debug-Builds enthalten den privaten Einstiegspunkt. In beiden Release-Manifesten fehlt er. [Anleitung](docs/architecture/agent-control.md#automatisierung-über-adb-im-debug-build). |
 | 2026-12-11 | `6f55e3c` | **Replay während des Streams behält Encoder-Formate** — der Kamera-Muxer bleibt installiert, während die gewählten Aufnahmespuren wechseln. Auf einem Android-15-Gerät bestanden FOSS-Kopplung und Live-Test mit zwei lokalen RTMP-Zielen, Kamerafilter, Replay und Wiederverbindung. Beide Empfänger zählten Videopakete. Vivid Standard bestätigte die USB-Verbindung über `vividctl` und den Widerruf. |
 | 2026-12-11 | `ad1dcfe` | **Gerätetest für Agentensteuerung (#359)** — prüft Profil, Szene, Widget, ausstehende Bildschirmfreigabe, zwei lokale RTMP-Ziele, Kamerafilter, Replay und Wiederverbindung. Die Instrumentierungs-APKs für Standard und FOSS sind gebaut. [Testaufbau](docs/architecture/agent-control.md#abnahme). |
@@ -782,6 +783,7 @@ Roadmap-Buckets, spätere Nennungen), wurde per Diff geprüft, welcher
 Commit die Log-Zeile hinzufügte:
 
 | Datum | Commit | Eintrag | Kandidaten (Phrase in PARITY.md) | Vermerk |
+| 2026-12-11 | `d1668a5` | feat(app): complete the Vivid agent automation workflow | `d1668a5` | Deklarative Konfiguration, Wiederverbindung, Vorschau und USB-Geräteabnahme |
 | 2026-12-11 | `1b27717` | feat(app): let authorized ADB clients open agent sessions | `1b27717` | Debug-Einstiegspunkt und Geräteabnahme ohne Kopplungsdialog |
 | 2026-12-11 | `6f55e3c` | fix(streaming): preserve replay recording formats during live output | `6f55e3c` | Regressionstest für den stabilen Muxer und USB-Abnahme auf Android 15 |
 | 2026-12-11 | `ad1dcfe` | test(app): exercise agent control against local RTMP targets | `ad1dcfe` | Instrumentierungs-APKs für Standard und FOSS gebaut |
