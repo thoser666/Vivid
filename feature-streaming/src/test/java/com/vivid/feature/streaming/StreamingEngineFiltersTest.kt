@@ -313,6 +313,7 @@ class StreamingEngineFiltersTest {
         verify(exactly = 0) { camera.prepareAudio() }
         verify(exactly = 0) { camera.prepareVideo() }
         verify(exactly = 1) { camera.startRecord(any<String>()) }
+        verify(exactly = 1) { camera.setRecordController(any()) }
     }
 
     @Test

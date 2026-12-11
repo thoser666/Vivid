@@ -681,9 +681,7 @@ class StreamingEngine @Inject constructor(
     private val cameraSessionGuard = CameraSessionGuard()
     private var stabilizationController: CameraStabilizationController? = null
     private var replayController: ReplayController? = null
-
-    /** Audio-Modus, mit dem der aktuelle [replayController] erzeugt wurde. */
-    private var lastReplayIncludeAudio: Boolean? = null
+    private val cameraRecordingTracks by lazy { TrackFilteringRecordController(AndroidMuxerRecordController()) }
     private val _replayState = MutableStateFlow<ReplayState>(ReplayState.Idle)
 
     /** Zustand der lokalen MP4-Replay-Aufnahme. */
@@ -1695,7 +1693,7 @@ class StreamingEngine @Inject constructor(
                     reportCameraError(CameraErrorPath.STREAM, "disconnected", camera?.currentCameraId)
                 }
             })
-            camera!!.setRecordController(monitorKeyframes(AndroidMuxerRecordController()))
+            camera!!.setRecordController(monitorKeyframes(cameraRecordingTracks))
             camera!!.setFpsListener { fps ->
                 if (_activeEncoder.value != null) _measuredEncoderFps.value = fps
             }
@@ -2004,16 +2002,14 @@ class StreamingEngine @Inject constructor(
         return false
     }
 
-    private fun recordingController(cam: MultiCamera2, includeAudio: Boolean): ReplayController =
-        replayController?.takeIf { lastReplayIncludeAudio == includeAudio }
-            ?: ReplayController(
-                storage = replayStorage(context),
-                recorder = TrackControlledReplayRecorder(cam, includeAudio = includeAudio, wrapController = ::monitorKeyframes),
-                _state = _replayState,
-            ).also {
-                replayController = it
-                lastReplayIncludeAudio = includeAudio
-            }
+    private fun recordingController(cam: MultiCamera2, includeAudio: Boolean): ReplayController {
+        cameraRecordingTracks.includeAudio = includeAudio
+        return replayController ?: ReplayController(
+            storage = replayStorage(context),
+            recorder = RootEncoderReplayRecorder(cam),
+            _state = _replayState,
+        ).also { replayController = it }
+    }
 
     private fun restorePreviewAfterRecordingFailure(cam: MultiCamera2, standalone: Boolean) {
         if (!standalone) return

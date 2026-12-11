@@ -13,7 +13,7 @@ Der bestehende LAN-Server bietet `GET /status`, `POST /start`, `POST /stop` und 
 
 ## Verwendung
 
-Auf dem Android-Gerät **Einstellungen → Remote & Datenschutz → Agentensteuerung** öffnen. Gewünschte Berechtigungen auswählen, die USB-Sitzung starten und den angezeigten Port verwenden. USB-Debugging und der Computer müssen in Android bereits autorisiert sein. Der Client fragt interaktiv nach dem Token. Für wiederholte Aufrufe unterstützt er eine lokale Tokendatei über `--token-file`. Fokus auf Bildkoordinaten benötigt eine sichtbare Kameravorschau.
+Auf dem Android-Gerät in **Einstellungen** den Modus **Studio** wählen und **Remote & Datenschutz → Agentensteuerung** öffnen. Gewünschte Berechtigungen auswählen, die USB-Sitzung starten und den angezeigten Port verwenden. USB-Debugging und der Computer müssen in Android bereits autorisiert sein. Der Client fragt interaktiv nach dem Token. Für wiederholte Aufrufe unterstützt er eine lokale Tokendatei über `--token-file`. Fokus auf Bildkoordinaten benötigt eine sichtbare Kameravorschau.
 
 ```bash
 python3 -m pip install websocket-client

@@ -1,15 +1,19 @@
 package com.vivid.irlbroadcaster
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.vivid.core.data.UiMode
 import com.vivid.core.network.KtorClientFactory
 import com.vivid.feature.settings.R as SettingsR
 import com.vivid.feature.streaming.R as StreamingR
@@ -33,6 +37,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -46,9 +51,17 @@ import java.util.UUID
 @RunWith(AndroidJUnit4::class)
 class AgentControlInstrumentedTest {
     private val compose = createAndroidComposeRule<MainActivity>()
+    private var originalUiMode: UiMode? = null
 
     @get:Rule
     val rules: RuleChain = RuleChain.outerRule(EmulatorTestPermissions.rule()).around(compose)
+
+    @After
+    fun restoreInterfaceMode() {
+        originalUiMode?.let { mode ->
+            runBlocking { compose.activity.settingsRepository.updateUiMode(mode) }
+        }
+    }
 
     @Test
     fun pairingAndRevocationUseTheProductionRpcAndSettings() {
@@ -111,6 +124,7 @@ class AgentControlInstrumentedTest {
         var profileId: JsonPrimitive? = null
         var sceneId: JsonPrimitive? = null
         var widgetId: JsonPrimitive? = null
+        var replaysBefore: Set<JsonElement>? = null
         try {
             rpcSession(endpoint) {
                 assertEquals(JsonPrimitive("IDLE"), result("stream.get").jsonObject["stream"])
@@ -124,9 +138,10 @@ class AgentControlInstrumentedTest {
                         put("secondaryStreamUrl", "rtmp://127.0.0.1:$secondaryPort/live")
                         put("streamKey", "agent-fixture")
                         put("secondaryStreamKey", "agent-fixture")
-                        put("encoderPreset", "SD30")
+                        put("encoderPreset", "HD30")
                         put("videoCodecPreference", "H264")
                         put("videoBitrateKbps", 1_000)
+                        put("keyframeIntervalSeconds", 1)
                         put("replayAudioMode", "VIDEO_ONLY")
                     })
                 }).jsonObject
@@ -175,7 +190,10 @@ class AgentControlInstrumentedTest {
                 assertTrue(preflight.getValue("issues").jsonArray.none {
                     it.jsonObject["severity"] == JsonPrimitive("ERROR")
                 })
-                val before = result("replays.list").jsonArray.toSet()
+                val before = result("replays.list").jsonArray.mapTo(mutableSetOf()) {
+                    it.jsonObject.getValue("id")
+                }
+                replaysBefore = before
                 result("stream.start", operation())
                 val streaming = waitForStream("STREAMING", targetCount = 2)
                 assertTrue(streaming.getValue("targets").jsonArray.all {
@@ -185,10 +203,8 @@ class AgentControlInstrumentedTest {
                 assertEquals(JsonPrimitive("GRAYSCALE"), filter.jsonObject["filter"])
                 assertEquals(JsonPrimitive(true), result("replays.setRecording", operation(enabled = true))
                     .jsonObject["recording"])
-                delay(2_000)
+                val clip = waitForReplayData(before)
                 result("replays.setRecording", operation(enabled = false))
-                val clip = result("replays.list").jsonArray.single { it !in before }.jsonObject
-                assertTrue(clip.getValue("bytes").jsonPrimitive.content.toLong() > 0L)
                 result("replays.delete", buildJsonObject { put("id", clip.getValue("id")) })
                 result("camera.setFilter", buildJsonObject { put("value", "NONE") })
                 result("stream.stop", operation())
@@ -200,6 +216,12 @@ class AgentControlInstrumentedTest {
                 rpcSession(endpoint) {
                     if (result("stream.get").jsonObject["recording"] == JsonPrimitive(true)) {
                         result("replays.setRecording", operation(enabled = false))
+                    }
+                    replaysBefore?.let { existing ->
+                        result("replays.list").jsonArray.map { it.jsonObject.getValue("id") }
+                            .filterNot { it in existing }.forEach { id ->
+                                result("replays.delete", buildJsonObject { put("id", id) })
+                            }
                     }
                     result("stream.stop", operation())
                     waitForStream("IDLE")
@@ -216,7 +238,18 @@ class AgentControlInstrumentedTest {
     }
 
     private fun openAgentSettings() {
-        compose.onNodeWithContentDescription(label(StreamingR.string.streaming_settings_content_desc)).performClick()
+        compose.onNodeWithContentDescription(label(StreamingR.string.streaming_settings_content_desc))
+            .performSemanticsAction(SemanticsActions.OnClick) { it.invoke() }
+        val mode = runBlocking { compose.activity.settingsRepository.appSettingsFlow.first().uiMode }
+        if (mode != UiMode.STUDIO) {
+            originalUiMode = mode
+            compose.onNodeWithTag("ui_mode_studio").performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick) { it.invoke() }
+        }
+        val category = label(SettingsR.string.cat_remote_title)
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText(category).fetchSemanticsNodes().isNotEmpty()
+        }
         click(SettingsR.string.cat_remote_title)
     }
 
@@ -258,7 +291,21 @@ class AgentControlInstrumentedTest {
         return checkNotNull(response["result"]) { "$method failed: ${response["error"]}" }
     }
 
-    private fun click(id: Int) = compose.onNodeWithText(label(id)).performScrollTo().performClick()
+    private suspend fun DefaultClientWebSocketSession.waitForReplayData(
+        existingIds: Set<JsonElement>,
+    ): JsonObject = withTimeout(15_000) {
+        var clip: JsonObject?
+        do {
+            clip = result("replays.list").jsonArray.map { it.jsonObject }.firstOrNull {
+                it.getValue("id") !in existingIds && it.getValue("bytes").jsonPrimitive.content.toLong() > 0L
+            }
+            if (clip == null) delay(250)
+        } while (clip == null)
+        clip
+    }
+
+    private fun click(id: Int) = compose.onNodeWithText(label(id)).performScrollTo()
+        .performSemanticsAction(SemanticsActions.OnClick) { it.invoke() }
 
     private fun label(id: Int) = compose.activity.getString(id)
 
