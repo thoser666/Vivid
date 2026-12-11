@@ -11,6 +11,7 @@
 #   T7: --policy-path nur 1× (nur test ODER monitor) → rot
 #   T8: 'patch:'-Direktive                        → rot
 #   T9: FASTLANE_LOCKED erlaubt 3.x               → ::warning:: (Ignore entfernen)
+#   T9b: der rubyzip-Ignore fehlt                → still
 #   T10: FASTLANE_LOCKED hält < 3.0               → still
 #   T11: Netzwerk tot (leere Antwort)             → still (advisory, exit 0)
 #   T12 python3 = Windows-Store-Alias (Exit 49)    → grün (Fallback auf python)
@@ -23,6 +24,7 @@ GUARD=scripts/check_snyk_policy.sh
 WF=.github/workflows/security-snyk.yml
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+FUTURE_EXPIRY='2099-01-01T00:00:00.000Z'
 
 pass() { echo "PASS: $1"; }
 fail() { echo "FAIL: $1" >&2; exit 1; }
@@ -62,12 +64,12 @@ expect_ok SNYK_GUARD_NO_NET=1
 pass "T1 gültige Policy + Verdrahtung → grün"
 
 # T2: reason fehlt
-policy_fixture "$TMP/t2" NONE '2026-12-10T00:00:00.000Z'
+policy_fixture "$TMP/t2" NONE "$FUTURE_EXPIRY"
 expect_fail SNYK_GUARD_NO_NET=1 SNYK_POLICY_FILE="$TMP/t2"
 pass "T2 reason fehlt → rot"
 
 # T3: reason zu kurz
-policy_fixture "$TMP/t3" 'nur ein kurzer Grund' '2026-12-10T00:00:00.000Z'
+policy_fixture "$TMP/t3" 'nur ein kurzer Grund' "$FUTURE_EXPIRY"
 expect_fail SNYK_GUARD_NO_NET=1 SNYK_POLICY_FILE="$TMP/t3"
 pass "T3 reason < 40 Zeichen → rot"
 
@@ -103,21 +105,28 @@ expect_fail SNYK_GUARD_NO_NET=1 SNYK_POLICY_FILE="$TMP/t8"
 pass "T8 patch:-Direktive → rot"
 
 # T9: fastlane lockert den Constraint → Warning mit Handlungsanweisung
+policy_fixture "$TMP/rubyzip" "$(printf '%.0sx' {1..60})" "$FUTURE_EXPIRY"
 out="$(FASTLANE_LOCKED='{"dependencies":{"runtime":[{"name":"rubyzip","requirements":">= 3.0.0"}]}}' \
-  bash "$GUARD" 2>&1)"
+  SNYK_POLICY_FILE="$TMP/rubyzip" bash "$GUARD" 2>&1)"
 grep -q "::warning::" <<<"$out" || fail "T9: kein ::warning:: bei 3.x-Freigabe"
 grep -q "entfernen" <<<"$out" || fail "T9: Warning nennt die Handlungsanweisung nicht"
 t9="$out"
 pass "T9 fastlane erlaubt 3.x → Warning"
 
+# T9b: der Ignore ist aus der echten Policy entfernt → kein Hinweis zum Entfernen
+out="$(FASTLANE_LOCKED='{"dependencies":{"runtime":[{"name":"rubyzip","requirements":">= 3.0.0"}]}}' \
+  bash "$GUARD" 2>&1)"
+grep -q "::warning::" <<<"$out" && fail "T9b: Warning ohne rubyzip-Ignore"
+pass "T9b kein Ignore → kein Warning"
+
 # T10: Constraint unverändert (< 3.0) → still
 out="$(FASTLANE_LOCKED='{"dependencies":{"runtime":[{"name":"rubyzip","requirements":">= 2.0.0, < 3.0.0"}]}}' \
-  bash "$GUARD" 2>&1)"
+  SNYK_POLICY_FILE="$TMP/rubyzip" bash "$GUARD" 2>&1)"
 grep -q "::warning::" <<<"$out" && fail "T10: falsches Warning bei unverändertem Constraint"
 pass "T10 Constraint < 3.0 → still"
 
 # T11: Netz tot → still (advisory darf niemals das Gate blockieren)
-out="$(SNYK_GUARD_NO_NET=1 bash "$GUARD" 2>&1)"
+out="$(SNYK_GUARD_NO_NET=1 SNYK_POLICY_FILE="$TMP/rubyzip" bash "$GUARD" 2>&1)"
 grep -q "::warning::" <<<"$out" && fail "T11: Warning trotz Netz-Ausfall"
 pass "T11 Netzwerk tot → still (advisory)"
 
@@ -181,4 +190,4 @@ grep -q "kein lauffaehiges Python" <<<"$out" \
   || fail "T14: Guard bricht nicht fail-loud ab (Ausgabe: $out)"
 pass "T14 kein lauffaehiges Python → harter Abbruch mit Precondition-Meldung"
 
-echo "✅ [test-snyk-policy] Alle 14 Selbsttests bestanden."
+echo "✅ [test-snyk-policy] Alle 15 Selbsttests bestanden."

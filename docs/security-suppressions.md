@@ -4,7 +4,7 @@
 
 > **English:** This register is the single source of truth for every security suppression in Vivid — each entry documents why a finding is accepted instead of fixed, who owns it, and when it must be re-reviewed. Expired entries fail the pre-push gate (`scripts/check_suppressions_register.sh`).
 
-**Stand der Registerdaten:** 2026-10-30 · **Letzte Vollprüfung:** 2026-09-11 (Guard `check_suppressions_register.sh` gegen Live-APIs verifiziert)
+**Stand der Registerdaten:** 2026-12-11 · **Letzte Vollprüfung:** 2026-09-11 (Guard `check_suppressions_register.sh` gegen Live-APIs verifiziert)
 
 <!-- review-dates
 Maschinenlesbare Prüffristen — geparst von scripts/check_suppressions_register.sh.
@@ -13,7 +13,6 @@ Format pro Zeile: JJJJ-MM-TT Beschreibung. Abgelaufene Daten schlagen beim Gate 
 
 <!-- review-dates-data
 2027-04-29 PR #338: JavaScript-Browser-Widgets (#545, vormals #540) und Android-7-Vibrations-Fallback (#544), Maintainer-Review ausstehend
-2026-12-10 Snyk-Ignore rubyzip (SNYK-RUBY-RUBYZIP-19666145): Re-Assessment, falls fastlane 3.x zulässt oder CVE/GHSA publiziert wird
 2027-03-01 Snyk-Ignore conscrypt (SNYK-JAVA-ORGCONSCRYPT-23051945): Re-Assessment, falls Robolectric conscrypt >= 2.10.0 zieht oder eine App-Runtime-Abhängigkeit entsteht
 2027-03-11 Halbjährlicher Review: Code-Scanning-Dismissals, Dependabot-Dismissals, NOSONAR-Stellen, Scorecard-Annotationen
 -->
@@ -24,7 +23,7 @@ Format pro Zeile: JJJJ-MM-TT Beschreibung. Abgelaufene Daten schlagen beim Gate 
 
 | Quelle | Suppressions-Mechanismus | Aktive Einträge | Automatisierte Prüfung |
 |---|---|---|---|
-| Snyk | `.snyk`-Policy (Ignore mit reason + expiry) | 2 | `check_snyk_policy.sh` (Pre-Push-Gate) |
+| Snyk | `.snyk`-Policy (Ignore mit reason + expiry) | 1 | `check_snyk_policy.sh` (Pre-Push-Gate) |
 | GitHub Code Scanning (CodeQL) | Alert-Dismissal (false positive / won't fix) + Query-Ausschluss in der Config | 22 Dismissals + 1 Query-Ausschluss | monatlicher Review-Workflow (Issue-Automat) + halbjährlicher Termin in diesem Register |
 | GitHub Dependabot | Alert-Dismissal (`tolerable_risk`) | 4 (#14/#16/#26/#27 — davon 1 obsolet: #26, Graph ≥ Fix) — 5 der vormals 9 wurden durch Fixes geschlossen (#19/#20 via BC-Buildscript-Pin 1.85 am 20.09., #62/#64/#65 via Networking-Group-Bump #185 am 21.09.) | Einzel-Review 2026-09-11 (Ist-Versionen + Scope-Nachweis im Register) + monatlicher Review-Workflow |
 | SonarCloud | `// NOSONAR`-Kommentare (S5332) | 3 (an 1 Stelle) | SonarCloud markiert Zeile; Review-Kontext hier |
@@ -41,11 +40,9 @@ Maschinell geprüft durch `scripts/check_snyk_policy.sh`: reason (≥ 40 Zeichen
 
 | ID | Paket / Pfad | Severity | Art | Begründung (Kurzfassung) | Expires | Verantwortlich |
 |---|---|---|---|---|---|---|
-| SNYK-RUBY-RUBYZIP-19666145 | rubyzip 2.4.1 (via fastlane) | High | Directory Traversal in `Zip::Entry#extract` | **Nicht behebbar:** fastlane pinnt `rubyzip >= 2.0.0, < 3.0.0` (auch fastlane 2.239.0), der Fix liegt erst in 3.4.0+ — ein Fork wäre unverhältnismäßig. Snyk-Research ohne CVE/GHSA (OSV listet nur die Alt-CVEs 2017–2019). Risiko bewusst akzeptiert: rubyzip läuft ausschließlich pipeline-seitig in fastlane und verpackt/entpackt nur von der Pipeline selbst erzeugte Archive (Release-APK/AAB) — keine Angreifer-kontrollierten Zip-Pfade, nichts davon landet im APK. | **2026-12-10** | thoser666 |
-
 | SNYK-JAVA-ORGCONSCRYPT-23051945 | conscrypt-android 2.8.0 (via Robolectric 4.18.1, test-only) | — | Bekannte Lücke in der Test-Runtime | **Test-only, nicht behebbar:** Robolectric 4.18.1 ist die neueste Version und zieht conscrypt-android 2.8.0; den Fix (>= 2.10.0) liefert sie noch nicht aus. Die Bibliothek liegt nur im Test-Classpath (JVM-Unit-Tests), nie im APK — kein Angreifer-kontrollierter TLS-Pfad im Release. Snyk-PR-Check bleibt dabei grün („No manifest changes“ nur bei reinen `app`-Runtime-Änderungen). | **2027-03-01** | thoser666 |
 
-**Re-Assessment-Trigger (vor dem Datum):** fastlane lockert den Constraint auf 3.x, ein CVE/GHSA wird publiziert, oder Snyk meldet einen zweiten verwundbaren Pfad → Ignore zurückziehen, Fix bewerten. Für conscrypt: Robolectric zieht conscrypt >= 2.10.0, oder conscrypt landet über eine andere Abhängigkeit im App-Runtime-Classpath → Ignore zurückziehen, Fix bündeln.
+**Re-Assessment vor dem Datum:** Sobald Robolectric conscrypt >= 2.10.0 einbindet oder conscrypt über eine andere Abhängigkeit den App-Runtime-Classpath erreicht, den Ignore und die Abhängigkeitsauflösung neu bewerten.
 
 ---
 

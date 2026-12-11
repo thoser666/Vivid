@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
 # Guard: Snyk-Policy-Hygiene (.snyk) + Workflow-Verdrahtung.
 #
-# Hintergrund: SNYK-RUBY-RUBYZIP-19666145 (Directory Traversal, Snyk-Research
-# ohne CVE/GHSA — OSV listet nur die Alt-CVEs 2017–2019) ist in rubyzip 2.4.1
-# nicht behebbar: fastlane pinnt 'rubyzip >= 2.0.0, < 3.0.0', der Fix liegt erst
-# in 3.4.0+. Der Ignore in .snyk ist die sanktionierte Lösung; dieser Guard
-# verhindert, dass er verrottet:
+# Der Guard hält Ausnahme-Einträge in .snyk überprüfbar:
 #   1. Jeder Ignore-Eintrag braucht einen reason (>= 40 Zeichen) und ein
 #      zukünftiges expires-Datum.
 #   2. Abgelaufene Einträge sind ein harter Fehler (Ignorieren gilt nie
@@ -14,8 +10,8 @@
 #      (--policy-path), sonst ist der Ignore wirkungslos (bekanntes
 #      --all-projects-Verhalten).
 #   4. 'patch:'-Direktiven sind verboten (erzeugen nicht-committbare Artefakte).
-#   5. Advisory (online): lockert fastlane den rubyzip-Constraint auf 3.x,
-#      wird gewarnt — dann Ignore entfernen und bündeln.
+#   5. Advisory für einen aktiven rubyzip-Ignore: lockert fastlane den
+#      rubyzip-Constraint auf 3.x, wird zum Entfernen des Ignores aufgefordert.
 #
 # Umgebungsvariablen für den Offline-Selbsttest:
 #   SNYK_POLICY_FILE   — alternative .snyk-Datei (Fixture)
@@ -140,7 +136,10 @@ policy_refs="$(grep -cF -- '--policy-path="$GITHUB_WORKSPACE/.snyk"' "$WORKFLOW_
 [ "$policy_refs" -ge 2 ] || fail "Policy wird nur ${policy_refs}× referenziert — test UND monitor brauchen --policy-path"
 
 # --- Online-Check: Ist die Sperre bei fastlane noch nötig? -------------------
-if [ -z "$SKIP_NET" ] && [ -z "${FASTLANE_LOCKED:-}" ]; then
+latest_json=""
+if ! grep -Eq '^  SNYK-RUBY-RUBYZIP-19666145:' "$POLICY_FILE"; then
+  : # Ohne den Ignore ist keine Fastlane-Abfrage nötig.
+elif [ -z "$SKIP_NET" ] && [ -z "${FASTLANE_LOCKED:-}" ]; then
   FASTLANE_URL="${FASTLANE_URL:-https://rubygems.org/api/v2/rubygems/fastlane/versions/latest.json}"
   latest_json="$(curl -sfL --max-time 20 "$FASTLANE_URL" 2>/dev/null || printf '')"
 else
