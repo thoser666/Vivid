@@ -18,14 +18,18 @@ import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.request.header
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -36,6 +40,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
+import java.util.UUID
 
 /** Opt-in smoke test for pairing, permissions and persistence on a dedicated installation. */
 @RunWith(AndroidJUnit4::class)
@@ -48,8 +53,7 @@ class AgentControlInstrumentedTest {
     @Test
     fun pairingAndRevocationUseTheProductionRpcAndSettings() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("runAgentControl") == "true")
-        compose.onNodeWithContentDescription(label(StreamingR.string.streaming_settings_content_desc)).performClick()
-        click(SettingsR.string.cat_remote_title)
+        openAgentSettings()
         click(SettingsR.string.agent_start)
         val readOnly = connection()
         try {
@@ -89,6 +93,171 @@ class AgentControlInstrumentedTest {
         }
     }
 
+    @Test
+    fun liveControlsUseTheConfiguredLoopbackTargets() {
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue(args.getString("runAgentLive") == "true")
+        val primaryPort = requireNotNull(args.getString("localRtmpPort")).toInt()
+        val secondaryPort = requireNotNull(args.getString("localSecondaryRtmpPort")).toInt()
+        require(primaryPort in 1024..65535 && secondaryPort in 1024..65535 && primaryPort != secondaryPort)
+        openAgentSettings()
+        click(SettingsR.string.agent_scope_configure)
+        click(SettingsR.string.agent_scope_live)
+        click(SettingsR.string.agent_scope_credentials)
+        click(SettingsR.string.agent_start)
+        val endpoint = connection()
+        var inSettings = true
+        var savedProfile: JsonElement? = null
+        var profileId: JsonPrimitive? = null
+        var sceneId: JsonPrimitive? = null
+        var widgetId: JsonPrimitive? = null
+        try {
+            rpcSession(endpoint) {
+                assertEquals(JsonPrimitive("IDLE"), result("stream.get").jsonObject["stream"])
+                val before = result("profiles.list").jsonObject
+                savedProfile = before.getValue("activeId")
+                val profile = result("profiles.create", buildJsonObject {
+                    put("expectedRevision", before.getValue("revision"))
+                    put("changes", buildJsonObject {
+                        put("name", "Agent loopback fixture")
+                        put("streamUrl", "rtmp://127.0.0.1:$primaryPort/live")
+                        put("secondaryStreamUrl", "rtmp://127.0.0.1:$secondaryPort/live")
+                        put("streamKey", "agent-fixture")
+                        put("secondaryStreamKey", "agent-fixture")
+                        put("encoderPreset", "SD30")
+                        put("videoCodecPreference", "H264")
+                        put("videoBitrateKbps", 1_000)
+                        put("replayAudioMode", "VIDEO_ONLY")
+                    })
+                }).jsonObject
+                profileId = profile.newId("profiles")
+                val saved = profile.getValue("profiles").jsonArray.last().jsonObject
+                assertEquals(JsonPrimitive(true), saved["streamKeySet"])
+                assertTrue("Write-only stream keys appear in the API response", !saved.containsKey("streamKey"))
+                result("profiles.select", edit(profile, requireNotNull(profileId)))
+
+                val library = result("scenes.list").jsonObject
+                val widgetLibrary = result("widgets.save", buildJsonObject {
+                    put("expectedRevision", library.getValue("revision"))
+                    put("changes", buildJsonObject {
+                        put("name", "Agent overlay fixture")
+                        put("type", "TEXT")
+                    })
+                }).jsonObject
+                widgetId = widgetLibrary.newId("widgets")
+                val sceneLibrary = result("scenes.save", buildJsonObject {
+                    put("expectedRevision", widgetLibrary.getValue("revision"))
+                    put("changes", buildJsonObject {
+                        put("name", "Agent scene fixture")
+                        put("widgets", buildJsonArray {
+                            add(buildJsonObject { put("widgetId", requireNotNull(widgetId)) })
+                        })
+                    })
+                }).jsonObject
+                sceneId = sceneLibrary.newId("scenes")
+            }
+
+            val device = InstrumentationRegistry.getInstrumentation()
+            device.runOnMainSync { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            device.runOnMainSync { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            inSettings = false
+
+            rpcSession(endpoint) {
+                val capture = rpc("source.select", buildJsonObject { put("kind", "SCREEN_CAPTURE") })
+                assertEquals(JsonPrimitive("USER_ACTION_REQUIRED"), capture["error"]?.jsonObject?.get("message"))
+                assertEquals(JsonPrimitive(true), result("stream.preflight").jsonObject["screenCaptureConsentRequired"])
+
+                val activate = buildJsonObject { put("id", requireNotNull(sceneId)) }
+                assertEquals(sceneId, result("scenes.activate", activate).jsonObject["activeId"])
+                val preflight = result("stream.preflight").jsonObject
+                assertEquals(JsonPrimitive(true), preflight["foreground"])
+                assertTrue(preflight.getValue("permissions").jsonArray.isEmpty())
+                assertTrue(preflight.getValue("issues").jsonArray.none {
+                    it.jsonObject["severity"] == JsonPrimitive("ERROR")
+                })
+                val before = result("replays.list").jsonArray.toSet()
+                result("stream.start", operation())
+                val streaming = waitForStream("STREAMING", targetCount = 2)
+                assertTrue(streaming.getValue("targets").jsonArray.all {
+                    it.jsonObject["status"] == JsonPrimitive("STREAMING")
+                })
+                val filter = result("camera.setFilter", buildJsonObject { put("value", "GRAYSCALE") })
+                assertEquals(JsonPrimitive("GRAYSCALE"), filter.jsonObject["filter"])
+                assertEquals(JsonPrimitive(true), result("replays.setRecording", operation(enabled = true))
+                    .jsonObject["recording"])
+                delay(2_000)
+                result("replays.setRecording", operation(enabled = false))
+                val clip = result("replays.list").jsonArray.single { it !in before }.jsonObject
+                assertTrue(clip.getValue("bytes").jsonPrimitive.content.toLong() > 0L)
+                result("replays.delete", buildJsonObject { put("id", clip.getValue("id")) })
+                result("camera.setFilter", buildJsonObject { put("value", "NONE") })
+                result("stream.stop", operation())
+            }
+            // A separate upgrade sees the final state using the same grant.
+            rpcSession(endpoint) { waitForStream("IDLE") }
+        } finally {
+            try {
+                rpcSession(endpoint) {
+                    if (result("stream.get").jsonObject["recording"] == JsonPrimitive(true)) {
+                        result("replays.setRecording", operation(enabled = false))
+                    }
+                    result("stream.stop", operation())
+                    waitForStream("IDLE")
+                    sceneId?.let { result("scenes.delete", edit(result("scenes.list").jsonObject, it)) }
+                    widgetId?.let { result("widgets.delete", edit(result("scenes.list").jsonObject, it)) }
+                    savedProfile?.let { result("profiles.select", edit(result("profiles.list").jsonObject, it)) }
+                    profileId?.let { result("profiles.delete", edit(result("profiles.list").jsonObject, it)) }
+                }
+            } finally {
+                if (!inSettings) openAgentSettings()
+                click(SettingsR.string.agent_stop)
+            }
+        }
+    }
+
+    private fun openAgentSettings() {
+        compose.onNodeWithContentDescription(label(StreamingR.string.streaming_settings_content_desc)).performClick()
+        click(SettingsR.string.cat_remote_title)
+    }
+
+    private fun JsonObject.newId(list: String): JsonPrimitive =
+        getValue(list).jsonArray.last().jsonObject.getValue("id").jsonPrimitive
+
+    private fun edit(resource: JsonObject, id: JsonElement) = buildJsonObject {
+        put("expectedRevision", resource.getValue("revision"))
+        put("id", id)
+    }
+
+    private fun operation(enabled: Boolean? = null) = buildJsonObject {
+        put("operationId", UUID.randomUUID().toString())
+        if (enabled != null) put("enabled", enabled)
+    }
+
+    private suspend fun DefaultClientWebSocketSession.waitForStream(
+        expected: String,
+        targetCount: Int? = null,
+    ): JsonObject = withTimeout(60_000) {
+        var state = result("stream.get").jsonObject
+        while (state["stream"] != JsonPrimitive(expected) ||
+            targetCount != null && state.getValue("targets").jsonArray.count {
+                it.jsonObject["status"] == JsonPrimitive("STREAMING")
+            } != targetCount
+        ) {
+            check(expected == "IDLE" || state["stream"] != JsonPrimitive("FAILED")) { "Streaming failed: $state" }
+            delay(300)
+            state = result("stream.get").jsonObject
+        }
+        state
+    }
+
+    private suspend fun DefaultClientWebSocketSession.result(
+        method: String,
+        params: JsonObject = JsonObject(emptyMap()),
+    ): JsonElement {
+        val response = rpc(method, params)
+        return checkNotNull(response["result"]) { "$method failed: ${response["error"]}" }
+    }
+
     private fun click(id: Int) = compose.onNodeWithText(label(id)).performScrollTo().performClick()
 
     private fun label(id: Int) = compose.activity.getString(id)
@@ -116,7 +285,7 @@ class AgentControlInstrumentedTest {
         val (port, token) = endpoint
         KtorClientFactory.create().use { client ->
             runBlocking {
-                withTimeout(25_000) {
+                withTimeout(100_000) {
                     client.webSocket(urlString = "ws://127.0.0.1:$port/api/v1/ws", request = {
                         header("Authorization", "Bearer " + token)
                     }, block = block)
