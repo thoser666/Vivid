@@ -50,6 +50,22 @@ import java.util.UUID
 /** Opt-in smoke test for pairing, permissions and persistence on a dedicated installation. */
 @RunWith(AndroidJUnit4::class)
 class AgentControlInstrumentedTest {
+    private companion object {
+        const val RESULT = "result"
+        const val MESSAGE = "message"
+        const val ERROR = "error"
+        const val REVISION = "revision"
+        const val STREAM_STATE = "stream"
+        const val STREAM_GET = "stream.get"
+        const val PROFILES_LIST = "profiles.list"
+        const val EXPECTED_REVISION = "expectedRevision"
+        const val CHANGES = "changes"
+        const val SCENES_LIST = "scenes.list"
+        const val REPLAYS_LIST = "replays.list"
+        const val STREAMING = "STREAMING"
+        const val REPLAYS_SET_RECORDING = "replays.setRecording"
+    }
+
     private val composeRule = createAndroidComposeRule<MainActivity>()
     private var originalUiMode: UiMode? = null
 
@@ -73,8 +89,8 @@ class AgentControlInstrumentedTest {
         val readOnly = connection()
         try {
             rpcSession(readOnly) {
-                assertEquals(1, rpc("capabilities.get").getValue("result").jsonObject.getValue("version").jsonPrimitive.content.toInt())
-                assertEquals(JsonPrimitive("FORBIDDEN"), rpc("settings.update").getValue("error").jsonObject["message"])
+                assertEquals(1, rpc("capabilities.get").getValue(RESULT).jsonObject.getValue("version").jsonPrimitive.content.toInt())
+                assertEquals(JsonPrimitive("FORBIDDEN"), rpc("settings.update").getValue(ERROR).jsonObject[MESSAGE])
             }
         } finally {
             click(SettingsR.string.agent_stop)
@@ -88,19 +104,19 @@ class AgentControlInstrumentedTest {
         try {
             val allowed = connection()
             rpcSession(allowed) {
-                val before = rpc("settings.get").getValue("result").jsonObject
+                val before = rpc("settings.get").getValue(RESULT).jsonObject
                 val original = before.getValue("values").jsonObject.getValue(key).jsonPrimitive.boolean
                 try {
-                    val changed = update(key, !original, before.getValue("revision"))
-                    assertEquals(JsonPrimitive(!original), changed.getValue("result").jsonObject
+                    val changed = update(key, !original, before.getValue(REVISION))
+                    assertEquals(JsonPrimitive(!original), changed.getValue(RESULT).jsonObject
                         .getValue("values").jsonObject[key])
                     val stored = composeRule.activity.settingsRepository.appSettingsFlow.first()
                     assertEquals(!original, stored.localOverlays.showFps)
-                    val stale = update(key, original, before.getValue("revision"))
-                    assertEquals(JsonPrimitive("REVISION_CONFLICT"), stale.getValue("error").jsonObject["message"])
+                    val stale = update(key, original, before.getValue(REVISION))
+                    assertEquals(JsonPrimitive("REVISION_CONFLICT"), stale.getValue(ERROR).jsonObject[MESSAGE])
                 } finally {
-                    val stored = rpc("settings.get").getValue("result").jsonObject
-                    update(key, original, stored.getValue("revision")).getValue("result")
+                    val stored = rpc("settings.get").getValue(RESULT).jsonObject
+                    update(key, original, stored.getValue(REVISION)).getValue(RESULT)
                 }
             }
         } finally {
@@ -129,12 +145,12 @@ class AgentControlInstrumentedTest {
         var replaysBefore: Set<JsonElement>? = null
         try {
             rpcSession(endpoint) {
-                assertEquals(JsonPrimitive("IDLE"), result("stream.get").jsonObject["stream"])
-                val before = result("profiles.list").jsonObject
+                assertEquals(JsonPrimitive("IDLE"), result(STREAM_GET).jsonObject[STREAM_STATE])
+                val before = result(PROFILES_LIST).jsonObject
                 savedProfile = before.getValue("activeId")
                 val profile = result("profiles.create", buildJsonObject {
-                    put("expectedRevision", before.getValue("revision"))
-                    put("changes", buildJsonObject {
+                    put(EXPECTED_REVISION, before.getValue(REVISION))
+                    put(CHANGES, buildJsonObject {
                         put("name", "Agent loopback fixture")
                         put("streamUrl", "rtmp://127.0.0.1:$primaryPort/live")
                         put("secondaryStreamUrl", "rtmp://127.0.0.1:$secondaryPort/live")
@@ -153,18 +169,18 @@ class AgentControlInstrumentedTest {
                 assertTrue("Write-only stream keys appear in the API response", !saved.containsKey("streamKey"))
                 result("profiles.select", edit(profile, requireNotNull(profileId)))
 
-                val library = result("scenes.list").jsonObject
+                val library = result(SCENES_LIST).jsonObject
                 val widgetLibrary = result("widgets.save", buildJsonObject {
-                    put("expectedRevision", library.getValue("revision"))
-                    put("changes", buildJsonObject {
+                    put(EXPECTED_REVISION, library.getValue(REVISION))
+                    put(CHANGES, buildJsonObject {
                         put("name", "Agent overlay fixture")
                         put("type", "TEXT")
                     })
                 }).jsonObject
                 widgetId = widgetLibrary.newId("widgets")
                 val sceneLibrary = result("scenes.save", buildJsonObject {
-                    put("expectedRevision", widgetLibrary.getValue("revision"))
-                    put("changes", buildJsonObject {
+                    put(EXPECTED_REVISION, widgetLibrary.getValue(REVISION))
+                    put(CHANGES, buildJsonObject {
                         put("name", "Agent scene fixture")
                         put("widgets", buildJsonArray {
                             add(buildJsonObject { put("widgetId", requireNotNull(widgetId)) })
@@ -181,7 +197,7 @@ class AgentControlInstrumentedTest {
 
             rpcSession(endpoint) {
                 val capture = rpc("source.select", buildJsonObject { put("kind", "SCREEN_CAPTURE") })
-                assertEquals(JsonPrimitive("USER_ACTION_REQUIRED"), capture["error"]?.jsonObject?.get("message"))
+                assertEquals(JsonPrimitive("USER_ACTION_REQUIRED"), capture[ERROR]?.jsonObject?.get(MESSAGE))
                 assertEquals(JsonPrimitive(true), result("stream.preflight").jsonObject["screenCaptureConsentRequired"])
 
                 val activate = buildJsonObject { put("id", requireNotNull(sceneId)) }
@@ -192,21 +208,21 @@ class AgentControlInstrumentedTest {
                 assertTrue(preflight.getValue("issues").jsonArray.none {
                     it.jsonObject["severity"] == JsonPrimitive("ERROR")
                 })
-                val before = result("replays.list").jsonArray.mapTo(mutableSetOf()) {
+                val before = result(REPLAYS_LIST).jsonArray.mapTo(mutableSetOf()) {
                     it.jsonObject.getValue("id")
                 }
                 replaysBefore = before
                 result("stream.start", operation())
-                val streaming = waitForStream("STREAMING", targetCount = 2)
+                val streaming = waitForStream(STREAMING, targetCount = 2)
                 assertTrue(streaming.getValue("targets").jsonArray.all {
-                    it.jsonObject["status"] == JsonPrimitive("STREAMING")
+                    it.jsonObject["status"] == JsonPrimitive(STREAMING)
                 })
                 val filter = result("camera.setFilter", buildJsonObject { put("value", "GRAYSCALE") })
                 assertEquals(JsonPrimitive("GRAYSCALE"), filter.jsonObject["filter"])
-                assertEquals(JsonPrimitive(true), result("replays.setRecording", operation(enabled = true))
+                assertEquals(JsonPrimitive(true), result(REPLAYS_SET_RECORDING, operation(enabled = true))
                     .jsonObject["recording"])
                 val clip = waitForReplayData(before)
-                result("replays.setRecording", operation(enabled = false))
+                result(REPLAYS_SET_RECORDING, operation(enabled = false))
                 result("replays.delete", buildJsonObject { put("id", clip.getValue("id")) })
                 result("camera.setFilter", buildJsonObject { put("value", "NONE") })
                 result("stream.stop", operation())
@@ -216,21 +232,21 @@ class AgentControlInstrumentedTest {
         } finally {
             try {
                 rpcSession(endpoint) {
-                    if (result("stream.get").jsonObject["recording"] == JsonPrimitive(true)) {
-                        result("replays.setRecording", operation(enabled = false))
+                    if (result(STREAM_GET).jsonObject["recording"] == JsonPrimitive(true)) {
+                        result(REPLAYS_SET_RECORDING, operation(enabled = false))
                     }
                     replaysBefore?.let { existing ->
-                        result("replays.list").jsonArray.map { it.jsonObject.getValue("id") }
+                        result(REPLAYS_LIST).jsonArray.map { it.jsonObject.getValue("id") }
                             .filterNot { it in existing }.forEach { id ->
                                 result("replays.delete", buildJsonObject { put("id", id) })
                             }
                     }
                     result("stream.stop", operation())
                     waitForStream("IDLE")
-                    sceneId?.let { result("scenes.delete", edit(result("scenes.list").jsonObject, it)) }
-                    widgetId?.let { result("widgets.delete", edit(result("scenes.list").jsonObject, it)) }
-                    savedProfile?.let { result("profiles.select", edit(result("profiles.list").jsonObject, it)) }
-                    profileId?.let { result("profiles.delete", edit(result("profiles.list").jsonObject, it)) }
+                    sceneId?.let { result("scenes.delete", edit(result(SCENES_LIST).jsonObject, it)) }
+                    widgetId?.let { result("widgets.delete", edit(result(SCENES_LIST).jsonObject, it)) }
+                    savedProfile?.let { result("profiles.select", edit(result(PROFILES_LIST).jsonObject, it)) }
+                    profileId?.let { result("profiles.delete", edit(result(PROFILES_LIST).jsonObject, it)) }
                 }
             } finally {
                 if (!inSettings) openAgentSettings()
@@ -259,7 +275,7 @@ class AgentControlInstrumentedTest {
         getValue(list).jsonArray.last().jsonObject.getValue("id").jsonPrimitive
 
     private fun edit(resource: JsonObject, id: JsonElement) = buildJsonObject {
-        put("expectedRevision", resource.getValue("revision"))
+        put(EXPECTED_REVISION, resource.getValue(REVISION))
         put("id", id)
     }
 
@@ -272,15 +288,15 @@ class AgentControlInstrumentedTest {
         expected: String,
         targetCount: Int? = null,
     ): JsonObject = withTimeout(60_000) {
-        var state = result("stream.get").jsonObject
-        while (state["stream"] != JsonPrimitive(expected) ||
+        var state = result(STREAM_GET).jsonObject
+        while (state[STREAM_STATE] != JsonPrimitive(expected) ||
             targetCount != null && state.getValue("targets").jsonArray.count {
-                it.jsonObject["status"] == JsonPrimitive("STREAMING")
+                it.jsonObject["status"] == JsonPrimitive(STREAMING)
             } != targetCount
         ) {
-            check(expected == "IDLE" || state["stream"] != JsonPrimitive("FAILED")) { "Streaming failed: $state" }
+            check(expected == "IDLE" || state[STREAM_STATE] != JsonPrimitive("FAILED")) { "Streaming failed: $state" }
             delay(300)
-            state = result("stream.get").jsonObject
+            state = result(STREAM_GET).jsonObject
         }
         state
     }
@@ -290,7 +306,7 @@ class AgentControlInstrumentedTest {
         params: JsonObject = JsonObject(emptyMap()),
     ): JsonElement {
         val response = rpc(method, params)
-        return checkNotNull(response["result"]) { "$method failed: ${response["error"]}" }
+        return checkNotNull(response[RESULT]) { "$method failed: ${response[ERROR]}" }
     }
 
     private suspend fun DefaultClientWebSocketSession.waitForReplayData(
@@ -298,7 +314,7 @@ class AgentControlInstrumentedTest {
     ): JsonObject = withTimeout(15_000) {
         var clip: JsonObject?
         do {
-            clip = result("replays.list").jsonArray.map { it.jsonObject }.firstOrNull {
+            clip = result(REPLAYS_LIST).jsonArray.map { it.jsonObject }.firstOrNull {
                 it.getValue("id") !in existingIds && it.getValue("bytes").jsonPrimitive.content.toLong() > 0L
             }
             if (clip == null) delay(250)
@@ -346,8 +362,8 @@ class AgentControlInstrumentedTest {
     private suspend fun DefaultClientWebSocketSession.update(
         key: String, value: Boolean, revision: kotlinx.serialization.json.JsonElement,
     ): JsonObject = rpc("settings.update", buildJsonObject {
-        put("expectedRevision", revision)
-        put("changes", buildJsonObject { put(key, value) })
+        put(EXPECTED_REVISION, revision)
+        put(CHANGES, buildJsonObject { put(key, value) })
     })
 
     private suspend fun DefaultClientWebSocketSession.rpc(

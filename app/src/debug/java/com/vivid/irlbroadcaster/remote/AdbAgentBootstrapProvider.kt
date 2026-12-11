@@ -80,20 +80,15 @@ class AdbAgentBootstrapProvider : ContentProvider() {
         val cutoff = System.currentTimeMillis() - MAX_AGE_MILLIS
         val response = try {
             if (request.lastModified() < cutoff || request.length() !in 1..MAX_REQUEST_BYTES) {
-                errorReply("INVALID_REQUEST")
+                errorReply(INVALID_REQUEST)
             } else {
                 val data = Json.parseToJsonElement(request.readText()) as? JsonObject
                     ?: throw IllegalArgumentException()
                 exchange(data, server)
             }
-        } catch (_: TimeoutCancellationException) {
-            errorReply("BOOTSTRAP_FAILED")
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: IllegalArgumentException) {
-            errorReply("INVALID_REQUEST")
-        } catch (_: Exception) {
-            errorReply("BOOTSTRAP_FAILED")
+        } catch (failure: Exception) {
+            if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+            errorReply(if (failure is IllegalArgumentException) INVALID_REQUEST else "BOOTSTRAP_FAILED")
         } finally {
             request.delete()
         }
@@ -112,13 +107,13 @@ class AdbAgentBootstrapProvider : ContentProvider() {
         if (CrashSafeModeState.active) return errorReply("SAFE_MODE")
         return when ((data["action"] as? JsonPrimitive)?.content) {
             "open", "resume" -> {
-                val requested = data["scopes"] as? JsonArray ?: return errorReply("INVALID_REQUEST")
+                val requested = data["scopes"] as? JsonArray ?: return errorReply(INVALID_REQUEST)
                 val permissions = requested.map {
                     val name = (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content
                         ?: throw IllegalArgumentException()
                     AgentPermission.valueOf(name)
                 }.toSet()
-                if (permissions.isEmpty()) return errorReply("INVALID_REQUEST")
+                if (permissions.isEmpty()) return errorReply(INVALID_REQUEST)
                 val prefix = permissions.map(AgentPermission::name).sorted().joinToString(",", postfix = ":")
                 val resuming = (data["action"] as? JsonPrimitive)?.content == "resume"
                 val lease = if (resuming) {
@@ -144,7 +139,7 @@ class AdbAgentBootstrapProvider : ContentProvider() {
                 owned = null
                 buildJsonObject { put("revoked", true) }
             }
-            else -> errorReply("INVALID_REQUEST")
+            else -> errorReply(INVALID_REQUEST)
         }
     }
 
@@ -190,6 +185,7 @@ class AdbAgentBootstrapProvider : ContentProvider() {
     private companion object {
         val REQUEST = Regex("request-[0-9a-f]{32}\\.json")
         val RESPONSE = Regex("response-[0-9a-f]{32}\\.json")
+        const val INVALID_REQUEST = "INVALID_REQUEST"
         const val MAX_REQUEST_BYTES = 1_024L
         const val MAX_AGE_MILLIS = 60_000L
     }
