@@ -282,6 +282,7 @@ Dieses Dokument ist die Arbeitsliste hinter dem [Parity-Status in der README](RE
 
 | Datum | Commit | Änderung |
 |-------|--------|----------|
+| 2026-12-11 | `5bc12d5` | **USB-Instrumentierung folgt der Emulator-Testkonvention** — `composeRule` wird nach der Berechtigungsregel ausgeführt. Der Emulator-Matrix-Selbsttest bestätigt die Verdrahtung. |
 | 2026-12-11 | `4b85603` | **Android KTX für USB-Vorschau und Mediendateien** — Bitmap-Skalierung und URI-Konvertierung verwenden die von App-Lint erwarteten Erweiterungen. |
 | 2026-12-11 | `395a686` | **Abgelaufenen rubyzip-Ignore entfernt** — Fastlane 2.240.1 verlangt bereits rubyzip ab 3.4.0, `Gemfile.lock` löst 3.7.0 auf. Die Policy und das Register führen die behobene Lücke nicht länger als aktive Ausnahme. Alle 15 Snyk-Selbsttests sind grün. Beim isolierten Rückbau warnt die alte Guard-Logik trotz entferntem Ignore und der neue Test schlägt fehl. [Snyk-Advisory](https://security.snyk.io/vuln/SNYK-RUBY-RUBYZIP-19666145). |
 | 2026-12-11 | `8177a20` | **USB-Steuerungs-API für CLI, Skripte und MCP** — der sprachunabhängige WebSocket-Vertrag veröffentlicht Eingaben als JSON Schema. Der Python-Client wird von `vividctl` und vom MCP-Server über stdio verwendet. Auf FOSS/Android 15 wurden MCP-Werkzeuge mit eingeschränkten und vollen Rechten, `plan/apply` mit CLI-Gegenprobe, das JPEG, Python-Events und Widerruf geprüft. Beide Debug-Builds, JVM-Transporttests und Hosttests sind grün. [MCP und eigene Clients](docs/architecture/agent-control.md#mcp-und-eigene-clients). |
@@ -786,6 +787,7 @@ Roadmap-Buckets, spätere Nennungen), wurde per Diff geprüft, welcher
 Commit die Log-Zeile hinzufügte:
 
 | Datum | Commit | Eintrag | Kandidaten (Phrase in PARITY.md) | Vermerk |
+| 2026-12-11 | `5bc12d5` | test(app): follow the emulator permission rule convention | `5bc12d5` | USB-Gerätetest folgt der Compose-Rule-Konvention des Emulator-Gates |
 | 2026-12-11 | `4b85603` | fix(app): use Android KTX in USB media controls | `4b85603` | UseKtx-Befunde in Vorschau und Medienpfad behoben |
 | 2026-12-11 | `395a686` | fix(ci): retire obsolete rubyzip Snyk exception | `395a686` | Policy und Register an den bereits aktualisierten rubyzip-Lock anpassen |
 | 2026-12-11 | `8177a20` | feat(remote): expose Vivid control to generic clients and MCP | `8177a20` | Clientübergreifendes JSON Schema, MCP-Server und USB-Geräteabnahme |
