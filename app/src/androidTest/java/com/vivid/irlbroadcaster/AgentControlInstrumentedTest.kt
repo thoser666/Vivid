@@ -50,16 +50,18 @@ import java.util.UUID
 /** Opt-in smoke test for pairing, permissions and persistence on a dedicated installation. */
 @RunWith(AndroidJUnit4::class)
 class AgentControlInstrumentedTest {
-    private val compose = createAndroidComposeRule<MainActivity>()
+    private val composeRule = createAndroidComposeRule<MainActivity>()
     private var originalUiMode: UiMode? = null
 
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(EmulatorTestPermissions.rule()).around(compose)
+    val rules: RuleChain = RuleChain
+        .outerRule(EmulatorTestPermissions.rule())
+        .around(composeRule)
 
     @After
     fun restoreInterfaceMode() {
         originalUiMode?.let { mode ->
-            runBlocking { compose.activity.settingsRepository.updateUiMode(mode) }
+            runBlocking { composeRule.activity.settingsRepository.updateUiMode(mode) }
         }
     }
 
@@ -92,7 +94,7 @@ class AgentControlInstrumentedTest {
                     val changed = update(key, !original, before.getValue("revision"))
                     assertEquals(JsonPrimitive(!original), changed.getValue("result").jsonObject
                         .getValue("values").jsonObject[key])
-                    val stored = compose.activity.settingsRepository.appSettingsFlow.first()
+                    val stored = composeRule.activity.settingsRepository.appSettingsFlow.first()
                     assertEquals(!original, stored.localOverlays.showFps)
                     val stale = update(key, original, before.getValue("revision"))
                     assertEquals(JsonPrimitive("REVISION_CONFLICT"), stale.getValue("error").jsonObject["message"])
@@ -173,8 +175,8 @@ class AgentControlInstrumentedTest {
             }
 
             val device = InstrumentationRegistry.getInstrumentation()
-            device.runOnMainSync { compose.activity.onBackPressedDispatcher.onBackPressed() }
-            device.runOnMainSync { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            device.runOnMainSync { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+            device.runOnMainSync { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
             inSettings = false
 
             rpcSession(endpoint) {
@@ -238,17 +240,17 @@ class AgentControlInstrumentedTest {
     }
 
     private fun openAgentSettings() {
-        compose.onNodeWithContentDescription(label(StreamingR.string.streaming_settings_content_desc))
+        composeRule.onNodeWithContentDescription(label(StreamingR.string.streaming_settings_content_desc))
             .performSemanticsAction(SemanticsActions.OnClick) { it.invoke() }
-        val mode = runBlocking { compose.activity.settingsRepository.appSettingsFlow.first().uiMode }
+        val mode = runBlocking { composeRule.activity.settingsRepository.appSettingsFlow.first().uiMode }
         if (mode != UiMode.STUDIO) {
             originalUiMode = mode
-            compose.onNodeWithTag("ui_mode_studio").performScrollTo()
+            composeRule.onNodeWithTag("ui_mode_studio").performScrollTo()
                 .performSemanticsAction(SemanticsActions.OnClick) { it.invoke() }
         }
         val category = label(SettingsR.string.cat_remote_title)
-        compose.waitUntil(timeoutMillis = 10_000) {
-            compose.onAllNodesWithText(category).fetchSemanticsNodes().isNotEmpty()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText(category).fetchSemanticsNodes().isNotEmpty()
         }
         click(SettingsR.string.cat_remote_title)
     }
@@ -304,24 +306,24 @@ class AgentControlInstrumentedTest {
         clip
     }
 
-    private fun click(id: Int) = compose.onNodeWithText(label(id)).performScrollTo()
+    private fun click(id: Int) = composeRule.onNodeWithText(label(id)).performScrollTo()
         .performSemanticsAction(SemanticsActions.OnClick) { it.invoke() }
 
-    private fun label(id: Int) = compose.activity.getString(id)
+    private fun label(id: Int) = composeRule.activity.getString(id)
 
     private fun connection(): Pair<Int, String> {
-        val format = compose.activity.getString(SettingsR.string.agent_port, 0)
+        val format = composeRule.activity.getString(SettingsR.string.agent_port, 0)
         val pattern = Regex(format.split("0").joinToString("(\\d+)") { Regex.escape(it) })
-        compose.waitUntil(timeoutMillis = 10_000) { pairingValues(pattern) != null }
+        composeRule.waitUntil(timeoutMillis = 10_000) { pairingValues(pattern) != null }
         return checkNotNull(pairingValues(pattern))
     }
 
     private fun pairingValues(portPattern: Regex): Pair<Int, String>? {
-        val port = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
+        val port = composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
             .fetchSemanticsNodes().flatMap { it.config[SemanticsProperties.Text] }
             .firstNotNullOfOrNull { portPattern.matchEntire(it.text)?.groupValues?.get(1)?.toIntOrNull() }
             ?: return null
-        val token = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText), useUnmergedTree = true)
+        val token = composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText), useUnmergedTree = true)
             .fetchSemanticsNodes().mapNotNull { it.config.getOrNull(SemanticsProperties.EditableText)?.text }
             .firstOrNull { it.matches(Regex("[a-f0-9-]{72}")) }
             ?: return null
