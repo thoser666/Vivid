@@ -47,6 +47,7 @@ class AgentParameters(val values: JsonObject, val permissions: Set<AgentPermissi
 data class AgentMethod(
     val permission: AgentPermission,
     val fields: JsonObject,
+    val optionalFields: Set<String> = emptySet(),
     val action: suspend (AgentParameters) -> JsonElement,
 )
 
@@ -58,16 +59,19 @@ interface AgentOperations {
         put("version", 1)
         put("permissions", JsonArray(permissions.sortedBy { it.ordinal }.map { JsonPrimitive(it.name) }))
         put("methods", buildJsonObject {
-            put("capabilities.get", buildJsonObject { put("allowed", true) })
+            val emptyInput = controlInputSchema(JsonObject(emptyMap()), emptySet())
+            put("capabilities.get", buildJsonObject { put("allowed", true); put("inputSchema", emptyInput) })
             put("events.subscribe", buildJsonObject {
                 put("permission", AgentPermission.READ.name)
                 put("allowed", AgentPermission.READ in permissions)
+                put("inputSchema", emptyInput)
             })
             for ((name, method) in methods) {
                 put(name, buildJsonObject {
                     put("permission", method.permission.name)
                     put("allowed", method.permission in permissions)
                     put("params", method.fields)
+                    put("inputSchema", controlInputSchema(method.fields, method.optionalFields))
                 })
             }
         })

@@ -196,7 +196,7 @@
     <string name="remote_section_title">Web remote control</string>
     <string name="remote_reachable_desc">Reachable on the same Wi-Fi at http://&lt;DEVICE-IP&gt;:%1$d/status — actions via Authorization: Bearer &lt;token&gt;.</string>
     <string name="remote_fallback_port_desc">Fallback port active: port 8080 was taken (e.g. by another app). The remote control listens on port %1$d — use this port for scripts/firewall rules.</string>
-    <string name="agent_title">Agent control</string>
+    <string name="agent_title">USB control</string>
     <string name="agent_description">Temporary access over an authorized USB connection. The session expires after 30 minutes.</string>
     <string name="agent_scope_read">Read settings and status</string>
     <string name="agent_scope_configure">Change settings</string>

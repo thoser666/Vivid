@@ -138,7 +138,9 @@ internal class VividAgentOperations @Inject constructor(
         put("widgets.list", rpc(READ) { scenes.get() })
         for (group in listOf("scenes", "widgets")) {
             val extras = if (group == "widgets") arrayOf("visibility" to obj) else emptyArray()
-            put(group + ".save", rpc(CONFIGURE, "id" to string, "expectedRevision" to revision, "changes" to obj, *extras) {
+            put(group + ".save", rpc(CONFIGURE, "id" to string, "expectedRevision" to revision, "changes" to obj, *extras,
+                optional = setOf("id", "visibility"),
+            ) {
                 scenes.change(group, "save", it)
             })
             put(group + ".delete", rpc(CONFIGURE, "id" to string, "expectedRevision" to revision) { scenes.change(group, "delete", it) })
@@ -184,7 +186,9 @@ internal class VividAgentOperations @Inject constructor(
         put("stream.preflight", rpc(READ) { live.preflight() })
         put("stream.start", rpc(LIVE, "operationId" to string) { it.string("operationId"); live.start() })
         put("stream.stop", rpc(LIVE, "operationId" to string) { it.string("operationId"); live.stop() })
-        put("source.select", rpc(LIVE, "kind" to string, "id" to string, "assetId" to string) { live.source(it) })
+        put("source.select", rpc(LIVE, "kind" to string, "id" to string, "assetId" to string,
+            optional = setOf("id", "assetId"),
+        ) { live.source(it) })
         put("replays.list", rpc(READ) { live.replays() })
         put("replays.setRecording", rpc(LIVE, "enabled" to bool, "operationId" to string) {
             it.string("operationId")
@@ -270,10 +274,10 @@ internal class VividAgentOperations @Inject constructor(
         val zoneList = ListSerializer(PrivacyZone.serializer())
         val privacyFields = setOf("enabled", "faceBlur", "fullFrameBlur", "environmentBlur", "zones")
 
-        fun rpc(permission: AgentPermission, vararg params: Pair<String, JsonElement>,
+        fun rpc(permission: AgentPermission, vararg params: Pair<String, JsonElement>, optional: Set<String> = emptySet(),
                 action: suspend (AgentParameters) -> JsonElement): AgentMethod {
             val fields = params.toMap()
-            return AgentMethod(permission, JsonObject(fields)) { input ->
+            return AgentMethod(permission, JsonObject(fields), optional) { input ->
                 require(input.values.keys.all { it in fields || it == "operationId" })
                 action(input)
             }

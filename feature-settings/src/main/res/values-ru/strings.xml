@@ -198,7 +198,7 @@
     <string name="remote_section_title">Веб-удаленное управление</string>
     <string name="remote_reachable_desc">Доступно в той же сети Wi-Fi по адресу http://&lt;DEVICE-IP&gt;:%1$d/status. Для действий нужен заголовок Authorization: Bearer &lt;token&gt;.</string>
     <string name="remote_fallback_port_desc">Используется запасной порт: порт 8080 занят другим приложением. Удалённое управление работает через порт %1$d — используйте его в скриптах и правилах брандмауэра.</string>
-    <string name="agent_title">Управление агентом</string>
+    <string name="agent_title">Управление через USB</string>
     <string name="agent_description">Временный доступ через разрешённое USB-подключение. Сеанс длится 30 минут.</string>
     <string name="agent_scope_read">Чтение настроек и состояния</string>
     <string name="agent_scope_configure">Изменение настроек</string>

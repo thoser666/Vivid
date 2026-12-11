@@ -5,6 +5,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
@@ -32,6 +33,34 @@ import kotlin.time.Duration.Companion.seconds
 
 @Timeout(30)
 class AgentControlServerTest {
+    @Test
+    fun advertisedInputsUseJsonSchemaAndRetainLegacyFields() {
+        val fields = buildJsonObject {
+            put("id", "string|null")
+            put("expectedRevision", "revision")
+            put("changes", buildJsonObject {
+                put("fields", JsonArray(listOf(JsonPrimitive("streamKey"), JsonPrimitive("videoFps"))))
+                put("writeOnly", JsonArray(listOf(JsonPrimitive("streamKey"))))
+                put("videoFps", JsonArray(listOf(JsonPrimitive(30), JsonPrimitive(60))))
+            })
+        }
+        val action = AgentMethod(AgentPermission.CONFIGURE, fields, optionalFields = setOf("id")) { JsonPrimitive(true) }
+        val catalog = object : AgentOperations {
+            override val methods = mapOf("profiles.save" to action)
+            override fun state(permissions: Set<AgentPermission>) = MutableStateFlow(JsonObject(emptyMap()))
+        }.capabilities(setOf(AgentPermission.READ))
+        val tool = catalog.getValue("methods").jsonObject.getValue("profiles.save").jsonObject
+        assertEquals(JsonPrimitive(false), tool["allowed"])
+        assertEquals(fields, tool["params"])
+        val schema = tool.getValue("inputSchema").jsonObject
+        assertEquals(JsonArray(listOf(JsonPrimitive("expectedRevision"), JsonPrimitive("changes"))), schema["required"])
+        val props = schema.getValue("properties").jsonObject
+        assertEquals(JsonArray(listOf(JsonPrimitive("string"), JsonPrimitive("null"))), props.getValue("id").jsonObject["type"])
+        val profile = props.getValue("changes").jsonObject.getValue("properties").jsonObject
+        assertEquals(JsonPrimitive(true), profile.getValue("streamKey").jsonObject["writeOnly"])
+        assertEquals(JsonArray(listOf(JsonPrimitive(30), JsonPrimitive(60))), profile.getValue("videoFps").jsonObject["enum"])
+    }
+
     @Test
     fun managedSessionsReuseTheirOwnGrantAndLeaveManualPairingAlone() {
         val server = AgentControlServer { Stub() }

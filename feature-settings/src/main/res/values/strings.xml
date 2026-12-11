@@ -196,7 +196,7 @@
     <string name="remote_section_title">Web-Remote-Control</string>
     <string name="remote_reachable_desc">Im gleichen WLAN erreichbar unter http://&lt;GERÄTE-IP&gt;:%1$d/status — Aktionen via Authorization: Bearer &lt;token&gt;.</string>
     <string name="remote_fallback_port_desc">Ausweichport aktiv: Port 8080 war belegt (z.&#160;B. durch eine zweite App). Die Remote-Control lauscht auf Port %1$d — für Skripte/Firewall-Regeln diesen Port verwenden.</string>
-    <string name="agent_title">Agentensteuerung</string>
+    <string name="agent_title">USB-Steuerung</string>
     <string name="agent_description">Temporärer Zugriff über ein autorisiertes USB-Gerät. Die Sitzung läuft nach 30 Minuten ab.</string>
     <string name="agent_scope_read">Konfiguration und Status lesen</string>
     <string name="agent_scope_configure">Konfiguration ändern</string>

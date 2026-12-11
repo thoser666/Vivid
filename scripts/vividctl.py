@@ -1,182 +1,27 @@
 #!/usr/bin/env python3
-"""Use Vivid's opt-in agent control session on an authorized Android device."""
+"""Control Vivid on an authorized Android device."""
 
 import argparse
-import base64
-from contextlib import closing
-from contextlib import contextmanager
 import getpass
 import json
-import mimetypes
 from pathlib import Path
-import shlex
 import subprocess
 import sys
 import time
-from uuid import uuid4
 
 from vivid_agent_config import Configuration, apply_configuration, read_document
-
-DEBUG_APPS = ("com.vivid.foss.debug", "com.vivid.debug")
-SCOPES = ("READ", "CONFIGURE", "LIVE", "OBS", "CREDENTIALS", "DIAGNOSTICS", "PREVIEW")
-
-
-class BootstrapError(RuntimeError):
-    pass
-
-
-class RpcError(RuntimeError):
-    def __init__(self, error):
-        self.reason = error["message"]
-        super().__init__(f"{self.reason} ({error['code']})")
-
-
-def adb_command(device):
-    return ["adb", "-s", device] if device else ["adb"]
-
-
-def debug_session(device, package, scopes, foreground=False, action="open", lease=None):
-    adb = adb_command(device)
-    request_id = uuid4().hex
-    directory = "cache/vivid-agent-adb"
-    request = f"{directory}/request-{request_id}.json"
-    response = f"{directory}/response-{request_id}.json"
-    temporary = request + ".tmp"
-
-    def app_shell(script, input_text=""):
-        return subprocess.run(
-            [*adb, "shell", "-T", shlex.join(["run-as", package, "sh", "-c", script])],
-            input=input_text, capture_output=True, text=True, timeout=15,
-        )
-
-    def checked_app_shell(script, input_text=""):
-        result = app_shell(script, input_text)
-        if result.returncode:
-            raise RuntimeError(result.stderr.strip() or f"Could not access the private data for {package}.")
-        return result.stdout
-
-    running = subprocess.run(
-        [*adb, "shell", "pidof", package], stdin=subprocess.DEVNULL, capture_output=True, timeout=10,
-    )
-    try:
-        checked_app_shell(
-            f"umask 077; mkdir -p {directory} && cat > {temporary} && mv {temporary} {request}",
-            input_text=json.dumps({"action": action, "scopes": scopes, "lease": lease}),
-        )
-        if foreground or running.returncode:
-            launch = subprocess.run(
-                [*adb, "shell", "am", "start", "-W", "-n",
-                 f"{package}/com.vivid.irlbroadcaster.MainActivity"],
-                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=25,
-            )
-            if launch.returncode or "Status: ok" not in launch.stdout:
-                raise RuntimeError(f"Android could not open {package}.")
-        deadline = time.monotonic() + 20
-        while time.monotonic() < deadline:
-            text = checked_app_shell(f"if test -f {response}; then cat {response}; fi")
-            if text:
-                result = json.loads(text)
-                if "error" in result:
-                    raise BootstrapError(result["error"])
-                return result
-            time.sleep(0.25)
-        raise RuntimeError(f"{package} did not answer the ADB request. Use a build with debug agent control.")
-    finally:
-        try:
-            app_shell(f"rm -f {request} {response} {temporary} {response}.tmp")
-        except (OSError, subprocess.SubprocessError):
-            pass
-
-
-@contextmanager
-def forward(device, device_port):
-    adb = adb_command(device)
-    result = subprocess.run(
-        [*adb, "forward", "tcp:0", f"tcp:{device_port}"],
-        check=True,
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        timeout=10,
-    )
-    local_port = int(result.stdout.strip())
-    try:
-        yield local_port
-    finally:
-        try:
-            subprocess.run([*adb, "forward", "--remove", f"tcp:{local_port}"], capture_output=True, timeout=5)
-        except (OSError, subprocess.SubprocessError):
-            pass
-
-
-def send_rpc(socket, method, params):
-    request_id = uuid4().hex
-    socket.send(json.dumps({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params}))
-    while True:
-        frame = socket.recv()
-        if not frame:
-            raise ConnectionError("Vivid closed the RPC session")
-        reply = json.loads(frame)
-        if reply.get("id") != request_id:
-            continue
-        if "error" in reply:
-            raise RpcError(reply["error"])
-        return reply["result"]
-
-
-def upload(socket, path):
-    mime_type = mimetypes.guess_type(path.name)[0]
-    if mime_type is None:
-        raise ValueError("Unknown media type. Use PNG, JPEG, WebP or MP4.")
-    begin = send_rpc(socket, "assets.begin", {"bytes": path.stat().st_size, "mimeType": mime_type})
-    asset_id = begin["id"]
-    offset = 0
-    with path.open("rb") as file:
-        while chunk := file.read(96 * 1024):
-            reply = send_rpc(socket, "assets.append", {
-                "id": asset_id, "offset": offset, "base64": base64.b64encode(chunk).decode("ascii"),
-            })
-            offset = reply["offset"]
-    send_rpc(socket, "assets.commit", {"id": asset_id})
-    return {"id": asset_id, "locator": f"asset:{asset_id}"}
-
+from vivid_client import (DEBUG_APPS, SCOPES, BootstrapError, RpcError, VividClient, connect, debug_session,
+                          operation_parameters, preview_bytes, send_rpc, subscription_events)
 
 def output(value):
     print(json.dumps(value, ensure_ascii=False), flush=True)
 
 
-@contextmanager
-def connect(websocket, device, port, token):
-    if type(port) is not int or not 1 <= port <= 65_535:
-        raise ValueError("Invalid session port")
-    if not isinstance(token, str) or not token or any(char.isspace() for char in token):
-        raise ValueError("Invalid session token")
-    with forward(device, port) as local_port, closing(websocket.create_connection(
-        f"ws://127.0.0.1:{local_port}/api/v1/ws",
-        header={"Authorization": f"Bearer {token}"}, suppress_origin=True,
-        http_no_proxy=["127.0.0.1"], timeout=20,
-    )) as socket:
-        yield socket
-
-
 def watch_session(websocket, socket, subscribed=lambda: None):
     output(send_rpc(socket, "events.subscribe", {}))
     subscribed()
-    waiting_for_pong = False
-    while True:
-        try:
-            opcode, frame = socket.recv_data(control_frame=True)
-        except websocket.WebSocketTimeoutException:
-            if waiting_for_pong:
-                raise
-            socket.ping()
-            waiting_for_pong = True
-            continue
-        waiting_for_pong = False
-        if opcode == websocket.ABNF.OPCODE_CLOSE:
-            return
-        if opcode == websocket.ABNF.OPCODE_TEXT:
-            output(json.loads(frame))
+    for event in subscription_events(websocket, socket):
+        output(event)
 
 
 def watch_debug(websocket, args, initial, scopes):
@@ -224,13 +69,7 @@ def call_parameters(args):
         params = json.loads(Path(args.params_file).read_text())
     else:
         params = json.loads(args.params or "{}")
-    if not isinstance(params, dict):
-        raise ValueError("RPC parameters must be a JSON object")
-    if args.operation_id:
-        params["operationId"] = args.operation_id
-    elif args.method in {"stream.start", "stream.stop", "replays.setRecording", "obs.screenshot"}:
-        params.setdefault("operationId", uuid4().hex)
-    return params
+    return operation_parameters(args.method, params, args.operation_id)
 
 
 def main():
@@ -289,36 +128,28 @@ def main():
         if args.command in ("plan", "apply"):
             configuration = Configuration.load(args.file, args.credentials_file)
         if args.debug_app:
-            scopes = args.scope or SCOPES
-            try:
-                session = debug_session(args.device, args.debug_app, scopes, args.foreground)
-            except BootstrapError as error:
-                if args.scope or str(error) != "INVALID_REQUEST":
-                    raise
-                scopes = tuple(scope for scope in SCOPES if scope != "PREVIEW")
-                session = debug_session(args.device, args.debug_app, scopes, args.foreground)
+            client = VividClient(device=args.device, debug_app=args.debug_app, scopes=args.scope,
+                                 foreground=args.foreground)
+            session = client.open_debug()
             if args.command == "watch" and args.reconnect_timeout and "lease" in session:
-                watch_debug(websocket, args, session, scopes)
+                watch_debug(websocket, args, session, client.scopes)
                 return 0
-            device_port, token = session["port"], session["token"]
         else:
-            device_port = args.device_port
             token = args.token_file.read_text().strip() if args.token_file else getpass.getpass("Vivid session token: ")
-        with connect(websocket, args.device, device_port, token) as socket:
-            def rpc(method, parameters=None):
-                return send_rpc(socket, method, parameters if parameters is not None else {})
+            client = VividClient(device=args.device, device_port=args.device_port, token=token)
+            session = None
+        with client.connection(session) as control:
+            rpc = control.call
 
             if args.command == "capabilities":
                 output(rpc("capabilities.get"))
             elif args.command == "watch":
-                watch_session(websocket, socket)
+                watch_session(websocket, control.socket)
             elif args.command == "upload":
-                output(upload(socket, args.file))
+                output(control.upload(args.file))
             elif args.command == "preview":
                 frame = rpc("preview.capture")
-                data = base64.b64decode(frame["base64"], validate=True)
-                if frame["mimeType"] != "image/jpeg" or not data.startswith(b"\xff\xd8"):
-                    raise ValueError("Invalid Vivid preview image")
+                data = preview_bytes(frame)
                 with args.file.open("xb") as destination:
                     destination.write(data)
                 output({"file": str(args.file), "width": frame["width"], "height": frame["height"]})
