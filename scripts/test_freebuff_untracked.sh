@@ -32,11 +32,16 @@ command -v git >/dev/null 2>&1 || { echo "❌ [freebuff-guard-test] git fehlt." 
 GUARD_ABS="$(cd "$(dirname "$GUARD")" && pwd)/$(basename "$GUARD")"
 SHA_BEFORE="$(git hash-object "$GUARD")"
 
-TMP="$(mktemp -d)"
+# Sandbox fail-closed: ein leeres mktemp-Ergebnis darf nie zu `git -C ""` im
+# aufrufenden Repo werden (Vorfall 12.12.2026: Testidentitaet + core.bare in
+# .git/config, base-Commits im Worktree).
+source scripts/sandbox_lib.sh
+sandbox_root TMP
 trap 'rm -rf "$TMP"' EXIT
 
 # Sandbox: Repo mit /.freebuff/ in .gitignore und untracked Dashboard.
 make_repo() { # $1=dir
+  sandbox_require "$1" make_repo
   git init -q "$1"
   git -C "$1" config user.email guard@test.local
   git -C "$1" config user.name freebuff-guard-test
@@ -54,13 +59,14 @@ make_repo() { # $1=dir
 }
 
 guard_rc() { # $1=dir $2=script
+  sandbox_require_dir "$1" guard_rc
   ( cd "$1" && bash "$2" ) >"$1/guard.out" 2>&1
   echo $?
 }
 
 sc_tracked_dashboard() { # $1=script — der gemeldete Vorfall
   local d
-  d="$(mktemp -d "$TMP/s1.XXXXXX")"
+  sandbox_new_dir d "$TMP" s1
   make_repo "$d"
   git -C "$d" add -f .freebuff/vivid-status.html
   git -C "$d" commit -qm tracked
@@ -69,7 +75,7 @@ sc_tracked_dashboard() { # $1=script — der gemeldete Vorfall
 
 sc_tracked_other_freebuff() { # $1=script — ganze .freebuff/ geprüft
   local d
-  d="$(mktemp -d "$TMP/s2.XXXXXX")"
+  sandbox_new_dir d "$TMP" s2
   make_repo "$d"
   printf 'project-id\n' > "$d/.freebuff/project-id"
   git -C "$d" add -f .freebuff/project-id
@@ -79,14 +85,14 @@ sc_tracked_other_freebuff() { # $1=script — ganze .freebuff/ geprüft
 
 sc_ignored_only() { # $1=script — Negativkontrolle: untracked bleibt grün
   local d
-  d="$(mktemp -d "$TMP/s3.XXXXXX")"
+  sandbox_new_dir d "$TMP" s3
   make_repo "$d"
   [[ "$(guard_rc "$d" "$1")" -eq 0 ]]
 }
 
 sc_unrelated_tracked() { # $1=script — Datei außerhalb .freebuff bleibt grün
   local d
-  d="$(mktemp -d "$TMP/s4.XXXXXX")"
+  sandbox_new_dir d "$TMP" s4
   make_repo "$d"
   printf 'more\n' >> "$d/README.md"
   git -C "$d" add README.md

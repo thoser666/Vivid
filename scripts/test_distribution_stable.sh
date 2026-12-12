@@ -22,6 +22,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR/.." || exit 1
+source "$SCRIPT_DIR/sandbox_lib.sh"
 # Interpreter über die Library: bar `python` trägt auf Windows kein PyYAML
 # (nur der `py -3`-Launcher), sonst wären D11/D15/D20 lokal rot ohne Fehler.
 source scripts/lib_workflow_yaml.sh
@@ -303,7 +304,10 @@ fi
 #   $3 D16_INCOMPLETE — davon Release da, aber ohne .bundle
 # Ergebnis: D16_GOT (gewählter TAG) bzw. D16_NOTICE=1 (NO_TARGET), D16_LOG.
 d16_select() {
-  local sandbox; sandbox="$(mktemp -d)"
+  # Fail-closed: ein leerer Pfad würde `mkdir -p "$sandbox/bin"` auf /bin
+  # legen (Vorfall 12.12.2026: Sandbox-Proben schrieben ins Haupt-Repo).
+  local sandbox
+  sandbox_root sandbox
   mkdir -p "$sandbox/bin"
   cat > "$sandbox/bin/git" <<'STUB'
 #!/usr/bin/env bash
