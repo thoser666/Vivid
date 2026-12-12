@@ -168,6 +168,13 @@ jobs:
       - name: Test conflict marker guard
         run: bash scripts/test_conflict_markers.sh
 
+      # Sandbox-Isolation — kein Guard-Selbsttest darf bei kaputtem `mktemp`
+      # im aufrufenden Repo arbeiten (Vorfall 12.12.2026: Testidentitaet und
+      # core.bare in .git/config, `base`-Commits im Worktree, weil `set -e`
+      # in `if`-Bedingungen aus ist). scripts/test_sandbox_isolation.sh
+      - name: Test sandbox isolation
+        run: bash scripts/test_sandbox_isolation.sh
+
       # Pre-Push-Gate (bash) — Dry-Run: alle Checks müssen aufgelistet sein
       - name: Test pre-push gate script
         run: bash scripts/test_pre_push.sh

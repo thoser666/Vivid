@@ -33,10 +33,15 @@ command -v git >/dev/null 2>&1 || fail "git fehlt."
 GUARD_ABS="$(cd "$(dirname "$GUARD")" && pwd)/$(basename "$GUARD")"
 SHA_BEFORE="$(git hash-object "$GUARD")"
 
-TMP="$(mktemp -d)"
+# Sandbox fail-closed: ein leeres mktemp-Ergebnis darf nie zu `git -C ""` im
+# aufrufenden Repo werden (Vorfall 12.12.2026: Testidentitaet + core.bare in
+# .git/config, base-Commits im Worktree).
+source scripts/sandbox_lib.sh
+sandbox_root TMP
 trap 'rm -rf "$TMP"' EXIT
 
 make_repo() { # $1=dir
+  sandbox_require "$1" make_repo
   git init -q "$1"
   git -C "$1" config user.email guard@test.local
   git -C "$1" config user.name conflict-guard-test
@@ -49,6 +54,7 @@ make_repo() { # $1=dir
 }
 
 guard_rc() { # $1=dir $2=script
+  sandbox_require_dir "$1" guard_rc
   ( cd "$1" && bash "$2" ) >"$1/guard.out" 2>&1
   echo $?
 }
@@ -61,7 +67,7 @@ expect_rc() { # $1=erwartet $2=tatsächlich $3=Name
 
 sc_clean() { # $1=script $2=erwartet (Default 0)
   local d rc want="${2:-0}"
-  d="$(mktemp -d "$TMP/s1.XXXXXX")"
+  sandbox_new_dir d "$TMP" s1
   make_repo "$d"
   rc="$(guard_rc "$d" "$1")"
   expect_rc "$want" "$rc" "S1 sauberer Index"
@@ -69,7 +75,7 @@ sc_clean() { # $1=script $2=erwartet (Default 0)
 
 sc_staged_conflict() { # $1=script $2=erwartet (Default 1)
   local d rc want="${2:-1}"
-  d="$(mktemp -d "$TMP/s2.XXXXXX")"
+  sandbox_new_dir d "$TMP" s2
   make_repo "$d"
   {
     printf 'fun a() = 1\n'
@@ -86,7 +92,7 @@ sc_staged_conflict() { # $1=script $2=erwartet (Default 1)
 
 sc_half_resolved() { # $1=script $2=erwartet (Default 1) — nur die theirs-Marke blieb
   local d rc want="${2:-1}"
-  d="$(mktemp -d "$TMP/s3.XXXXXX")"
+  sandbox_new_dir d "$TMP" s3
   make_repo "$d"
   printf 'fun b() = 2\n' >"$d/Engine.kt"
   printf '%s\n' '>>>>>>> feature' >>"$d/Engine.kt"
@@ -97,7 +103,7 @@ sc_half_resolved() { # $1=script $2=erwartet (Default 1) — nur die theirs-Mark
 
 sc_diff3_base() { # $1=script $2=erwartet (Default 1) — diff3 hinterlässt eine Basismarke
   local d rc want="${2:-1}"
-  d="$(mktemp -d "$TMP/s4.XXXXXX")"
+  sandbox_new_dir d "$TMP" s4
   make_repo "$d"
   printf 'fun b() = 2\n' >"$d/Engine.kt"
   printf '%s\n' '||||||| merged common ancestors' >>"$d/Engine.kt"
@@ -108,7 +114,7 @@ sc_diff3_base() { # $1=script $2=erwartet (Default 1) — diff3 hinterlässt ein
 
 sc_setext_heading() { # $1=script $2=erwartet (Default 0) — Negativkontrolle
   local d rc want="${2:-0}"
-  d="$(mktemp -d "$TMP/s5.XXXXXX")"
+  sandbox_new_dir d "$TMP" s5
   make_repo "$d"
   {
     printf 'Titel\n'
@@ -122,7 +128,7 @@ sc_setext_heading() { # $1=script $2=erwartet (Default 0) — Negativkontrolle
 
 sc_untracked_only() { # $1=script $2=erwartet (Default 0) — nur der Index zählt
   local d rc want="${2:-0}"
-  d="$(mktemp -d "$TMP/s6.XXXXXX")"
+  sandbox_new_dir d "$TMP" s6
   make_repo "$d"
   printf '%s\n' '<<<<<<< HEAD' >"$d/scratch.kt"
   rc="$(guard_rc "$d" "$1")"

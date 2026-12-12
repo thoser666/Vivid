@@ -317,6 +317,12 @@ Die Dokumentation kann nicht mehr unbemerkt veralten — drei Guards erzwingen d
 
 `=======` bleibt bewusst ungeprüft: als Setext-Unterstreichung unter einer Markdown-Überschrift ist es legitim, ein Blanket-Check würde die Doku falsch rot melden. Den Selbsttest (`scripts/test_conflict_markers.sh`, sechs Sandbox-Szenarien + zwei Mutationen) nimmt der Guard aus, weil er die Marken als Fixture erzeugt.
 
+### Sandbox-Isolation in Selbsttests
+
+Jeder Selbsttest, der Git-Sandboxes braucht, erzeugt sie über `scripts/sandbox_lib.sh` (`sandbox_root`, `sandbox_new_dir`, `sandbox_require`, `sandbox_require_dir`). Die Library bricht bei einem leeren, relativen oder im Repo liegenden Pfad ab, bevor ein `git`-Aufruf ihn benutzt. `scripts/test_sandbox_isolation.sh` (Pre-Push-Gate + CI) beweist das: für jeden betroffenen Selbsttest schlägt `mktemp` fehl, und danach müssen Exit-Code != 0, `.git/config`, Commit-Zahl und Worktree unverändert sein.
+
+**Warum.** Am 12.12.2026 hat das Pre-Push-Gate in das aufrufende Repository geschrieben: `mktemp -d "$TMP/s1.XXXXXX"` schlug fehl, die Szenario-Funktion lief aus einer `if`-Bedingung heraus (`set -e` ist dort aus), und `git -C ""` zeigte danach auf das Haupt-Repo. Ergebnis: Testidentität (`user.name=dashboard-guard-test`) und `core.bare` in `.git/config`, dazu zwei `base`-Commits im Worktree. Daraus folgen zwei Regeln: **kein `git`-Aufruf auf einem Pfad, der nicht durch die Library geprüft wurde**, und **keine Command-Substitution um Sandbox-Verzeichnisse** — `exit` beendet dort nur die Subshell, und der Aufrufer läuft mit leerem Wert weiter.
+
 ### Keine Zeilenfenster in Guards (Meta-Guard)
 
 `scripts/test_no_line_windows.sh` (Pre-Push-Gate + CI) verbietet **Zeilen- und Kontextfenster** in allen Guard- und Testskripten: `grep -A N` / `grep -B N`, `head - N` als Assertion, `sed -n 'N,Mp'`, `awk 'NR==N'`.

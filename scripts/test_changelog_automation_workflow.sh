@@ -40,7 +40,10 @@ bad() { printf '❌ FAIL: %s\n' "$1" >&2; FAIL=$((FAIL + 1)); }
 [[ -f "$WF" ]] || { echo "❌ [changelog-wf] $WF fehlt." >&2; exit 1; }
 command -v git >/dev/null 2>&1 || { echo "❌ [changelog-wf] git fehlt." >&2; exit 1; }
 
-TMP="$(mktemp -d)"
+# Sandbox fail-closed: ein leeres mktemp-Ergebnis darf nie zu `git -C ""` im
+# aufrufenden Repo werden (Vorfall 12.12.2026).
+source scripts/sandbox_lib.sh
+sandbox_root TMP
 trap 'rm -rf "$TMP"' EXIT
 
 # jq wertet im gh-Stub den --jq-Ausdruck des Steps wirklich aus (wie echtes gh).
@@ -125,6 +128,7 @@ chmod +x "$TMP/bin/gh"
 # Aufbau: develop trägt den generierten Block mit dem Release `nightly.800`;
 # der Bot-Branch ist der Kopf des offenen PRs und einen Commit hinter develop.
 make_sandbox() { # $1 = Verzeichnis
+  sandbox_require "$1" make_sandbox
   local d="$1"
   rm -rf "$d"
   mkdir -p "$d"

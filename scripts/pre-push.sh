@@ -53,6 +53,14 @@ bash scripts/check_conflict_markers.sh
 echo "▶ [pre-push] Konfliktmarker-Guard-Selbsttest (scripts/test_conflict_markers.sh)"
 bash scripts/test_conflict_markers.sh
 
+# Sandbox-Isolation (offline): kein Selbsttest darf bei kaputtem `mktemp` im
+# aufrufenden Repo arbeiten. Am 12.12.2026 schrieben zwei Sandbox-Proben ihre
+# Testidentitaet und `core.bare` in .git/config und dazu `base`-Commits in den
+# Worktree — `set -e` ist in `if`-Bedingungen aus, das leere mktemp-Ergebnis
+# lief als `git -C ""` weiter.
+echo "▶ [pre-push] Sandbox-Isolation (scripts/test_sandbox_isolation.sh)"
+bash scripts/test_sandbox_isolation.sh
+
 echo "▶ [pre-push] Play-Checklisten-Selbsttest (scripts/test_play_checklist.sh)"
 bash scripts/test_play_checklist.sh
 

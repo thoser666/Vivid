@@ -35,12 +35,17 @@ command -v git >/dev/null 2>&1 || { echo "❌ [dashboard-guard-test] git fehlt."
 GUARD_ABS="$(cd "$(dirname "$GUARD")" && pwd)/$(basename "$GUARD")"
 SHA_BEFORE="$(git hash-object "$GUARD")"
 
-TMP="$(mktemp -d)"
+# Sandbox fail-closed: ein leeres mktemp-Ergebnis darf nie zu `git -C ""` im
+# aufrufenden Repo werden (Vorfall 12.12.2026: Testidentitaet + core.bare in
+# .git/config, base-Commits im Worktree).
+source scripts/sandbox_lib.sh
+sandbox_root TMP
 trap 'rm -rf "$TMP"' EXIT
 
 # Sandbox: Repo mit `/.freebuff/` in .gitignore und optional getracktem
 # Dashboard (getrackt = der heutige Zustand vor der Umstellung).
 make_repo() { # $1=dir $2=tracked|clean
+  sandbox_require "$1" make_repo
   git init -q "$1"
   git -C "$1" config user.email guard@test.local
   git -C "$1" config user.name dashboard-guard-test
@@ -63,13 +68,14 @@ make_repo() { # $1=dir $2=tracked|clean
 
 # Exit-Code des Guards im Sandbox-Repo.
 guard_rc() { # $1=dir $2=script
+  sandbox_require_dir "$1" guard_rc
   ( cd "$1" && bash "$2" ) >"$1/guard.out" 2>&1
   echo $?
 }
 
 sc_force_add() { # $1=script — der gemeldete Vorfall: git add -f umgeht .gitignore
   local d
-  d="$(mktemp -d "$TMP/s1.XXXXXX")"
+  sandbox_new_dir d "$TMP" s1
   make_repo "$d" clean
   git -C "$d" add -f "$DASHBOARD"
   [[ "$(guard_rc "$d" "$1")" -eq 1 ]]
@@ -77,7 +83,7 @@ sc_force_add() { # $1=script — der gemeldete Vorfall: git add -f umgeht .gitig
 
 sc_tracked_change() { # $1=script — getrackte Datei erneut gestaged
   local d
-  d="$(mktemp -d "$TMP/s2.XXXXXX")"
+  sandbox_new_dir d "$TMP" s2
   make_repo "$d" tracked
   printf '<html>edited</html>\n' > "$d/$DASHBOARD"
   git -C "$d" add -f "$DASHBOARD"
@@ -86,7 +92,7 @@ sc_tracked_change() { # $1=script — getrackte Datei erneut gestaged
 
 sc_staged_deletion() { # $1=script — Umstellung darf nicht blockiert werden
   local d
-  d="$(mktemp -d "$TMP/s3.XXXXXX")"
+  sandbox_new_dir d "$TMP" s3
   make_repo "$d" tracked
   git -C "$d" rm -q --cached "$DASHBOARD"
   [[ "$(guard_rc "$d" "$1")" -eq 0 ]]
@@ -94,7 +100,7 @@ sc_staged_deletion() { # $1=script — Umstellung darf nicht blockiert werden
 
 sc_unrelated_staged() { # $1=script — Negativkontrolle
   local d
-  d="$(mktemp -d "$TMP/s4.XXXXXX")"
+  sandbox_new_dir d "$TMP" s4
   make_repo "$d" tracked
   printf 'more\n' >> "$d/README.md"
   git -C "$d" add README.md
@@ -103,7 +109,7 @@ sc_unrelated_staged() { # $1=script — Negativkontrolle
 
 sc_clean() { # $1=script
   local d
-  d="$(mktemp -d "$TMP/s5.XXXXXX")"
+  sandbox_new_dir d "$TMP" s5
   make_repo "$d" tracked
   [[ "$(guard_rc "$d" "$1")" -eq 0 ]]
 }
