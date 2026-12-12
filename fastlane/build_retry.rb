@@ -44,6 +44,10 @@ module BuildRetry
     /uploadSentryProguardMappings/i,   # Sentry-Mapping-Upload-Task ist inhärent netzwerkabhängig;
                                        # nicht-netzwerkige Ursachen (z. B. ungültiger Token) scheitern
                                        # auch nach 3 Versuchen → Run bleibt rot, nichts wird maskiert
+    /Received status code 429|Too Many Requests/i, # Maven Central rate-limitet die
+                                       # geteilten Runner-IPs (12.12.2026: ':core:kspDebugKotlin'
+                                       # in Run 48986587337 an 429 gescheitert); der Retry
+                                       # wartet 10 s/20 s, danach bleibt der Run rot
     /was not found in any of the following sources/i # Gradle-Plugin-Marker/Buildscript-
                                        # Auflösung (nur so meldet Gradle die Ursache).
                                        # Vorfall 12.12.2026: kotlin.jvm 2.4.21 in
@@ -105,7 +109,7 @@ module BuildRetry
   # mehr. Der Fehler traegt den vollen Output-Tail, weil fastlane ihn sonst auf
   # 500 Zeichen kuerzt (siehe Kopfkommentar). Eine wirklich fehlende
   # Plugin-Version scheitert auch nach MAX_ATTEMPTS → nichts wird maskiert.
-  def gradle_probe(task: GRADLE_PROBE_TASK, gradle_home: Dir.pwd)
+  def gradle_probe(task: GRADLE_PROBE_TASK, gradle_home: repo_root)
     with_gradle_retry("Gradle-Konfigurationsprobe (#{task})") do
       wrapper = Gem.win_platform? ? "gradlew.bat" : "gradlew"
       output, ok = run_gradle(
@@ -116,6 +120,13 @@ module BuildRetry
 
       true
     end
+  end
+
+  # Repo-Wurzel — NICHT `Dir.pwd`: fastlane wechselt beim Ausfuehren einer Lane
+  # in das `fastlane/`-Verzeichnis, dort liegt kein `gradlew` (Run 48986587337
+  # scheiterte mit Errno::ENOENT auf .../fastlane/gradlew).
+  def repo_root
+    File.expand_path("..", __dir__)
   end
 
   # Fuehrt den gradle-Aufruf aus und liefert [output, erfolg]. Ausgelagert,
