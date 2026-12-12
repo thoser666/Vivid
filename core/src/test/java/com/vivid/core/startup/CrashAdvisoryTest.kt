@@ -164,6 +164,22 @@ class CrashAdvisoryTest {
     }
 
     @Test
+    fun `REAL-Kandidat ROOTENCODER-FORCE-RENDER-STOP trifft die betroffenen Versionen`() {
+        // Real identifiziert (Sentry VIVID-5S/#453 und VIVID-5P/#445, je fatal,
+        // 1 Event): die Luecke sitzt in RootEncoder, nicht im App-Code - der
+        // ForceRenderer-Tick wird nach stop() an den beendeten GL-Executor
+        // gereicht (Upstream-Report pedroSG94/RootEncoder#2233, offen, auch in
+        // 2.8.1). Range = die beiden beobachteten Staende; der Nightly-Code 800
+        // liegt ausserhalb und bekommt bewusst keine Advisory.
+        val c = CrashAdvisoryRegistry.KNOWN.first { it.id == "ROOTENCODER-FORCE-RENDER-STOP" }
+        assertNotNull(CrashAdvisoryRegistry.evaluate(5789, listOf(c)))
+        assertNotNull(CrashAdvisoryRegistry.evaluate(6012, listOf(c)))
+        assertNull(CrashAdvisoryRegistry.evaluate(5788, listOf(c)))
+        assertNull(CrashAdvisoryRegistry.evaluate(6013, listOf(c)))
+        assertNull(CrashAdvisoryRegistry.evaluate(800, listOf(c)))
+    }
+
+    @Test
     fun `evaluate mit aktueller Registry wirft nie - Startpfad bleibt robust`() {
         for (vc in intArrayOf(4999, 5000, 5144, 5162, 5172, 5182, 999999)) {
             assertDoesNotThrow { CrashAdvisoryRegistry.evaluate(vc, CrashAdvisoryRegistry.KNOWN) }
