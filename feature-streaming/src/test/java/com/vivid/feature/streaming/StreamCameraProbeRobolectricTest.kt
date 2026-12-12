@@ -108,7 +108,8 @@ class StreamCameraProbeRobolectricTest {
             selectStreamFpsRange(60, listOf(Range(30, 30), Range(60, 60)), CameraHelper.Facing.BACK) {
                     range,
                     _,
-                -> range.upper == 60
+                ->
+                range.upper == 60
             },
         )
     }

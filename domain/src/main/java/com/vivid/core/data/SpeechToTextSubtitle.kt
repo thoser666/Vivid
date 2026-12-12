@@ -147,7 +147,8 @@ class SubtitleStateMachine(
         SubtitleError.BUSY, SubtitleError.NETWORK, SubtitleError.SPEECH_TIMEOUT -> true
         SubtitleError.AUDIO, SubtitleError.PERMISSION, SubtitleError.GENERIC,
         SubtitleError.UNAVAILABLE, SubtitleError.LANGUAGE_NOT_SUPPORTED,
-        SubtitleError.LANGUAGE_UNAVAILABLE -> false
+        SubtitleError.LANGUAGE_UNAVAILABLE,
+        -> false
     }
 
     companion object {

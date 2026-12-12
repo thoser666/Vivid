@@ -58,7 +58,7 @@ internal fun describeFacing(facing: CameraHelper.Facing?): String? = when (facin
 internal fun describeStreamRequest(width: Int, height: Int, fps: Int): String? = when {
     width <= 0 || height <= 0 -> null
     fps <= 0 -> "${width}x$height"
-    else -> "${width}x${height}@$fps"
+    else -> "${width}x$height@$fps"
 }
 
 /**
