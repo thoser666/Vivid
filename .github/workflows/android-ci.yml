@@ -158,6 +158,15 @@ jobs:
 
       - name: Test freebuff untracked guard
         run: bash scripts/test_freebuff_untracked.sh
+      # Konfliktmarker-Guard — ein steckengebliebener Merge ist in Kotlin ein
+      # Syntaxfehler, in Markdown/YAML nur Text (#473: PARITY.md). Geprüft wird
+      # der Index; Selbsttest: sechs Sandbox-Szenarien + zwei Mutationen
+      # (scripts/test_conflict_markers.sh).
+      - name: Check conflict markers
+        run: bash scripts/check_conflict_markers.sh
+
+      - name: Test conflict marker guard
+        run: bash scripts/test_conflict_markers.sh
 
       # Pre-Push-Gate (bash) — Dry-Run: alle Checks müssen aufgelistet sein
       - name: Test pre-push gate script

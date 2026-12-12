@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Rect
+import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.hardware.usb.UsbManager
@@ -14,6 +15,7 @@ import android.media.MediaCodec
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.util.Size
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.View
@@ -323,6 +325,39 @@ class StreamingEngine @Inject constructor(
      */
     internal var cameraAvailability: (String?) -> Boolean = ::defaultCameraAvailable
 
+    /**
+     * Größen der Kamera, die RootEncoder für eine Blickrichtung öffnet
+     * (#500/§5.25).
+     *
+     * Die Library sucht ihre Kamera **nach `facing`** und liest dann deren
+     * `SCALER_STREAM_CONFIGURATION_MAP` — nicht die Kamera, die der Fehlertext
+     * als Id nennt. Nach einem gescheiterten Wechsel können beide
+     * auseinanderliegen, deshalb muss der Breadcrumb den Weg der Library gehen.
+     * Über diesen Adapter kann der Test beide Wege unterscheiden.
+     */
+    internal var facingResolutions: (CameraHelper.Facing) -> List<Size> = ::deviceResolutionsForFacing
+
+    /** `getCameraResolutions(facing)` aus `Camera2ApiManager`, mit Geräte-Zugriff. */
+    private fun deviceResolutionsForFacing(facing: CameraHelper.Facing): List<Size> = runCatching {
+        val manager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+            ?: return@runCatching emptyList()
+        val lensFacing = when (facing) {
+            CameraHelper.Facing.FRONT -> CameraCharacteristics.LENS_FACING_FRONT
+            CameraHelper.Facing.BACK -> CameraCharacteristics.LENS_FACING_BACK
+            else -> return@runCatching emptyList()
+        }
+        val ids = manager.cameraIdList
+        // Wie die Library: die erste Kamera mit dieser Blickrichtung, sonst die erste.
+        val id = ids.firstOrNull {
+            manager.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == lensFacing
+        } ?: ids.firstOrNull() ?: return@runCatching emptyList()
+        manager.getCameraCharacteristics(id)
+            .get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+            ?.getOutputSizes(SurfaceTexture::class.java)
+            ?.toList()
+            .orEmpty()
+    }.getOrElse { emptyList() }
+
     /** Gemerkte Encoder-Konfiguration (null = Legacy-Pfad, RootEncoder-Default). */
     private val _encoderConfig = MutableStateFlow<ResolvedEncoderConfig?>(null)
     private val _encoderAutoFallback = MutableStateFlow(true)
@@ -432,6 +467,10 @@ class StreamingEngine @Inject constructor(
         com.vivid.feature.streaming.compositor.capture.SceneWidgetFeed(::publishSceneWidget)
     }
     private val sceneCameraAvailable = java.util.concurrent.atomic.AtomicBoolean(true)
+
+    // #500/#499 (§5.25): zählt die Stream-Startversuche. Die Fehlerzeile nennt den
+    // Stand, damit „48 Events“ von „ein Start, viele Öffnungen“ unterscheidbar ist.
+    private val streamStartAttempts = java.util.concurrent.atomic.AtomicInteger(0)
 
     // #350 / VIVID-46: RootEncoder schließt bei `onConfigureFailed` nur die Session
     // und baut sie nicht neu auf. Genau ein Wiederaufbau pro erzeugter Vorschau.
@@ -631,8 +670,21 @@ class StreamingEngine @Inject constructor(
         }.getOrDefault(emptyList())
     }
 
+    /**
+     * Seitenverhältnis der Vorschau: Szenen-Session aus der Leinwand, sonst aus dem Encoder.
+     *
+     * Bei einer laufenden Szenen-Session liefert die Leinwand das Format — derselbe Grund
+     * wie in [configureComposedPreviewOrientation]: `encoderSize` beschreibt den Encoder
+     * (0×0 vor dem ersten `prepareVideo`, danach das Stream-Format) und kann deshalb
+     * anders stehen als die Szene. Ohne Szenen-Session bleibt es beim Encoder-Format.
+     */
     fun scenePreviewSize(): Pair<Int, Int> {
-        val size = activeGlInterface()?.encoderSize
+        val gl = activeGlInterface()
+        val composition = sceneSession?.takeIf { it.gl === gl }?.let { _sceneComposition.value }
+        if (composition != null && composition.canvasWidth > 0 && composition.canvasHeight > 0) {
+            return composition.canvasWidth to composition.canvasHeight
+        }
+        val size = gl?.encoderSize
         return if (size != null && size.x > 0 && size.y > 0) {
             size.x to size.y
         } else {
@@ -2349,6 +2401,7 @@ class StreamingEngine @Inject constructor(
      * (`Open camera 5 failed`).
      */
     private fun reportCameraError(path: CameraErrorPath, error: String, cameraId: String?) {
+        val probe = if (path == CameraErrorPath.STREAM) streamCameraProbe() else null
         Timber.w(
             "Camera error context: %s",
             describeCameraError(
@@ -2357,9 +2410,64 @@ class StreamingEngine @Inject constructor(
                 isStreaming = camera?.isStreaming == true,
                 isRecording = camera?.isRecording == true,
                 environment = cameraEnvironment(),
+                request = probe?.request,
+                resolution = probe?.resolved,
+                fpsRange = probe?.fpsRange,
+                facing = probe?.facing,
+                attempt = probe?.attempt,
             ),
         )
         Timber.e("Camera error (%s): %s", path.label, error)
+    }
+
+    /**
+     * Messwerte für einen gescheiterten Stream-Configure (#500/#499, §5.25).
+     *
+     * Bis hierher stand nur die Umgebung im Breadcrumb (`path`, `cameraId`,
+     * verfügbare/parallele Kameras) — nicht die Anforderung, nicht die
+     * aufgelöste Auflösung, nicht der AE-Bereich und nicht, der wievielte
+     * Startversuch es war. Genau diese fünf Werte entscheiden bei
+     * `Configuration failed`, ob Größe oder Bildrate abgelehnt wurde.
+     *
+     * Aufgelöst wird **gegen `facing`** — derselbe Weg wie
+     * `Camera2ApiManager.prepareCamera` (`getCameraResolutions(facing)`), also die
+     * Auflösung, die der Library-Configure tatsächlich gesetzt hat. Die Id daneben
+     * ist die des Fehlertexts; weichen beide ab, benennt der Breadcrumb mit
+     * `cameraId`/`facing` den Verdacht, statt eine Auflösung für die falsche Kamera
+     * zu zeigen (§5.25). Nie werfend: eine fehlgeschlagene Diagnose darf den
+     * Fehlerpfad nicht verdecken.
+     */
+    private fun streamCameraProbe(): StreamCameraProbe {
+        val attempt = streamStartAttempts.get().takeIf { it > 0 }
+        return runCatching {
+            val cam = camera ?: return@runCatching StreamCameraProbe(null, null, null, null, attempt)
+            // Aufgelöste Konfiguration hat Vorrang; ist der Encoder-Aufbau gescheitert
+            // (der interessante Fall), bleibt die Anforderung aus `_encoderConfig`.
+            val config = _activeEncoder.value ?: _encoderConfig.value
+            val glSize = (cam.glInterface as? GlStreamInterface)?.encoderSize
+            val width = config?.preset?.width ?: glSize?.x ?: 0
+            val height = config?.preset?.height ?: glSize?.y ?: 0
+            val fps = config?.fps ?: 0
+            val facing = cam.cameraFacing
+            // RootEncoder löst gegen `facing` auf (`prepareCamera` →
+            // `getCameraResolutions(facing)`), nicht gegen `currentCameraId`.
+            val resolvedSize = facing?.let {
+                resolveStreamResolution(width, height, facingResolutions(it))
+            }
+            val fpsRange = if (facing != null && fps > 0) {
+                selectStreamFpsRange(fps, cam.getSupportedFps(null, facing).orEmpty(), facing)
+            } else {
+                null
+            }
+            StreamCameraProbe(
+                request = describeStreamRequest(width, height, fps),
+                resolved = resolvedSize?.let { "${it.width}x${it.height}" },
+                fpsRange = fpsRange?.let { "${it.lower}-${it.upper}" },
+                // `facing` qualifiziert `resolved`; ohne Auflösung wäre es nur Rauschen.
+                facing = resolvedSize?.let { describeFacing(facing) },
+                attempt = attempt,
+            )
+        }.getOrElse { StreamCameraProbe(null, null, null, null, attempt) }
     }
 
     /**
@@ -2674,6 +2782,8 @@ class StreamingEngine @Inject constructor(
         // Recording and RTMP share the already prepared camera/GL/encoder path.
         val cam = camera ?: return
         if (cam.isStreaming) return
+        // §5.25: jeder Startversuch zählt — der Fehler-Breadcrumb nennt den Stand.
+        streamStartAttempts.incrementAndGet()
         // Kamera-Cluster (#385): derselbe Wurf wie in [startIdlePreviewIfReady],
         // hier über `prepareVideo()`/`applyEncoderPreset()`. Vorher prüfen und
         // einen lokaliserten Fehler melden statt den Looper zu verlieren.
@@ -3063,7 +3173,6 @@ class StreamingEngine @Inject constructor(
     private fun attachPreviewIfRunning() {
         updateSceneRenderClock()
         val request = previewRequest ?: return
-        val composed = _sceneComposition.value != null
         val gl = activeGlInterface()
         if (gl?.isRunning == true) {
             if (glPreviewSurface !== request.surface || glPreviewOwner !== gl) {
@@ -3077,16 +3186,33 @@ class StreamingEngine @Inject constructor(
                 glPreviewOwner = gl
             }
             gl.setPreviewResolution(request.width, request.height)
-            if (composed) {
-                // The compositor output is already axis-aligned; swapping portrait axes stretches it.
-                val output = gl.encoderSize
-                gl.setPreviewIsPortrait(output.y > output.x)
-                gl.setPreviewRotation(0)
-                gl.setAspectRatioMode(AspectRatioMode.Adjust)
+            // Nur die Szenen-Session rendert die Komposition. Ein Legacy-Transport
+            // (Kamera, Datei, …) mit gespeicherter Szene zeichnet zwar deren Ebenen,
+            // behält aber die Achsen seiner eigenen Encoder-Ausgabe.
+            val composition = sceneSession?.takeIf { it.gl === gl }?.let { _sceneComposition.value }
+            if (composition != null) {
+                configureComposedPreviewOrientation(gl, composition)
             } else {
                 configureLegacyPreviewOrientation(gl, request)
             }
         }
+    }
+
+    /**
+     * Achsen der komponierten Vorschau kommen aus der Leinwand, nicht aus dem Encoder.
+     *
+     * RootEncoder liest `isPortrait` als Achsenwechsel der gezeichneten Ausgabe. Der
+     * Compositor füllt seine Ausgabe mit der Leinwand aus [SceneComposition.canvasWidth]
+     * und [SceneComposition.canvasHeight] — deren Achsen sind die Achsen des Bildes.
+     * `encoderSize` beschreibt dagegen den Encoder: vor dem ersten `prepareVideo` steht
+     * dort 0×0, und eine erzwungene Ausgabe-Orientierung dreht das Format gegen die
+     * Leinwand. Eine Vorschau, die daraus ihr `isPortrait` ableitet, vertauscht ein
+     * bereits achsenrichtiges Bild und verzerrt die Szene im Viewport.
+     */
+    private fun configureComposedPreviewOrientation(gl: GlStreamInterface, composition: SceneComposition) {
+        gl.setPreviewIsPortrait(composition.canvasHeight > composition.canvasWidth)
+        gl.setPreviewRotation(0)
+        gl.setAspectRatioMode(AspectRatioMode.Adjust)
     }
 
     private fun configureLegacyPreviewOrientation(gl: GlStreamInterface, request: PreviewRequest) {

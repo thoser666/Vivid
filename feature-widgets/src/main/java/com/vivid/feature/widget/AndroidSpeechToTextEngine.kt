@@ -2,7 +2,6 @@ package com.vivid.feature.widget
 
 import android.content.Context
 import android.content.Intent
-import android.content.res.Resources
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -24,6 +23,12 @@ import javax.inject.Singleton
  * Capability-Fallback: [isAvailable] prüft `SpeechRecognizer.isRecognitionAvailable`
  * — Geräte ohne Erkennungsdienst (Typischer F-Droid-Fall) liefern false, das Overlay
  * zeigt dann einen Hinweis statt eines toten Widgets.
+ *
+ * Sprache: der Recognizer bekommt den Tag der **App**-Ressourcen ([appLocale]), nicht
+ * den der System-Ressourcen. Nur so folgt die Erkennung der Per-App-Sprache aus
+ * `res/xml/locales_config.xml` (de/en/fr/ru): wer in der App Russisch wählt, bekommt
+ * russische Untertitel. `Resources.getSystem()` enthält diesen Override nie — dort
+ * stand auf einem deutschen Gerät immer `de`, egal was in der App eingestellt war.
  */
 @Singleton
 class AndroidSpeechToTextEngine @Inject constructor(
@@ -84,7 +89,7 @@ class AndroidSpeechToTextEngine @Inject constructor(
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
             },
         )
-        rec.startListening(speechRecognitionIntent(systemLocale()))
+        rec.startListening(speechRecognitionIntent(appLocale(context)))
     }
 
     override fun stop() {
@@ -93,9 +98,13 @@ class AndroidSpeechToTextEngine @Inject constructor(
     }
 
     companion object {
-        /** Speech follows the device locale, not the manually selected interface language. */
-        internal fun systemLocale(): Locale =
-            Resources.getSystem().configuration.locales.takeIf { it.size() > 0 }?.get(0)
+        /**
+         * Locale der App-Ressourcen — auf API 33+ inklusive Per-App-Sprache. Der
+         * Fallback auf [Locale.getDefault] greift nur, wenn die Configuration keine
+         * Locale trägt (praktisch nie, aber der Aufruf darf nicht werfen).
+         */
+        internal fun appLocale(context: Context): Locale =
+            context.resources.configuration.locales.takeIf { it.size() > 0 }?.get(0)
                 ?: Locale.getDefault()
 
         internal fun speechRecognitionIntent(locale: Locale): Intent =

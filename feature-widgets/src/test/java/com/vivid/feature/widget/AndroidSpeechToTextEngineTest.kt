@@ -1,6 +1,8 @@
 package com.vivid.feature.widget
 
+import android.content.Context
 import android.speech.RecognizerIntent
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,5 +33,31 @@ class AndroidSpeechToTextEngineTest {
         val intent = AndroidSpeechToTextEngine.speechRecognitionIntent(Locale.GERMAN)
 
         assertEquals("de", intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE))
+    }
+
+    @Test
+    @Config(qualifiers = "fr")
+    fun `recognizer language follows the app resources`() {
+        // Der Per-App-Override (locales_config, App-Info > Sprache) steckt in den
+        // App-Ressourcen. `Resources.getSystem()` kennt ihn nicht: wer in der App
+        // Französisch wählt, bekam auf einem deutschen Gerät deutsche Untertitel.
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val intent =
+            AndroidSpeechToTextEngine.speechRecognitionIntent(
+                AndroidSpeechToTextEngine.appLocale(context),
+            )
+
+        assertEquals("fr", intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE))
+    }
+
+    @Test
+    @Config(qualifiers = "de-rDE")
+    fun `regional app locale keeps its full tag`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        assertEquals(
+            Locale.GERMANY,
+            AndroidSpeechToTextEngine.appLocale(context),
+        )
     }
 }

@@ -84,6 +84,10 @@ private fun errorLabelText(error: SubtitleError): String = when (error) {
     SubtitleError.PERMISSION -> stringResource(R.string.subtitles_error_permission)
     SubtitleError.BUSY -> stringResource(R.string.subtitles_error_busy)
     SubtitleError.SPEECH_TIMEOUT -> stringResource(R.string.subtitles_error_speech_timeout)
+    SubtitleError.LANGUAGE_NOT_SUPPORTED ->
+        stringResource(R.string.subtitles_error_language_not_supported)
+    SubtitleError.LANGUAGE_UNAVAILABLE ->
+        stringResource(R.string.subtitles_error_language_unavailable)
     SubtitleError.GENERIC, SubtitleError.UNAVAILABLE ->
         stringResource(R.string.subtitles_error_generic)
 }

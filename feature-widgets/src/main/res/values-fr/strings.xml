@@ -19,6 +19,8 @@
     <string name="subtitles_error_busy">Reconnaissance vocale occupée — nouvel essai…</string>
     <string name="subtitles_error_speech_timeout">Rien entendu — écoute en cours…</string>
     <string name="subtitles_error_generic">Erreur de reconnaissance vocale</string>
+    <string name="subtitles_error_language_not_supported">La reconnaissance vocale ne prend pas en charge cette langue</string>
+    <string name="subtitles_error_language_unavailable">Pack de langue manquant — à télécharger dans les paramètres système</string>
     <string name="pomodoro_phase_work">Session de travail</string>
     <string name="pomodoro_phase_break">Pause</string>
     <string name="pomodoro_completed_sessions">Sessions de travail terminees : %1$d</string>

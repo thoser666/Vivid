@@ -178,6 +178,173 @@ class StreamingEngineSceneOutputTest {
         verify { sceneGl.setAspectRatioMode(com.pedro.encoder.utils.gl.AspectRatioMode.Adjust) }
     }
 
+    /**
+     * Die Achsen der komponierten Vorschau kommen aus der Leinwand, nicht aus
+     * `gl.encoderSize`. Während der Stream läuft, meldet `encoderSize` das
+     * Ausgabeformat des Encoders; eine Portrait-Leinwand auf einem
+     * Landscape-Stream darf die Vorschau deshalb nicht als Landscape melden.
+     *
+     * Attach-Aufrufstelle: `attachPreview` bei laufender Szenen-Session
+     * (`sceneEncoding()` ⇒ direkt `attachPreviewIfRunning`, ohne `startScenePreview`).
+     *
+     * Mutationsnachweis: den Composed-Zweig wieder auf
+     * `gl.setPreviewIsPortrait(gl.encoderSize.y > gl.encoderSize.x)` stellen ⇒ dieser
+     * Fall wird rot (`false` statt `true`), [landscapeCompositionKeepsItsAxes] ebenfalls.
+     */
+    @Test fun `portrait composition keeps its axes on a landscape stream output`() {
+        val engine = engine()
+        val surface = mockk<Surface>(relaxed = true)
+        engine.setSceneComposition(graph().copy(canvasWidth = 720, canvasHeight = 1280))
+        engine.startStream(listOf(SCENE_RTMP_ONE_LIVE))
+
+        // Der Encoder hat sein eigenes Format: Landscape, obwohl die Leinwand Portrait ist.
+        sceneEncoderSize = testPoint(1920, 1080)
+        engine.attachPreview(surface, 1080, 2400)
+
+        verify(exactly = 1) { sceneGl.setPreviewIsPortrait(true) }
+        verify(exactly = 0) { sceneGl.setPreviewIsPortrait(false) }
+        verify(exactly = 1) { sceneGl.setPreviewRotation(0) }
+        verify(exactly = 1) { sceneGl.setAspectRatioMode(com.pedro.encoder.utils.gl.AspectRatioMode.Adjust) }
+    }
+
+    /** Gegenrichtung: eine Landscape-Leinwand bleibt Landscape, auch wenn der Encoder Portrait meldet. */
+    @Test fun `landscape composition keeps its axes on a portrait stream output`() {
+        val engine = engine()
+        val surface = mockk<Surface>(relaxed = true)
+        engine.setSceneComposition(graph().copy(canvasWidth = 1280, canvasHeight = 720))
+        engine.startStream(listOf(SCENE_RTMP_ONE_LIVE))
+
+        sceneEncoderSize = testPoint(720, 1280)
+        engine.attachPreview(surface, 2400, 1080)
+
+        verify(exactly = 1) { sceneGl.setPreviewIsPortrait(false) }
+        verify(exactly = 0) { sceneGl.setPreviewIsPortrait(true) }
+    }
+
+    /**
+     * Seitenverhältnis der Vorschau bei nicht-quadratischen Leinwänden.
+     *
+     * Ein vertauschtes `w`/`h` (gedrehtes Vorschaubild) oder ein quadratisch
+     * gerundeter Rahmen fällt hier auf: die Vorschau meldet die Leinwand-Größe,
+     * die Achsenmarke folgt der Leinwand, und die Surface-Größe geht unverändert
+     * an GL (RootEncoder skaliert sie selbst per `AspectRatioMode.Adjust`).
+     *
+     * Die Surface hat in jedem Fall ein anderes, aber gleich ausgerichtetes
+     * Format als die Leinwand — würde die Achsenmarke der Surface folgen statt
+     * der Leinwand, wären die Fälle mit abweichendem Format nicht mehr korrekt.
+     */
+    @Test fun `non-square compositions keep their preview aspect instead of a swapped frame`() {
+        val cases = listOf(
+            Triple(1080, 1920, 1080 to 2400), // 9:16 auf einem höheren Portrait-Surface
+            Triple(1920, 1080, 2400 to 1080), // 16:9 auf einem breiteren Landscape-Surface
+            Triple(1440, 1080, 1920 to 1200), // 4:3
+            Triple(540, 1260, 720 to 1680), // 3:7, deutlich schmaler als das Surface
+        )
+        for ((width, height, surfaceSize) in cases) {
+            running = false
+            val engine = engine()
+            clearMocks(sceneGl, answers = false)
+            val surface = mockk<Surface>(relaxed = true)
+            engine.setSceneComposition(graph().copy(canvasWidth = width, canvasHeight = height))
+
+            engine.attachPreview(surface, surfaceSize.first, surfaceSize.second)
+
+            val portrait = height > width
+            assertEquals(width to height, engine.scenePreviewSize(), "Leinwand $width×$height")
+            verify(exactly = 1) { sceneGl.setPreviewResolution(surfaceSize.first, surfaceSize.second) }
+            verify(exactly = 1) { sceneGl.setPreviewIsPortrait(portrait) }
+            verify(exactly = 0) { sceneGl.setPreviewIsPortrait(!portrait) }
+        }
+    }
+
+    /**
+     * `scenePreviewSize()` folgt derselben Regel wie die Achsen: Bei einer
+     * Szenen-Session liefert die Leinwand das Format.
+     *
+     * Während der Encoder läuft, meldet `encoderSize` das Stream-Format. Laufen
+     * Encoder-Format und Leinwand auseinander, muss die Vorschau der Leinwand
+     * folgen — sonst steht der Editor-Rahmen quer zum Bild.
+     *
+     * Mutationsnachweis: `scenePreviewSize()` wieder auf `gl.encoderSize` stellen
+     * ⇒ dieser Fall und die Gegenrichtung werden rot, die Legacy-Kontrolle bleibt grün.
+     */
+    @Test fun `portrait canvas wins over a landscape encoder output in the preview size`() {
+        val engine = engine()
+        engine.setSceneComposition(graph().copy(canvasWidth = 720, canvasHeight = 1280))
+        engine.startStream(listOf(SCENE_RTMP_ONE_LIVE))
+
+        sceneEncoderSize = testPoint(1920, 1080)
+
+        assertEquals(720 to 1280, engine.scenePreviewSize())
+    }
+
+    @Test fun `landscape canvas wins over a portrait encoder output in the preview size`() {
+        val engine = engine()
+        engine.setSceneComposition(graph().copy(canvasWidth = 1280, canvasHeight = 720))
+        engine.startStream(listOf(SCENE_RTMP_ONE_LIVE))
+
+        sceneEncoderSize = testPoint(720, 1280)
+
+        assertEquals(1280 to 720, engine.scenePreviewSize())
+    }
+
+    /** Negativkontrolle: ohne Szenen-Session bleibt das Encoder-Format die Quelle. */
+    @Test fun `without a scene session the preview size keeps the encoder format`() {
+        val engine = engine()
+        engine.initializeCamera()
+        every { camera.isStreaming } returns true
+        every { legacyGl.isRunning } returns true
+        every { legacyGl.encoderSize } returns testPoint(1080, 1920)
+
+        assertEquals(1080 to 1920, engine.scenePreviewSize())
+    }
+
+    /**
+     * Attach-Aufrufstelle: ein zweites `attachPreview` auf dieselbe Surface. Die
+     * Session läuft schon, `startScenePreview` kehrt früh zurück und die Achsen
+     * dürfen trotzdem nicht aus dem inzwischen gesetzten Encoder-Format kommen.
+     */
+    @Test fun `a second preview attach keeps the composition axes instead of the encoder output`() {
+        val engine = engine()
+        val surface = mockk<Surface>(relaxed = true)
+        engine.setSceneComposition(graph().copy(canvasWidth = 720, canvasHeight = 1280))
+        engine.attachPreview(surface, 1080, 2400)
+        assertTrue(running)
+
+        sceneEncoderSize = testPoint(1920, 1080)
+        clearMocks(sceneGl, answers = false)
+        engine.attachPreview(surface, 1080, 2400)
+
+        verify(exactly = 1) { sceneGl.setPreviewResolution(1080, 2400) }
+        verify(exactly = 1) { sceneGl.setPreviewIsPortrait(true) }
+        verify(exactly = 0) { sceneGl.setPreviewIsPortrait(false) }
+    }
+
+    /**
+     * Negativkontrolle: ohne Szenen-Session bleibt die Achsenwahl der Legacy-Pfad.
+     *
+     * Ein laufender Legacy-Stream mit gespeicherter Komposition zeichnet die Ebenen
+     * zwar über den Filter, seine Ausgabe behält aber die Achsen des Legacy-Encoders.
+     * Die Leinwand darf hier nicht durchschlagen: die Landscape-Leinwand würde sonst
+     * `setPreviewIsPortrait(false)` erzwingen, während der Legacy-Pfad aus der
+     * Encoder-Rotation (`encoderRotationDegrees` 90) `true` und eine
+     * Kamerarotation setzt.
+     */
+    @Test fun `a legacy stream with a saved composition keeps the legacy preview axes`() {
+        val engine = engine()
+        engine.initializeCamera()
+        every { camera.isStreaming } returns true
+        every { legacyGl.isRunning } returns true
+        engine.setSceneComposition(graph().copy(canvasWidth = 1280, canvasHeight = 720))
+
+        engine.attachPreview(mockk(relaxed = true), 1920, 1080)
+
+        assertEquals(0, created, "a legacy stream must not start a scene session")
+        verify(exactly = 1) { legacyGl.setCameraOrientation(any<Int>()) }
+        verify(exactly = 1) { legacyGl.setPreviewIsPortrait(true) }
+        verify(exactly = 0) { legacyGl.setPreviewIsPortrait(false) }
+    }
+
     @Test fun `scene recording and two streams retain one prepared output until both consumers stop`() {
         val engine = engine()
         engine.setSceneComposition(graph())

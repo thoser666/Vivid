@@ -47,6 +47,8 @@ grep -q "check_generated_dashboard_staged.sh" <<< "$out" || fail "check_generate
 grep -q "test_generated_dashboard_staged.sh" <<< "$out" || fail "test_generated_dashboard_staged.sh fehlt im Dry-Run (Dashboard-Guard-Selbsttest)"
 grep -q "check_freebuff_untracked.sh" <<< "$out" || fail "check_freebuff_untracked.sh fehlt im Dry-Run (Freebuff-Sandbox-Guard)"
 grep -q "test_freebuff_untracked.sh" <<< "$out" || fail "test_freebuff_untracked.sh fehlt im Dry-Run (Freebuff-Sandbox-Guard-Selbsttest)"
+grep -q "check_conflict_markers.sh" <<< "$out" || fail "check_conflict_markers.sh fehlt im Dry-Run (Konfliktmarker-Guard)"
+grep -q "test_conflict_markers.sh" <<< "$out" || fail "test_conflict_markers.sh fehlt im Dry-Run (Konfliktmarker-Guard-Selbsttest)"
 grep -q "test_issue_320_proguard.sh" <<< "$out" || fail "test_issue_320_proguard.sh fehlt im Dry-Run (R8-Keep-Rules #320 ungeprüft)"
 grep -q "test_compose_mapping_canonical.rb" <<< "$out" || fail "test_compose_mapping_canonical.rb fehlt im Dry-Run (Compose-Anhang-Gegenprobe ungeprüft)"
 grep -q "Alle Checks grün" <<< "$out" || fail "Abschlussmeldung fehlt im Dry-Run"

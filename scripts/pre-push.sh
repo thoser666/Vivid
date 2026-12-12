@@ -45,6 +45,14 @@ bash scripts/check_freebuff_untracked.sh
 echo "▶ [pre-push] Freebuff-Sandbox-Guard-Selbsttest (scripts/test_freebuff_untracked.sh)"
 bash scripts/test_freebuff_untracked.sh
 
+# Konfliktmarker-Guard (offline, Sekunden): prüft den Index auf <<<<<<</>>>>>>>/
+# |||||||-Marken. In Kotlin fällt ein steckengebliebener Merge im Build auf, in
+# Markdown/YAML nicht — dort wandert er grün in den Branch (#473: PARITY.md).
+echo "▶ [pre-push] Konfliktmarker-Guard (scripts/check_conflict_markers.sh)"
+bash scripts/check_conflict_markers.sh
+echo "▶ [pre-push] Konfliktmarker-Guard-Selbsttest (scripts/test_conflict_markers.sh)"
+bash scripts/test_conflict_markers.sh
+
 echo "▶ [pre-push] Play-Checklisten-Selbsttest (scripts/test_play_checklist.sh)"
 bash scripts/test_play_checklist.sh
 
