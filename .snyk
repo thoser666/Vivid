@@ -5,19 +5,6 @@
 # --policy-path-Verdrahtung in security-snyk.yml (test + monitor).
 version: v1.25.1
 ignore:
-  SNYK-RUBY-RUBYZIP-19666145:
-    - '*':
-        reason: >-
-          rubyzip 2.4.1: Directory Traversal in Zip::Entry#extract (Snyk-Research,
-          kein CVE/GHSA — OSV listet nur die Alt-CVEs 2017-2019). Der Fix (3.4.0+)
-          ist unerreichbar: fastlane pinnt 'rubyzip >= 2.0.0, < 3.0.0' (auch das
-          neueste fastlane 2.239.0); ein Fork wäre unverhältnismäßig. Risiko
-          bewusst akzeptiert: rubyzip läuft ausschließlich pipeline-seitig in
-          fastlane und verpackt/entpackt nur von der Pipeline selbst erzeugte
-          Archive (Release-APK/AAB) — keine Angreifer-kontrollierten Zip-Pfade,
-          nichts davon landet im APK. Reassess, sobald fastlane 3.x zulässt oder
-          ein CVE/GHSA publiziert wird.
-        expires: '2026-12-10T00:00:00.000Z'
   SNYK-JAVA-ORGCONSCRYPT-23051945:
     - '*':
         reason: >-
@@ -28,4 +15,16 @@ ignore:
           TLS-Pfad im Release. Neu bewerten, sobald Robolectric conscrypt
           >= 2.10.0 zieht oder eine App-Runtime-Abhängigkeit entsteht.
         expires: '2027-03-01T00:00:00.000Z'
+  SNYK-JAVA-COMSUNXMLFASTINFOSET-24222389:
+    - '*':
+        reason: >-
+          FastInfoset 1.2.16 kommt ausschließlich über AGPs Lint-Tooling
+          (androidLintTool → org.glassfish.jaxb:jaxb-runtime:2.3.2). Es liegt in
+          keiner App-Runtime-Konfiguration (`:app:dependencies
+          standardDebugRuntimeClasspath`: 0 Treffer), und Vivid parst kein
+          Fast-Infoset-Dokument — der Decoder-Pfad ist damit nicht erreichbar.
+          Der Fix ist FastInfoset 2.1.2+ (neue Major-Linie); ein Force-Upgrade in
+          AGPs Lint-Classpath wäre ohne Lint-Nachweis riskanter als der Befund.
+          Reassess, sobald AGP selbst eine Version >= 2.1.2 mitbringt.
+        expires: '2027-03-11T00:00:00.000Z'
 patch: {}
