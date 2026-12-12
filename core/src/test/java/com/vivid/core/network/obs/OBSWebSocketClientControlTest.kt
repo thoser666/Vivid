@@ -1,10 +1,15 @@
 package com.vivid.core.network.obs
 
 import com.google.gson.Gson
+import com.google.gson.JsonObject
 import com.vivid.core.network.KtorClientFactory
 import com.vivid.core.network.awaitPortListening
 import com.vivid.core.network.obs.requests.GetVersion
 import com.vivid.core.network.obs.requests.RequestType
+import com.vivid.core.network.obs.requests.GetSceneList
+import com.vivid.core.network.obs.requests.GetStreamStatus
+import com.vivid.core.network.obs.requests.SetCurrentProgramScene
+import com.vivid.core.network.obs.requests.Request
 import io.ktor.client.HttpClient
 import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
@@ -17,6 +22,7 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -26,6 +32,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 
 /**
  * Deckt das PARITY-Row-71-Verhalten des Clients ab: Request-/Response-Korrelation
@@ -120,7 +128,7 @@ class OBSWebSocketClientControlTest {
     fun `identify request subscribes to inputs and volume meter events`() {
         val identify = serverReceived.first { it.contains("\"op\":1") }
         assertTrue(identify.contains("\"eventSubscriptions\":${OBSWebSocketClient.EVENT_SUBSCRIPTION_MASK}"))
-        assertEquals(8192 + 8 + 1, OBSWebSocketClient.EVENT_SUBSCRIPTION_MASK)
+        assertEquals(8192 + 64 + 8 + 4 + 1, OBSWebSocketClient.EVENT_SUBSCRIPTION_MASK)
     }
 
     @Test
@@ -142,6 +150,43 @@ class OBSWebSocketClientControlTest {
         assertTrue(awaitCondition { client.scenes.value.isNotEmpty() })
         assertEquals(listOf("Live", "Intro"), client.scenes.value)
         assertEquals("Live", client.currentProgramScene.value)
+    }
+
+    @Test
+    fun `confirmed scene list and scene change publish state before returning`() {
+        val list = confirm(GetSceneList(), RequestType.GetSceneList)
+        acknowledge(RequestType.GetSceneList, """{"currentProgramSceneName":"Intro","scenes":[{"sceneName":"Intro"},{"sceneName":"Live"}]}""")
+        assertEquals(true, list.get(5, TimeUnit.SECONDS)?.ok)
+        assertEquals(listOf("Intro", "Live"), client.scenes.value)
+        assertEquals("Intro", client.currentProgramScene.value)
+
+        val change = confirm(SetCurrentProgramScene("Live"), RequestType.SetCurrentProgramScene)
+        acknowledge(RequestType.SetCurrentProgramScene)
+        assertEquals(true, change.get(5, TimeUnit.SECONDS)?.ok)
+        assertEquals("Live", client.currentProgramScene.value)
+    }
+
+    @Test
+    fun `confirmed output status and OBS events update the same state`() {
+        val status = confirm(GetStreamStatus(), RequestType.GetStreamStatus)
+        acknowledge(RequestType.GetStreamStatus, """{"outputActive":false}""")
+        assertEquals(false, status.get(5, TimeUnit.SECONDS)?.active)
+        assertEquals(false, client.outputs.value.streaming)
+        receive("""{"op":5,"d":{"eventType":"StreamStateChanged","eventData":{"outputActive":true}}}""")
+        assertTrue(awaitCondition { client.outputs.value.streaming == true })
+    }
+
+    private fun confirm(request: Request, type: RequestType) =
+        CompletableFuture.supplyAsync { runBlocking { client.confirm(request, type) } }
+
+    private fun acknowledge(type: RequestType, data: String? = null) {
+        fun sent() = serverReceived.mapNotNull { frame ->
+            gson.fromJson(frame, JsonObject::class.java).getAsJsonObject("d")
+        }.firstOrNull { it.get("requestType")?.asString == type.name }
+        assertTrue(awaitCondition { sent() != null })
+        val id = requireNotNull(sent()).get("requestId")
+        val response = if (data == null) "" else ""","responseData":$data"""
+        receive("""{"op":7,"d":{"requestType":"${type.name}","requestId":$id,"requestStatus":{"result":true,"code":100}$response}}""")
     }
 
     @Test
@@ -213,8 +258,8 @@ class OBSWebSocketClientControlTest {
     fun `take source screenshot response decodes base64 into the snapshot flow`() {
         val bytes = byteArrayOf(1, 2, 3, 4, 5)
         receive(
-            """{"op":7,"d":{"requestType":"TakeSourceScreenshot","requestStatus":{"result":true,"code":100},""" +
-                """"responseData":{"img":"${ObsBase64.encode(bytes)}"}}}""",
+            """{"op":7,"d":{"requestType":"GetSourceScreenshot","requestStatus":{"result":true,"code":100},""" +
+                """"responseData":{"imageData":"data:image/png;base64,${ObsBase64.encode(bytes)}"}}}""",
         )
         assertTrue(awaitCondition { client.snapshot.value != null })
         assertArrayEquals(bytes, client.snapshot.value)
@@ -299,7 +344,7 @@ class OBSWebSocketClientControlTest {
         assertTrue(
             awaitCondition {
                 serverReceived.any {
-                    it.contains("\"requestType\":\"TakeSourceScreenshot\"") &&
+                    it.contains("\"requestType\":\"GetSourceScreenshot\"") &&
                         it.contains("\"sourceName\":\"Live\"") &&
                         it.contains("\"imageFormat\":\"png\"")
                 }

@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.vivid.core.remote.AgentRevision
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -37,6 +38,15 @@ import javax.inject.Singleton
 class ZoneRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>,
 ) {
+    data class Configuration(
+        val enabled: Boolean,
+        val faceBlur: Boolean,
+        val fullFrameBlur: Boolean,
+        val environmentBlur: Boolean,
+        val zones: List<PrivacyZone>,
+        val revision: String,
+    )
+
     private object PrefKeys {
         val ZONES_JSON = stringPreferencesKey("privacy_zones_json")
         val PRIVACY_ENABLED = booleanPreferencesKey("privacy_enabled")
@@ -48,6 +58,33 @@ class ZoneRepository @Inject constructor(
     private val json = Json {
         encodeDefaults = true
         ignoreUnknownKeys = true
+    }
+
+    val configuration: Flow<Configuration> = dataStore.data.map(::configuration)
+
+    suspend fun configure(expected: String, update: (Configuration) -> Configuration): Configuration {
+        val committed = dataStore.edit { prefs ->
+            val current = configuration(prefs)
+            AgentRevision.check(expected, current.revision)
+            val next = update(current)
+            require(next.zones.size <= PrivacyZone.MAX_ZONES)
+            prefs[PrefKeys.PRIVACY_ENABLED] = next.enabled
+            prefs[PrefKeys.FACE_BLUR_ENABLED] = next.faceBlur
+            prefs[PrefKeys.FULL_FRAME_BLUR_ENABLED] = next.fullFrameBlur
+            prefs[PrefKeys.ENVIRONMENT_BLUR_ENABLED] = next.environmentBlur
+            prefs[PrefKeys.ZONES_JSON] = json.encodeToString(next.zones)
+        }
+        return configuration(committed)
+    }
+
+    private fun configuration(prefs: Preferences): Configuration {
+        val enabled = prefs[PrefKeys.PRIVACY_ENABLED] ?: false
+        val faceBlur = prefs[PrefKeys.FACE_BLUR_ENABLED] ?: false
+        val fullFrameBlur = prefs[PrefKeys.FULL_FRAME_BLUR_ENABLED] ?: false
+        val environmentBlur = prefs[PrefKeys.ENVIRONMENT_BLUR_ENABLED] ?: false
+        val raw = prefs[PrefKeys.ZONES_JSON].orEmpty()
+        val revision = AgentRevision.of("privacy", listOf(enabled, faceBlur, fullFrameBlur, environmentBlur, raw).toString())
+        return Configuration(enabled, faceBlur, fullFrameBlur, environmentBlur, decodeZones(raw), revision)
     }
 
     /** Alle gespeicherten Zonen in Anlage-Reihenfolge (max. [PrivacyZone.MAX_ZONES]). */

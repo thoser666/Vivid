@@ -19,5 +19,12 @@ enum class RequestType {
     SetCurrentProgramScene,
     CreateScene,
     CreateInput,
-    TakeSourceScreenshot,
+    GetSourceScreenshot,
+    GetStreamStatus,
+    GetRecordStatus,
+    StartStream,
+    StopStream,
+    StartRecord,
+    StopRecord,
+    SetInputAudioSyncOffset,
 }

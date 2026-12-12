@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vivid.core.data.EncoderCapabilities
 import com.vivid.core.data.PrivacyZone
-import com.vivid.core.data.ReplayAudioMode
 import com.vivid.core.data.SceneRepository
 import com.vivid.core.data.SceneVideoSource
 import com.vivid.core.data.SettingsRepository
@@ -257,11 +256,7 @@ class StreamingViewModel @Inject constructor(
                 streamingEngine.stopReplay()
             } else {
                 val settings = settingsRepository.appSettingsFlow.first()
-                streamingEngine.configureCameraMode(if (settings.videoFps == 30) com.vivid.core.data.CameraMode.STANDARD else settings.cameraMode)
-                streamingEngine.configureStreamVideo(settings)
-                streamingEngine.configureEncoder(com.vivid.core.data.ResolvedEncoderConfig(
-                    settings.videoCodecPreference, settings.encoderPreset, false, settings.videoFps ?: settings.encoderPreset.fps), settings.encoderAutoFallback)
-                onStartResult(streamingEngine.startReplay(includeAudio = settings.replayAudioMode == ReplayAudioMode.ALL))
+                onStartResult(streamingEngine.startConfiguredReplay(settings))
             }
         }
     }

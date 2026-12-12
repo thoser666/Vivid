@@ -139,6 +139,11 @@ class PrivacyComposer(
     private var chainOwner: GlStreamInterface? = null
     private var sceneChain: SceneFilterChainRender? = null
 
+    /** Called on the GL owner thread after drawing the output requested by a client. */
+    @Synchronized
+    internal fun protectsFrame(gl: GlStreamInterface): Boolean = !_privacyEnabled.value ||
+        chainOwner === gl && privacyRender?.let { sceneChain?.rendered(it) == true } == true
+
     /** RootEncoder clears installed filters when GL stops; pending commands remain queued. */
     @Synchronized
     fun invalidate(gl: GlStreamInterface?) {

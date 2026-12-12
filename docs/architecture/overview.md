@@ -46,7 +46,7 @@ Zuständig für:
 ### 4. Remote-Control (`core`)
 
 Zuständig für:
-- **Web-Server**: Ktor (HTTP + WebSocket)
+- **Web-Server**: Ktor (HTTP)
 - **Authentifizierung**: Bearer-Token
 - **API**: Status, Logs, Steuerung
 
@@ -101,3 +101,4 @@ User Input → SettingsViewModel → SettingsRepository → DataStore
 ## Architektur-RFCs
 
 - [GPU-Szenenkompositor](scene-compositor.md): RFC zu #306; Overlay-Textur-Proof als späteres Gate, Multi-Source und Editor zurückgestellt.
+- [Agentensteuerung](agent-control.md) dokumentiert den WebSocket-Vertrag für Konfiguration und Live-Steuerung aus Issue #359.

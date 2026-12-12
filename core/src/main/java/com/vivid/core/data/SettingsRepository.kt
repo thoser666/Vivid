@@ -9,13 +9,15 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.vivid.core.remote.AgentRevision
+import kotlinx.serialization.json.JsonObject
 
 // SettingsRepository.kt
 @Singleton
 class SettingsRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>,
 ) {
-    private object PrefKeys {
+    internal object PrefKeys {
         val LOCAL_ZOOM = booleanPreferencesKey("local_overlay_zoom")
         val LOCAL_FPS = booleanPreferencesKey("local_overlay_fps")
         val LOCAL_DURATION = booleanPreferencesKey("local_overlay_duration")
@@ -132,124 +134,132 @@ class SettingsRepository @Inject constructor(
         val CHAT_OVERLAY_POSITION = stringPreferencesKey("chat_overlay_position")
     }
 
-    // WICHTIG: Dies ist jetzt der EINZIGE Flow, den das ViewModel braucht.
-    // Er kombiniert die Daten für Stream (primär + sekundär), OBS, Chat,
-    // Chat-Bot, Widget (innerer 5-Flow-Combine — combine hat nur typisierte
-    // Overloads bis 5) sowie Darstellung + Sentry-Opt-out (äußerer Combine).
-    private val legacySettingsFlow: Flow<AppSettings> = combine(
-        combine(
-        // Flow für Stream-Daten
-        dataStore.data.map { prefs ->
-            StreamPrefs(
-                url = prefs[PrefKeys.STREAM_URL] ?: "",
-                key = prefs[PrefKeys.STREAM_KEY] ?: "",
-                useTls = prefs[PrefKeys.STREAM_USE_TLS] ?: false,
-                secondaryUrl = prefs[PrefKeys.SECONDARY_STREAM_URL] ?: "",
-                secondaryKey = prefs[PrefKeys.SECONDARY_STREAM_KEY] ?: "",
-                secondaryUseTls = prefs[PrefKeys.SECONDARY_STREAM_USE_TLS] ?: false,
-            )
-        },
-        // Flow für OBS-Daten
-        dataStore.data.map { prefs ->
-            ObsPrefs(
-                host = prefs[PrefKeys.OBS_HOST] ?: "localhost",
-                port = prefs[PrefKeys.OBS_PORT] ?: "4455",
-                password = prefs[PrefKeys.OBS_PASSWORD] ?: "",
-                useTls = prefs[PrefKeys.OBS_USE_TLS] ?: false,
-            )
-        },
-        // Flow für Chat-Overlay-Daten
-        dataStore.data.map { prefs ->
-            ChatPrefs(
-                channel = prefs[PrefKeys.CHAT_CHANNEL] ?: "",
-                overlayEnabled = prefs[PrefKeys.CHAT_OVERLAY_ENABLED] ?: false,
-                youtubeChannelId = prefs[PrefKeys.YOUTUBE_CHANNEL_ID] ?: "",
-                youtubeChatEnabled = prefs[PrefKeys.YOUTUBE_CHAT_ENABLED] ?: false,
-                kickChannel = prefs[PrefKeys.KICK_CHANNEL] ?: "",
-                kickChatEnabled = prefs[PrefKeys.KICK_CHAT_ENABLED] ?: false,
-                twitchChannelOauthToken = prefs[PrefKeys.TWITCH_CHANNEL_OAUTH_TOKEN] ?: "",
-                twitchStreamTitle = prefs[PrefKeys.TWITCH_STREAM_TITLE] ?: "",
-                twitchStreamCategory = prefs[PrefKeys.TWITCH_STREAM_CATEGORY] ?: "",
-            )
-        },
-        // Flow für Chat-Bot-Daten
-        dataStore.data.map { prefs ->
-            ChatBotPrefs(
-                enabled = prefs[PrefKeys.CHAT_BOT_ENABLED] ?: false,
-                apiBaseUrl = prefs[PrefKeys.CHAT_BOT_API_BASE_URL] ?: "https://api.openai.com",
-                apiKey = prefs[PrefKeys.CHAT_BOT_API_KEY] ?: "",
-                model = prefs[PrefKeys.CHAT_BOT_MODEL] ?: "gpt-4o-mini",
-                systemPrompt = prefs[PrefKeys.CHAT_BOT_SYSTEM_PROMPT] ?: "",
-                replyCooldownSeconds = prefs[PrefKeys.CHAT_BOT_REPLY_COOLDOWN_SECONDS] ?: 8L,
-                mentionsOnly = prefs[PrefKeys.CHAT_BOT_MENTIONS_ONLY] ?: true,
-                maxRepliesPerMinute = prefs[PrefKeys.CHAT_BOT_MAX_REPLIES_PER_MINUTE] ?: 10,
-                mode = ChatBotMode.fromName(prefs[PrefKeys.CHAT_BOT_MODE]),
-                login = prefs[PrefKeys.CHAT_BOT_LOGIN] ?: "",
-                oauthToken = prefs[PrefKeys.CHAT_BOT_OAUTH_TOKEN] ?: "",
-                ignoreBots = prefs[PrefKeys.CHAT_BOT_IGNORE_BOTS] ?: "",
-                commandScope = ChatBotCommandScope.fromName(prefs[PrefKeys.CHAT_BOT_COMMAND_SCOPE]),
-                commandPrefix = prefs[PrefKeys.CHAT_BOT_COMMAND_PREFIX] ?: "",
-                perViewerCooldownSeconds = prefs[PrefKeys.CHAT_BOT_PER_VIEWER_COOLDOWN_SECONDS] ?: 60L,
-                perViewerMaxReplies = prefs[PrefKeys.CHAT_BOT_PER_VIEWER_MAX_REPLIES] ?: 0,
-                maxRepliesPerHour = prefs[PrefKeys.CHAT_BOT_MAX_REPLIES_PER_HOUR] ?: 0,
-                limitPreset = prefs[PrefKeys.CHAT_BOT_LIMIT_PRESET] ?: "CUSTOM",
-                ownerLogins = prefs[PrefKeys.CHAT_BOT_OWNER_LOGINS] ?: "",
-                ownerLlmBaseUrl = prefs[PrefKeys.CHAT_BOT_OWNER_LLM_BASE_URL] ?: "",
-                ownerLlmApiKey = prefs[PrefKeys.CHAT_BOT_OWNER_LLM_API_KEY] ?: "",
-                ownerLlmModel = prefs[PrefKeys.CHAT_BOT_OWNER_LLM_MODEL] ?: "",
-                ownerWhisperReplies = prefs[PrefKeys.CHAT_BOT_OWNER_WHISPER_REPLIES] ?: true,
-                twitchClientId = prefs[PrefKeys.CHAT_BOT_TWITCH_CLIENT_ID] ?: "",
-                profanityEnabled = prefs[PrefKeys.CHAT_BOT_PROFANITY_ENABLED] ?: true,
-                profanityCategories = prefs[PrefKeys.CHAT_BOT_PROFANITY_CATEGORIES] ?: "SLURS,SEXUAL,HOSTILITY,PROFANITY",
-                profanityCustomWords = prefs[PrefKeys.CHAT_BOT_PROFANITY_CUSTOM_WORDS] ?: "",
-                profanityExcludedWords = prefs[PrefKeys.CHAT_BOT_PROFANITY_EXCLUDED_WORDS] ?: "",
-            )
-        },
-        // Flow für Widget-Daten (Text-/Info-Widget)
-        dataStore.data.map { prefs ->
-            WidgetPrefs(
-                enabled = prefs[PrefKeys.WIDGET_ENABLED] ?: false,
-                showTime = prefs[PrefKeys.WIDGET_SHOW_TIME] ?: true,
-                showLocation = prefs[PrefKeys.WIDGET_SHOW_LOCATION] ?: true,
-                showSpeed = prefs[PrefKeys.WIDGET_SHOW_SPEED] ?: true,
-                showAltitude = prefs[PrefKeys.WIDGET_SHOW_ALTITUDE] ?: false,
-                template = prefs[PrefKeys.WIDGET_TEMPLATE] ?: "",
-                batteryEnabled = prefs[PrefKeys.BATTERY_ENABLED] ?: false,
-                batteryShowIcon = prefs[PrefKeys.BATTERY_SHOW_ICON] ?: true,
-                batteryShowPercent = prefs[PrefKeys.BATTERY_SHOW_PERCENT] ?: true,
-                batteryLowThresholdPercent = prefs[PrefKeys.BATTERY_LOW_THRESHOLD] ?: 15,
-                gridOverlayEnabled = prefs[PrefKeys.GRID_OVERLAY_ENABLED] ?: false,
-                gridOverlaySpacingDp = prefs[PrefKeys.GRID_OVERLAY_SPACING_DP] ?: 40,
-                imageWidgetEnabled = prefs[PrefKeys.IMAGE_WIDGET_ENABLED] ?: false,
-                imageWidgetUri = prefs[PrefKeys.IMAGE_WIDGET_URI] ?: "",
-                imageWidgetSizeDp = prefs[PrefKeys.IMAGE_WIDGET_SIZE_DP] ?: 100,
-                imageWidgetOpacity = prefs[PrefKeys.IMAGE_WIDGET_OPACITY] ?: 0.8f,
-                qrCodeWidgetEnabled = prefs[PrefKeys.QR_CODE_WIDGET_ENABLED] ?: false,
-                qrCodeWidgetContent = prefs[PrefKeys.QR_CODE_WIDGET_CONTENT] ?: "",
-                qrCodeWidgetSizeDp = prefs[PrefKeys.QR_CODE_WIDGET_SIZE_DP] ?: 180,
-                qrCodeWidgetOpacity = prefs[PrefKeys.QR_CODE_WIDGET_OPACITY] ?: 0.95f,
-                slideshowWidgetEnabled = prefs[PrefKeys.SLIDESHOW_WIDGET_ENABLED] ?: false,
-                slideshowWidgetUris = prefs[PrefKeys.SLIDESHOW_WIDGET_URIS] ?: "",
-                slideshowWidgetIntervalSeconds = prefs[PrefKeys.SLIDESHOW_WIDGET_INTERVAL_SECONDS] ?: 30,
-                slideshowWidgetSizeDp = prefs[PrefKeys.SLIDESHOW_WIDGET_SIZE_DP] ?: 240,
-                slideshowWidgetOpacity = prefs[PrefKeys.SLIDESHOW_WIDGET_OPACITY] ?: 1f,
-                pomodoroEnabled = prefs[PrefKeys.POMODORO_ENABLED] ?: false,
-                pomodoroWorkDurationMinutes = prefs[PrefKeys.POMODORO_WORK_DURATION] ?: 25,
-                pomodoroBreakDurationMinutes = prefs[PrefKeys.POMODORO_BREAK_DURATION] ?: 5,
-                replayAudioMode = ReplayAudioMode.fromName(prefs[PrefKeys.REPLAY_AUDIO_MODE]),
-                cameraMode = CameraMode.fromName(prefs[PrefKeys.CAMERA_MODE]),
-                encoderPreset = EncoderPreset.fromName(prefs[PrefKeys.ENCODER_PRESET]),
-                encoderCodecPreference = VideoCodecPreference.fromName(
-                    prefs[PrefKeys.ENCODER_CODEC_PREFERENCE],
-                ),
-                encoderAutoFallback = prefs[PrefKeys.ENCODER_AUTO_FALLBACK] ?: true,
-                adaptiveBitrateEnabled = prefs[PrefKeys.ADAPTIVE_BITRATE_ENABLED] ?: false,
-                subtitlesEnabled = prefs[PrefKeys.SUBTITLES_ENABLED] ?: false,
-            )
-        },
-    ) { streamData, obsData, chatData, chatBotData, widgetData ->
-        // Baue das komplette AppSettings-Objekt zusammen
-        AppSettings(
+    private fun readLegacySettings(prefs: Preferences): AppSettings {
+        fun <T> read(key: Preferences.Key<T>, default: T): T = prefs[key] ?: default
+
+        val streamData = StreamPrefs(
+            url = read(PrefKeys.STREAM_URL, ""),
+            key = read(PrefKeys.STREAM_KEY, ""),
+            useTls = read(PrefKeys.STREAM_USE_TLS, false),
+            secondaryUrl = read(PrefKeys.SECONDARY_STREAM_URL, ""),
+            secondaryKey = read(PrefKeys.SECONDARY_STREAM_KEY, ""),
+            secondaryUseTls = read(PrefKeys.SECONDARY_STREAM_USE_TLS, false),
+        )
+        val obsData = ObsPrefs(
+            host = read(PrefKeys.OBS_HOST, "localhost"),
+            port = read(PrefKeys.OBS_PORT, "4455"),
+            password = read(PrefKeys.OBS_PASSWORD, ""),
+            useTls = read(PrefKeys.OBS_USE_TLS, false),
+        )
+        val chatData = ChatPrefs(
+            channel = read(PrefKeys.CHAT_CHANNEL, ""),
+            overlayEnabled = read(PrefKeys.CHAT_OVERLAY_ENABLED, false),
+            youtubeChannelId = read(PrefKeys.YOUTUBE_CHANNEL_ID, ""),
+            youtubeChatEnabled = read(PrefKeys.YOUTUBE_CHAT_ENABLED, false),
+            kickChannel = read(PrefKeys.KICK_CHANNEL, ""),
+            kickChatEnabled = read(PrefKeys.KICK_CHAT_ENABLED, false),
+            twitchChannelOauthToken = read(PrefKeys.TWITCH_CHANNEL_OAUTH_TOKEN, ""),
+            twitchStreamTitle = read(PrefKeys.TWITCH_STREAM_TITLE, ""),
+            twitchStreamCategory = read(PrefKeys.TWITCH_STREAM_CATEGORY, ""),
+        )
+        val chatBotData = ChatBotPrefs(
+            enabled = read(PrefKeys.CHAT_BOT_ENABLED, false),
+            apiBaseUrl = read(PrefKeys.CHAT_BOT_API_BASE_URL, "https://api.openai.com"),
+            apiKey = read(PrefKeys.CHAT_BOT_API_KEY, ""),
+            model = read(PrefKeys.CHAT_BOT_MODEL, "gpt-4o-mini"),
+            systemPrompt = read(PrefKeys.CHAT_BOT_SYSTEM_PROMPT, ""),
+            replyCooldownSeconds = read(PrefKeys.CHAT_BOT_REPLY_COOLDOWN_SECONDS, 8L),
+            mentionsOnly = read(PrefKeys.CHAT_BOT_MENTIONS_ONLY, true),
+            maxRepliesPerMinute = read(PrefKeys.CHAT_BOT_MAX_REPLIES_PER_MINUTE, 10),
+            mode = ChatBotMode.fromName(prefs[PrefKeys.CHAT_BOT_MODE]),
+            login = read(PrefKeys.CHAT_BOT_LOGIN, ""),
+            oauthToken = read(PrefKeys.CHAT_BOT_OAUTH_TOKEN, ""),
+            ignoreBots = read(PrefKeys.CHAT_BOT_IGNORE_BOTS, ""),
+            commandScope = ChatBotCommandScope.fromName(prefs[PrefKeys.CHAT_BOT_COMMAND_SCOPE]),
+            commandPrefix = read(PrefKeys.CHAT_BOT_COMMAND_PREFIX, ""),
+            perViewerCooldownSeconds = read(PrefKeys.CHAT_BOT_PER_VIEWER_COOLDOWN_SECONDS, 60L),
+            perViewerMaxReplies = read(PrefKeys.CHAT_BOT_PER_VIEWER_MAX_REPLIES, 0),
+            maxRepliesPerHour = read(PrefKeys.CHAT_BOT_MAX_REPLIES_PER_HOUR, 0),
+            limitPreset = read(PrefKeys.CHAT_BOT_LIMIT_PRESET, "CUSTOM"),
+            ownerLogins = read(PrefKeys.CHAT_BOT_OWNER_LOGINS, ""),
+            ownerLlmBaseUrl = read(PrefKeys.CHAT_BOT_OWNER_LLM_BASE_URL, ""),
+            ownerLlmApiKey = read(PrefKeys.CHAT_BOT_OWNER_LLM_API_KEY, ""),
+            ownerLlmModel = read(PrefKeys.CHAT_BOT_OWNER_LLM_MODEL, ""),
+            ownerWhisperReplies = read(PrefKeys.CHAT_BOT_OWNER_WHISPER_REPLIES, true),
+            twitchClientId = read(PrefKeys.CHAT_BOT_TWITCH_CLIENT_ID, ""),
+            profanityEnabled = read(PrefKeys.CHAT_BOT_PROFANITY_ENABLED, true),
+            profanityCategories = read(PrefKeys.CHAT_BOT_PROFANITY_CATEGORIES, "SLURS,SEXUAL,HOSTILITY,PROFANITY"),
+            profanityCustomWords = read(PrefKeys.CHAT_BOT_PROFANITY_CUSTOM_WORDS, ""),
+            profanityExcludedWords = read(PrefKeys.CHAT_BOT_PROFANITY_EXCLUDED_WORDS, ""),
+        )
+        val widgetData = WidgetPrefs(
+            enabled = read(PrefKeys.WIDGET_ENABLED, false),
+            showTime = read(PrefKeys.WIDGET_SHOW_TIME, true),
+            showLocation = read(PrefKeys.WIDGET_SHOW_LOCATION, true),
+            showSpeed = read(PrefKeys.WIDGET_SHOW_SPEED, true),
+            showAltitude = read(PrefKeys.WIDGET_SHOW_ALTITUDE, false),
+            template = read(PrefKeys.WIDGET_TEMPLATE, ""),
+            batteryEnabled = read(PrefKeys.BATTERY_ENABLED, false),
+            batteryShowIcon = read(PrefKeys.BATTERY_SHOW_ICON, true),
+            batteryShowPercent = read(PrefKeys.BATTERY_SHOW_PERCENT, true),
+            batteryLowThresholdPercent = read(PrefKeys.BATTERY_LOW_THRESHOLD, 15),
+            gridOverlayEnabled = read(PrefKeys.GRID_OVERLAY_ENABLED, false),
+            gridOverlaySpacingDp = read(PrefKeys.GRID_OVERLAY_SPACING_DP, 40),
+            imageWidgetEnabled = read(PrefKeys.IMAGE_WIDGET_ENABLED, false),
+            imageWidgetUri = read(PrefKeys.IMAGE_WIDGET_URI, ""),
+            imageWidgetSizeDp = read(PrefKeys.IMAGE_WIDGET_SIZE_DP, 100),
+            imageWidgetOpacity = read(PrefKeys.IMAGE_WIDGET_OPACITY, 0.8f),
+            qrCodeWidgetEnabled = read(PrefKeys.QR_CODE_WIDGET_ENABLED, false),
+            qrCodeWidgetContent = read(PrefKeys.QR_CODE_WIDGET_CONTENT, ""),
+            qrCodeWidgetSizeDp = read(PrefKeys.QR_CODE_WIDGET_SIZE_DP, 180),
+            qrCodeWidgetOpacity = read(PrefKeys.QR_CODE_WIDGET_OPACITY, 0.95f),
+            slideshowWidgetEnabled = read(PrefKeys.SLIDESHOW_WIDGET_ENABLED, false),
+            slideshowWidgetUris = read(PrefKeys.SLIDESHOW_WIDGET_URIS, ""),
+            slideshowWidgetIntervalSeconds = read(PrefKeys.SLIDESHOW_WIDGET_INTERVAL_SECONDS, 30),
+            slideshowWidgetSizeDp = read(PrefKeys.SLIDESHOW_WIDGET_SIZE_DP, 240),
+            slideshowWidgetOpacity = read(PrefKeys.SLIDESHOW_WIDGET_OPACITY, 1f),
+            pomodoroEnabled = read(PrefKeys.POMODORO_ENABLED, false),
+            pomodoroWorkDurationMinutes = read(PrefKeys.POMODORO_WORK_DURATION, 25),
+            pomodoroBreakDurationMinutes = read(PrefKeys.POMODORO_BREAK_DURATION, 5),
+            replayAudioMode = ReplayAudioMode.fromName(prefs[PrefKeys.REPLAY_AUDIO_MODE]),
+            cameraMode = CameraMode.fromName(prefs[PrefKeys.CAMERA_MODE]),
+            encoderPreset = EncoderPreset.fromName(prefs[PrefKeys.ENCODER_PRESET]),
+            encoderCodecPreference = VideoCodecPreference.fromName(
+                prefs[PrefKeys.ENCODER_CODEC_PREFERENCE],
+            ),
+            encoderAutoFallback = read(PrefKeys.ENCODER_AUTO_FALLBACK, true),
+            adaptiveBitrateEnabled = read(PrefKeys.ADAPTIVE_BITRATE_ENABLED, false),
+            subtitlesEnabled = read(PrefKeys.SUBTITLES_ENABLED, false),
+        )
+        val themeData = ThemePrefs(
+            orientation = AppOrientation.fromName(prefs[PrefKeys.APP_ORIENTATION]),
+            mode = ThemeMode.fromName(prefs[PrefKeys.THEME_MODE]),
+            accent = AccentColor.fromName(prefs[PrefKeys.THEME_ACCENT]),
+            uiMode = UiMode.fromName(prefs[PrefKeys.UI_MODE]),
+        )
+        val privacy = PrivacyPrefs(
+            sentryEnabled = read(PrefKeys.SENTRY_ENABLED, true),
+            remoteControlEnabled = read(PrefKeys.REMOTE_CONTROL_ENABLED, true),
+        )
+        val emotePrefs = EmotePrefs(
+            bttvEnabled = read(PrefKeys.EMOTES_BTTV_ENABLED, true),
+            ffzEnabled = read(PrefKeys.EMOTES_FFZ_ENABLED, true),
+            sevenTvEnabled = read(PrefKeys.EMOTES_7TV_ENABLED, true),
+            chatOverlayHideDeleted = read(PrefKeys.CHAT_OVERLAY_HIDE_DELETED, true),
+            chatOverlayAnimateNewMessages = read(PrefKeys.CHAT_OVERLAY_ANIMATE_NEW_MESSAGES, true),
+            chatOverlayHypeTrainEnabled = read(PrefKeys.CHAT_OVERLAY_HYPE_TRAIN_ENABLED, true),
+            chatOverlayWidthDp = read(PrefKeys.CHAT_OVERLAY_WIDTH_DP, 240),
+            chatOverlayHeightDp = read(PrefKeys.CHAT_OVERLAY_HEIGHT_DP, 300),
+            chatOverlayBackgroundAlpha = read(PrefKeys.CHAT_OVERLAY_BACKGROUND_ALPHA, 0.5f),
+            chatOverlayFontSizeSp = read(PrefKeys.CHAT_OVERLAY_FONT_SIZE_SP, 12),
+            chatOverlayShowTimestamp = read(PrefKeys.CHAT_OVERLAY_SHOW_TIMESTAMP, true),
+            chatOverlayUsernameColorHex = read(PrefKeys.CHAT_OVERLAY_USERNAME_COLOR_HEX, "#B39DDB"),
+            chatOverlayTextColorHex = read(PrefKeys.CHAT_OVERLAY_TEXT_COLOR_HEX, "#FFFFFF"),
+            chatOverlayBackgroundColorHex = read(PrefKeys.CHAT_OVERLAY_BACKGROUND_COLOR_HEX, "#000000"),
+            chatOverlayPosition = ChatOverlayPosition.fromName(prefs[PrefKeys.CHAT_OVERLAY_POSITION]),
+        )
+        val logsRetentionDays = read(PrefKeys.LOGS_RETENTION_DAYS, 7)
+        val settings = AppSettings(
             streamUrl = streamData.url,
             streamKey = streamData.key,
             streamUseTls = streamData.useTls,
@@ -305,7 +315,8 @@ class SettingsRepository @Inject constructor(
             widgetTemplate = widgetData.template,
             batteryEnabled = widgetData.batteryEnabled,
             batteryShowIcon = widgetData.batteryShowIcon,
-            batteryShowPercent = widgetData.batteryShowPercent,                batteryLowThresholdPercent = widgetData.batteryLowThresholdPercent,
+            batteryShowPercent = widgetData.batteryShowPercent,
+            batteryLowThresholdPercent = widgetData.batteryLowThresholdPercent,
                 gridOverlayEnabled = widgetData.gridOverlayEnabled,
                 gridOverlaySpacingDp = widgetData.gridOverlaySpacingDp,
                 imageWidgetEnabled = widgetData.imageWidgetEnabled,
@@ -332,47 +343,8 @@ class SettingsRepository @Inject constructor(
             adaptiveBitrateEnabled = widgetData.adaptiveBitrateEnabled,
             subtitlesEnabled = widgetData.subtitlesEnabled,
             )
-        },
-        // 6. Flow: Darstellung (Theme-Modus + Akzentfarbe)
-        dataStore.data.map { prefs ->
-            ThemePrefs(
-                orientation = AppOrientation.fromName(prefs[PrefKeys.APP_ORIENTATION]),
-                mode = ThemeMode.fromName(prefs[PrefKeys.THEME_MODE]),
-                accent = AccentColor.fromName(prefs[PrefKeys.THEME_ACCENT]),
-                uiMode = UiMode.fromName(prefs[PrefKeys.UI_MODE]),
-            )
-        },
-        // 7. Flow: Datenschutz (Sentry-Opt-out + Remote-Control-Kill-Switch) — Default: beide an
-        dataStore.data.map { prefs ->
-            PrivacyPrefs(
-                sentryEnabled = prefs[PrefKeys.SENTRY_ENABLED] ?: true,
-                remoteControlEnabled = prefs[PrefKeys.REMOTE_CONTROL_ENABLED] ?: true,
-            )
-        },
-        // 8. Flow: In-App-Log-Vorhaltezeit (Tage)
-        dataStore.data.map { prefs -> prefs[PrefKeys.LOGS_RETENTION_DAYS] ?: 7 },
-        // 9. Flow: Third-Party-Emote-Quellen (BTTV/FFZ/7TV)
-        dataStore.data.map { prefs ->
-            EmotePrefs(
-                bttvEnabled = prefs[PrefKeys.EMOTES_BTTV_ENABLED] ?: true,
-                ffzEnabled = prefs[PrefKeys.EMOTES_FFZ_ENABLED] ?: true,
-                sevenTvEnabled = prefs[PrefKeys.EMOTES_7TV_ENABLED] ?: true,
-                chatOverlayHideDeleted = prefs[PrefKeys.CHAT_OVERLAY_HIDE_DELETED] ?: true,
-                chatOverlayAnimateNewMessages = prefs[PrefKeys.CHAT_OVERLAY_ANIMATE_NEW_MESSAGES] ?: true,
-                chatOverlayHypeTrainEnabled = prefs[PrefKeys.CHAT_OVERLAY_HYPE_TRAIN_ENABLED] ?: true,
-                chatOverlayWidthDp = prefs[PrefKeys.CHAT_OVERLAY_WIDTH_DP] ?: 240,
-                chatOverlayHeightDp = prefs[PrefKeys.CHAT_OVERLAY_HEIGHT_DP] ?: 300,
-                chatOverlayBackgroundAlpha = prefs[PrefKeys.CHAT_OVERLAY_BACKGROUND_ALPHA] ?: 0.5f,
-                chatOverlayFontSizeSp = prefs[PrefKeys.CHAT_OVERLAY_FONT_SIZE_SP] ?: 12,
-                chatOverlayShowTimestamp = prefs[PrefKeys.CHAT_OVERLAY_SHOW_TIMESTAMP] ?: true,
-                chatOverlayUsernameColorHex = prefs[PrefKeys.CHAT_OVERLAY_USERNAME_COLOR_HEX] ?: "#B39DDB",
-                chatOverlayTextColorHex = prefs[PrefKeys.CHAT_OVERLAY_TEXT_COLOR_HEX] ?: "#FFFFFF",
-                chatOverlayBackgroundColorHex = prefs[PrefKeys.CHAT_OVERLAY_BACKGROUND_COLOR_HEX] ?: "#000000",
-                chatOverlayPosition = ChatOverlayPosition.fromName(prefs[PrefKeys.CHAT_OVERLAY_POSITION]),
-            )
-        },
-    ) { settings, themeData, privacy, logsRetentionDays, emotePrefs ->
-        settings.copy(
+
+        return settings.copy(
             sentryEnabled = privacy.sentryEnabled,
             remoteControlEnabled = privacy.remoteControlEnabled,
             themeMode = themeData.mode,
@@ -401,10 +373,13 @@ class SettingsRepository @Inject constructor(
     private val profilesKey = stringPreferencesKey("stream_profiles_v1")
     private val activeProfileKey = stringPreferencesKey("active_stream_profile")
     private val profilesJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    private val profileSerializer = kotlinx.serialization.builtins.ListSerializer(StreamProfile.serializer())
 
-    val appSettingsFlow: Flow<AppSettings> = combine(legacySettingsFlow, dataStore.data) { stored, prefs ->
-        val legacy = stored.copy(cameraControls = prefs.cameraControls(), localOverlays = prefs.localOverlays())
-        if (prefs[profilesKey] == null) {
+    val appSettingsFlow: Flow<AppSettings> = dataStore.data.map(::readAppSettings)
+
+    private fun readAppSettings(prefs: Preferences): AppSettings {
+        val legacy = readLegacySettings(prefs).copy(cameraControls = prefs.cameraControls(), localOverlays = prefs.localOverlays())
+        return if (prefs[profilesKey] == null) {
             // Existing installations retain their destination and settings as a named profile.
             if (legacy.streamUrl.isBlank()) legacy else {
                 val host = runCatching { java.net.URI(legacy.streamUrl).host.orEmpty() }.getOrDefault("")
@@ -484,12 +459,50 @@ class SettingsRepository @Inject constructor(
 
     /** Save all profile fields and selection in one DataStore transaction. */
     suspend fun updateStreamProfiles(profiles: List<StreamProfile>, activeId: String?) {
+        dataStore.edit { writeProfiles(it, profiles, activeId) }
+    }
+
+    fun agentSettings(includeTelemetry: Boolean): Flow<JsonObject> =
+        dataStore.data.map { AgentSettingsFields.snapshot(it, includeTelemetry) }.distinctUntilChanged()
+
+    suspend fun editAgentSettings(
+        expected: String, changes: JsonObject, allowCredentials: Boolean, includeTelemetry: Boolean,
+    ): JsonObject {
+        val committed = dataStore.edit { prefs ->
+            AgentSettingsFields.update(prefs, expected, changes, allowCredentials, includeTelemetry)
+        }
+        return AgentSettingsFields.snapshot(committed, includeTelemetry)
+    }
+
+    data class ProfileSnapshot(val profiles: List<StreamProfile>, val activeId: String?, val revision: String)
+
+    val profileSnapshots: Flow<ProfileSnapshot> = dataStore.data.map(::profileSnapshot).distinctUntilChanged()
+
+    suspend fun mutateStreamProfiles(
+        expected: String? = null,
+        transform: (ProfileSnapshot) -> Pair<List<StreamProfile>, String?>,
+    ): ProfileSnapshot {
+        val committed = dataStore.edit { prefs ->
+            val current = profileSnapshot(prefs)
+            if (expected != null) AgentRevision.check(expected, current.revision)
+            val (profiles, activeId) = transform(current)
+            if (profiles != current.profiles || activeId != current.activeId) writeProfiles(prefs, profiles, activeId)
+        }
+        return profileSnapshot(committed)
+    }
+
+    private fun profileSnapshot(prefs: Preferences): ProfileSnapshot {
+        val current = readAppSettings(prefs)
+        val serialized = profilesJson.encodeToString(profileSerializer, current.streamProfiles)
+        val revision = AgentRevision.of("profiles", current.activeStreamId.orEmpty() + "\n" + serialized)
+        return ProfileSnapshot(current.streamProfiles, current.activeStreamId, revision)
+    }
+
+    private fun writeProfiles(prefs: MutablePreferences, profiles: List<StreamProfile>, activeId: String?) {
         require(profiles.map { it.id }.distinct().size == profiles.size)
         require(activeId == null || profiles.any { it.id == activeId })
-        dataStore.edit { prefs ->
-            prefs[profilesKey] = profilesJson.encodeToString(kotlinx.serialization.builtins.ListSerializer(StreamProfile.serializer()), profiles)
-            if (activeId == null) prefs.remove(activeProfileKey) else prefs[activeProfileKey] = activeId
-        }
+        prefs[profilesKey] = profilesJson.encodeToString(profileSerializer, profiles)
+        if (activeId == null) prefs.remove(activeProfileKey) else prefs[activeProfileKey] = activeId
     }
 
     /** Keep existing scene/OBS/channel editors targeting the selected profile. */

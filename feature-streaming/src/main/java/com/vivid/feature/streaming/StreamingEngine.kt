@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraCharacteristics
@@ -71,6 +72,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
@@ -101,6 +106,7 @@ enum class StreamTargetStatus {
 data class UvcDeviceSnapshot(
     val deviceName: String,
     val permissionGranted: Boolean,
+    val locator: String = "",
 )
 
 /** Zustand eines einzelnen Stream-Ziels inkl. URL und ggf. Fehlerursache. */
@@ -777,9 +783,7 @@ class StreamingEngine @Inject constructor(
     private val cameraSessionGuard = CameraSessionGuard()
     private var stabilizationController: CameraStabilizationController? = null
     private var replayController: ReplayController? = null
-
-    /** Audio-Modus, mit dem der aktuelle [replayController] erzeugt wurde. */
-    private var lastReplayIncludeAudio: Boolean? = null
+    private val cameraRecordingTracks by lazy { TrackFilteringRecordController(AndroidMuxerRecordController()) }
     private val _replayState = MutableStateFlow<ReplayState>(ReplayState.Idle)
 
     /** Zustand der lokalen MP4-Replay-Aufnahme. */
@@ -799,6 +803,7 @@ class StreamingEngine @Inject constructor(
             UvcDeviceSnapshot(
                 deviceName = device.deviceName,
                 permissionGranted = sceneUsbDevices.hasPermission(device),
+                locator = sceneUsbDevices.identity(device).encode(),
             )
         }
     }
@@ -820,6 +825,28 @@ class StreamingEngine @Inject constructor(
         VideoSourceKind.VIDEO_PLAYER -> videoPlayerSource?.glInterface
         VideoSourceKind.REPLAY -> replaySource?.glInterface
         VideoSourceKind.UVC -> uvcVideoSource?.glInterface
+    }
+
+    private val previewCapture = Mutex()
+
+    /** Capture the filtered encoder view from main without replacing the active output surface. */
+    suspend fun composedPreview(): Bitmap? = previewCapture.withLock {
+        val gl = activeGlInterface()?.takeIf { it.isRunning && !it.isVideoMuted } ?: return@withLock null
+        val frame = withTimeoutOrNull(3_000) {
+            suspendCancellableCoroutine<Bitmap?> { result ->
+                gl.takePhoto { bitmap ->
+                    if (!privacyComposer.protectsFrame(gl)) {
+                        bitmap.recycle()
+                        result.resume(null) { _, _, _ -> }
+                    } else result.resume(bitmap) { _, discarded, _ -> discarded?.recycle() }
+                }
+            }
+        } ?: return@withLock null
+        if (activeGlInterface() !== gl || !gl.isRunning || gl.isVideoMuted) {
+            frame.recycle()
+            return@withLock null
+        }
+        frame
     }
 
     /**
@@ -860,6 +887,12 @@ class StreamingEngine @Inject constructor(
         return lowLightBoostController.toggle { _ ->
             privacyComposer.requestRebuild { gl }
         }
+    }
+
+    fun setLowLightBoost(enabled: Boolean): Boolean {
+        val gl = activeGlInterface() ?: return false
+        lowLightBoostController.setEnabled(enabled) { _ -> privacyComposer.requestRebuild { gl } }
+        return true
     }
 
     /** Setzt den Low-Light-Boost-Zustand zurück (z.B. beim Stoppen des Streams). */
@@ -911,7 +944,7 @@ class StreamingEngine @Inject constructor(
      * @return true, wenn sich der Zustand geändert hat.
      */
     fun setPrivacyEnabled(enabled: Boolean): Boolean {
-        val gl = activeGlInterface() ?: return false
+        val gl = activeGlInterface()
         val changed = privacyComposer.setPrivacyEnabled(enabled, gl)
         if (changed) {
             // Der Master-Toggle bestimmt mit, ob überhaupt geblurrt wird:
@@ -1512,10 +1545,20 @@ class StreamingEngine @Inject constructor(
         return kind == VideoSourceKind.UVC && sceneSourceLocator(kind).isBlank()
     }
 
-    private fun installFallbackSceneForIdlePreview(kind: VideoSourceKind) {
+    fun selectUvcDevice(deviceName: String): Boolean {
+        if (_cameraModeStatus.value.preparing || (sceneSession == null && legacyEncoding())) return false
+        val device = sceneUsbDevices.deviceNamed(deviceName) ?: return false
+        if (!sceneUsbDevices.hasPermission(device)) return false
+        val kind = VideoSourceKind.UVC
+        val locator = sceneUsbDevices.identity(device).encode()
+        installFallbackSceneForIdlePreview(kind, locator)
+        return switchSceneBaseSource(kind, locator)
+    }
+
+    private fun installFallbackSceneForIdlePreview(kind: VideoSourceKind, locator: String = sceneSourceLocator(kind)) {
         if (!useSceneBackedIdlePreview || _sceneComposition.value != null || legacyEncoding()) return
         if (kind == VideoSourceKind.CAMERA && !cameraInputPermissionGranted()) return
-        setSceneComposition(fallbackSceneGraph(kind), animate = false)
+        setSceneComposition(fallbackSceneGraph(kind, locator), animate = false)
     }
 
     private fun applyLegacySourceSwitchEffects(kind: VideoSourceKind) {
@@ -1779,7 +1822,7 @@ class StreamingEngine @Inject constructor(
                     reportCameraError(CameraErrorPath.STREAM, "disconnected", camera?.currentCameraId)
                 }
             })
-            camera!!.setRecordController(monitorKeyframes(AndroidMuxerRecordController()))
+            camera!!.setRecordController(monitorKeyframes(cameraRecordingTracks))
             camera!!.setFpsListener { fps ->
                 if (_activeEncoder.value != null) _measuredEncoderFps.value = fps
             }
@@ -1793,9 +1836,14 @@ class StreamingEngine @Inject constructor(
      * @return true, wenn der neue Modus von der Kamera übernommen wurde.
      */
     fun toggleFocusLock(): Boolean {
+        val mode = if (_focusMode.value == FocusMode.AUTO) FocusMode.LOCKED_INFINITY else FocusMode.AUTO
+        return setFocusMode(mode)
+    }
+
+    fun setFocusMode(mode: FocusMode): Boolean {
         if (experimentalCapture != null || _cameraModeStatus.value.preparing) return false
         val controller = focusController ?: return false
-        val changed = controller.toggleFocusLock()
+        val changed = controller.setMode(mode)
         if (changed) {
             _focusMode.value = controller.mode
         }
@@ -1909,6 +1957,32 @@ class StreamingEngine @Inject constructor(
         cameraControls?.tapToFocus(view, event)
     }
 
+    private var focusPreview: java.lang.ref.WeakReference<View>? = null
+
+    internal fun attachFocusPreview(view: View) {
+        focusPreview = java.lang.ref.WeakReference(view)
+    }
+
+    internal fun detachFocusPreview(view: View) {
+        if (focusPreview?.get() === view) focusPreview = null
+    }
+
+    /** Use the same preview coordinates as a local tap, without dispatching a UI gesture. */
+    fun focusAt(x: Float, y: Float): Boolean {
+        require(x in 0f..1f && y in 0f..1f)
+        if (experimentalCapture != null || _cameraModeStatus.value.preparing) return false
+        val controls = cameraControls ?: return false
+        val view = focusPreview?.get()?.takeIf { it.isShown && it.width > 0 && it.height > 0 } ?: return false
+        val now = android.os.SystemClock.uptimeMillis()
+        val event = MotionEvent.obtain(now, now, MotionEvent.ACTION_UP, x * view.width, y * view.height, 0)
+        try {
+            controls.tapToFocus(view, event)
+        } finally {
+            event.recycle()
+        }
+        return true
+    }
+
     /**
      * Schaltet die Video-Stabilisierung (OIS bevorzugt, sonst EIS) um.
      *
@@ -1936,14 +2010,17 @@ class StreamingEngine @Inject constructor(
      *
      * @return true, wenn die Kamera den neuen Zustand übernommen hat.
      */
-    fun toggleTorch(): Boolean {
+    fun toggleTorch(): Boolean = updateTorch(null)
+
+    fun setTorchEnabled(enabled: Boolean): Boolean = updateTorch(enabled)
+
+    private fun updateTorch(enabled: Boolean?): Boolean {
         if (experimentalCapture != null || _cameraModeStatus.value.preparing) return false
         val controls = cameraControls ?: return false
-        val changed = if (controls.isTorchEnabled()) {
-            controls.disableTorch()
-        } else {
-            controls.enableTorch()
-        }
+        val current = controls.isTorchEnabled()
+        val target = enabled ?: !current
+        val changed = if (target == current) controls.hasTorch()
+            else if (target) controls.enableTorch() else controls.disableTorch()
         if (changed) {
             _torchEnabled.value = controls.isTorchEnabled()
         }
@@ -1959,6 +2036,14 @@ class StreamingEngine @Inject constructor(
     fun setManualFocusDistance(distance: Float) {
         if (experimentalCapture != null || _cameraModeStatus.value.preparing) return
         manualCameraController?.setFocusDistance(distance)
+    }
+
+    fun setCameraFocusDistance(distance: Float): Boolean {
+        if (experimentalCapture != null || _cameraModeStatus.value.preparing) return false
+        val controls = manualCameraController ?: return false
+        if (!controls.hasManualFocus()) return false
+        controls.setFocusDistance(distance)
+        return true
     }
 
     /** Wechselt auf die Linse mit der angegebenen ID. */
@@ -2067,16 +2152,14 @@ class StreamingEngine @Inject constructor(
         return false
     }
 
-    private fun recordingController(cam: MultiCamera2, includeAudio: Boolean): ReplayController =
-        replayController?.takeIf { lastReplayIncludeAudio == includeAudio }
-            ?: ReplayController(
-                storage = replayStorage(context),
-                recorder = TrackControlledReplayRecorder(cam, includeAudio = includeAudio, wrapController = ::monitorKeyframes),
-                _state = _replayState,
-            ).also {
-                replayController = it
-                lastReplayIncludeAudio = includeAudio
-            }
+    private fun recordingController(cam: MultiCamera2, includeAudio: Boolean): ReplayController {
+        cameraRecordingTracks.includeAudio = includeAudio
+        return replayController ?: ReplayController(
+            storage = replayStorage(context),
+            recorder = RootEncoderReplayRecorder(cam),
+            _state = _replayState,
+        ).also { replayController = it }
+    }
 
     private fun restorePreviewAfterRecordingFailure(cam: MultiCamera2, standalone: Boolean) {
         if (!standalone) return
@@ -3649,10 +3732,12 @@ class StreamingEngine @Inject constructor(
         }
     }
 
-    private fun fallbackSceneGraph(kind: VideoSourceKind = activeSourceKind.value): SceneComposition {
+    private fun fallbackSceneGraph(
+        kind: VideoSourceKind = activeSourceKind.value,
+        locator: String = sceneSourceLocator(kind),
+    ): SceneComposition {
         val old = _sceneComposition.value
         val type = sceneSourceType(kind)
-        val locator = sceneSourceLocator(kind)
         val inputId = scenePrimarySourceId ?: sceneFileAudioKey?.sourceId
         val source = old?.sources?.firstOrNull { it.id == inputId && it.matchesSceneIdentity(type, locator, ::sceneCameraIdentity) }
             ?: old?.sources?.firstOrNull {
@@ -3730,22 +3815,26 @@ class StreamingEngine @Inject constructor(
         }
     }
 
-    private fun switchSceneBaseSource(kind: VideoSourceKind): Boolean {
+    private fun switchSceneBaseSource(kind: VideoSourceKind, locator: String = sceneSourceLocator(kind)): Boolean {
         val oldKind = activeSourceKind.value
         if ((kind in listOf(VideoSourceKind.VIDEO_PLAYER, VideoSourceKind.REPLAY) || kind == VideoSourceKind.UVC) &&
-            sceneSourceLocator(kind).isBlank()
+            locator.isBlank()
         ) {
             return false
         }
         val graph = _sceneComposition.value ?: return false
         val replacement = com.vivid.feature.streaming.compositor.replaceScenePrimarySource(
             graph, scenePrimarySourceId ?: desiredSceneRender?.inputSourceId,
-            sceneSourceType(oldKind), sceneSourceType(kind), sceneSourceLocator(kind), ::sceneCameraIdentity,
-            videoLoop = when (kind) { VideoSourceKind.VIDEO_PLAYER -> false
+            sceneSourceType(oldKind), sceneSourceType(kind), locator, ::sceneCameraIdentity,
+            videoLoop = when (kind) {
+                VideoSourceKind.VIDEO_PLAYER -> false
                 VideoSourceKind.REPLAY -> true
-                else -> null },
+                else -> null
+            },
         ) ?: return false
-        if (kind == VideoSourceKind.CAMERA) { if (!videoSourceRegistry.switchTo(kind)) return false } else {
+        if (kind == VideoSourceKind.CAMERA) {
+            if (!videoSourceRegistry.switchTo(kind)) return false
+        } else {
             registerSceneSource(kind)
             if (!videoSourceRegistry.switchTo(kind)) return false
         }

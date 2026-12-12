@@ -89,9 +89,12 @@ class OBSWebSocketClientTest {
     }
 
     /** OBS-ähnlicher Handler: Hello zuerst, Identify bestätigen, GetVersion beantworten. */
-    private fun obsLikeHandler(closeAfterIdentify: Boolean = false): suspend (DefaultWebSocketServerSession) -> Unit =
+    private fun obsLikeHandler(
+        closeAfterIdentify: Boolean = false,
+        hello: String = """{"op":0,"d":{"rpcVersion":1,"authentication":{"challenge":"C1","salt":"S1"}}}""",
+    ): suspend (DefaultWebSocketServerSession) -> Unit =
         { session ->
-            session.send(Frame.Text("""{"op":0,"d":{"rpcVersion":1,"authentication":{"challenge":"C1","salt":"S1"}}}"""))
+            session.send(Frame.Text(hello))
             for (frame in session.incoming) {
                 val text = (frame as? Frame.Text)?.readText() ?: continue
                 serverReceived += text
@@ -144,6 +147,18 @@ class OBSWebSocketClientTest {
     fun `URL building uses ws for plain OBS and wss for TLS`() {
         assertEquals("ws://127.0.0.1:4455", OBSWebSocketClient.buildObsWebSocketUrl("127.0.0.1", 4455, useTls = false))
         assertEquals("wss://192.168.1.10:443", OBSWebSocketClient.buildObsWebSocketUrl("192.168.1.10", 443, useTls = true))
+    }
+
+    @Test
+    fun `hello without an authentication challenge receives an Identify without credentials`() {
+        startServer(obsLikeHandler(hello = """{"op":0,"d":{"rpcVersion":2}}"""))
+        val client = newClient()
+        client.connect("", "127.0.0.1", port)
+
+        assertTrue(awaitConnected(client))
+        val identify = requireNotNull(identifyFrame())
+        assertTrue(identify.contains("\"rpcVersion\":1"))
+        assertFalse(identify.contains("\"authentication\""))
     }
 
     @Test
