@@ -25,6 +25,26 @@ allprojects {
     }
 }
 
+// ── FastInfoset: Pin nur im Lint-Classpath ──────────────────────────────────
+// CVE-2026-148633 / SNYK-JAVA-COMSUNXMLFASTINFOSET-24222389 (Memory Allocation
+// with Excessive Size Value, High) in 1.2.16. Das Artefakt kommt ausschließlich
+// über AGPs Lint-Tooling (`androidLintTool` → org.glassfish.jaxb:jaxb-runtime:
+// 2.3.2) und liegt in keiner App-Runtime-Konfiguration. Deshalb steht der Pin
+// hier gezielt auf dieser einen Konfiguration statt global in `allprojects`:
+// andere Klassenpfade sollen nicht auf eine Major-Linie gehoben werden, die
+// AGP nicht vorsieht. Beleg: `:app:dependencies --configuration androidLintTool`
+// löst `1.2.16 -> 2.1.2` auf, `:app:lintStandardDebug` läuft damit durch
+// („No issues found.", gleiches Ergebnis wie mit 1.2.16). Pin entfällt, sobald
+// AGP selbst >= 2.1.2 zieht; benennt AGP die Konfiguration um, greift er nicht
+// mehr, ohne den Build zu brechen.
+subprojects {
+    configurations.configureEach {
+        if (name == "androidLintTool") {
+            resolutionStrategy.force("com.sun.xml.fastinfoset:FastInfoset:2.1.2")
+        }
+    }
+}
+
 // ── Buildscript-Classpath (root): BC- + FreeMarker-Sicherheits-Pin ──────────
 // Der Root-Buildscript-Classpath (AGP/Kover/Lint-Tooling) wird von
 // `allprojects { resolutionStrategy }` NICHT abgedeckt — dort resolviert

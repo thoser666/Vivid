@@ -19,6 +19,8 @@
     <string name="subtitles_error_busy">Speech recognizer busy — retrying…</string>
     <string name="subtitles_error_speech_timeout">Heard nothing — still listening…</string>
     <string name="subtitles_error_generic">Speech recognition error</string>
+    <string name="subtitles_error_language_not_supported">Speech recognition does not support this language</string>
+    <string name="subtitles_error_language_unavailable">Language pack missing — download it in the system settings</string>
     <string name="pomodoro_phase_work">Work session</string>
     <string name="pomodoro_phase_break">Break</string>
     <string name="pomodoro_completed_sessions">Completed work sessions: %1$d</string>

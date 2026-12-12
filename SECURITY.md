@@ -87,11 +87,15 @@ Der `LogRedactor` schwärzt sensible Werte **bevor** sie in den `LogBuffer` gela
 ### Snyk-CLI-Migration
 
 Der Workflow `.github/workflows/security-snyk.yml` verwendet seit September 2026 nicht mehr die abgekündigte `snyk/actions/gradle-jdk17`-Docker-Action. Stattdessen werden JDK 17, `snyk/actions/setup@v1.0.0` und die Snyk-CLI direkt verwendet. Die CLI erhält gültige Verzeichnisnamen (`build,.gradle`) statt eines nicht unterstützten Glob-Musters. Test und Monitor haben jeweils ein 20-Minuten-Timeout; SARIF wird nur hochgeladen, wenn die CLI tatsächlich eine Datei erzeugt. Der Offline-Guard `scripts/test_snyk_workflow.sh` prüft diese Vorgaben.
-### Snyk-Policy und behobener rubyzip-Befund
+### Snyk-Policy: rubyzip-Ignore (bewusste Risikoentscheidung)
 
-Der befristete Ignore für CVE-2026-85396 wurde am 2026-12-11 entfernt. Der bereits eingespielte Fastlane-Bump auf 2.240.1 verlangt rubyzip ab 3.4.0, und `Gemfile.lock` löst rubyzip 3.7.0 auf. [Snyk-Advisory](https://security.snyk.io/vuln/SNYK-RUBY-RUBYZIP-19666145) · [Fastlane-Bump](https://github.com/thoser666/Vivid/commit/463673d32104aac0a41df9cba17587344568bcac).
+Seit September 2026 meldet Snyk **SNYK-RUBY-RUBYZIP-19666145** (Directory Traversal in `Zip::Entry#extract`, High Severity) für `rubyzip 2.4.1`, das über `fastlane 2.237.0` in der Release-Pipeline läuft. Bewertung:
 
-Der Workflow übergibt `.snyk` an `snyk test` und `snyk monitor` per `--policy-path="$GITHUB_WORKSPACE/.snyk"`.
+- **Kein CVE/GHSA:** OSV listet für rubyzip nur die Alt-CVEs 2017–2019; die Meldung ist Snyk-eigene Research ohne öffentliche Koordinierung.
+- **Fix unerreichbar:** fastlane pinnt `rubyzip >= 2.0.0, < 3.0.0` (auch das neueste fastlane 2.239.0); gepatcht ist erst rubyzip 3.4.0+. Ein Fork von fastlane wäre unverhältnismäßig.
+- **Kein Produkt-Risiko:** rubyzip läuft ausschließlich pipeline-seitig in fastlane und verpackt/entpackt nur von der Pipeline selbst erzeugte Archive (Release-APK/AAB) — keine Angreifer-kontrollierten Zip-Pfade, nichts davon landet im APK.
+
+Entscheidung: sanktionierter Policy-Ignore in `.snyk` (reason + 90-Tage-Expiry 2026-12-10) statt unsanierter Constraint-Override-Versuche. Der Workflow übergibt die Policy an `snyk test` UND `snyk monitor` explizit per `--policy-path="$GITHUB_WORKSPACE/.snyk"` (unter `--all-projects` sonst nicht wirksam).
 
 Absicherung gegen Verrottung durch `scripts/check_snyk_policy.sh` (Teil des Pre-Push-Gates):
 
@@ -99,8 +103,9 @@ Absicherung gegen Verrottung durch `scripts/check_snyk_policy.sh` (Teil des Pre-
 2. Abgelaufene Einträge brechen das Gate — bewusste Reassess-Pflicht.
 3. Fehlende `--policy-path`-Verdrahtung (test ODER monitor) bricht das Gate.
 4. `patch:`-Direktiven sind verboten (nicht committbare Artefakte).
+5. Fix-Status: Löst ein Ruby-Gem, dessen Name aus der Advisory-ID folgt (`SNYK-RUBY-RUBYZIP…` → `rubyzip`), in `Gemfile.lock` bereits eine Version ab dem Fix auf, bricht das Gate — der Eintrag schützt dann nichts mehr. Ein Gem ohne hinterlegte Fix-Version oder ohne Lock-Zeile wird gewarnt; eine fehlende Lock-Datei bricht ab, damit ein falscher Pfad nicht wie ein geprüfter Status aussieht. Anlass: der rubyzip-Ignore blieb bis 2026-12-12 in der Policy, obwohl `fastlane 2.240.1` längst `rubyzip 3.7.0` auflöste (Fix ab 3.4.0). Der frühere Online-Check (rubygems-Abfrage nach dem fastlane-Constraint) ist am selben Tag entfallen: ohne rubyzip-Ignore gibt es nichts mehr zu warnen, und er kostete jedem Gate-Lauf eine Netzabfrage.
 
-Selbsttest: `scripts/test_snyk_policy.sh`.
+Selbsttest: `scripts/test_snyk_policy.sh` (15 Szenarien, offline).
 
 ### Suppressions-Register
 
