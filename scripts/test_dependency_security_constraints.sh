@@ -17,7 +17,10 @@ for marker in \
   '1.86' \
   '"com.google.guava"' \
   'guava' \
-  '33.7.2-jre'; do
+  '33.7.2-jre' \
+  '"com.sun.xml.fastinfoset" to "FastInfoset"' \
+  'useVersion("2.1.2")' \
+  'CVE-2026-148633'; do
   grep -Fq "$marker" "$file" || fail "Constraint fehlt: $marker"
 done
 echo "✅ [dependency-security-test] Sicherheitsconstraints vollständig."

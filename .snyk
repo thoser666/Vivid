@@ -15,16 +15,4 @@ ignore:
           TLS-Pfad im Release. Neu bewerten, sobald Robolectric conscrypt
           >= 2.10.0 zieht oder eine App-Runtime-Abhängigkeit entsteht.
         expires: '2027-03-01T00:00:00.000Z'
-  SNYK-JAVA-COMSUNXMLFASTINFOSET-24222389:
-    - '*':
-        reason: >-
-          FastInfoset 1.2.16 kommt ausschließlich über AGPs Lint-Tooling
-          (androidLintTool → org.glassfish.jaxb:jaxb-runtime:2.3.2). Es liegt in
-          keiner App-Runtime-Konfiguration (`:app:dependencies
-          standardDebugRuntimeClasspath`: 0 Treffer), und Vivid parst kein
-          Fast-Infoset-Dokument — der Decoder-Pfad ist damit nicht erreichbar.
-          Der Fix ist FastInfoset 2.1.2+ (neue Major-Linie); ein Force-Upgrade in
-          AGPs Lint-Classpath wäre ohne Lint-Nachweis riskanter als der Befund.
-          Reassess, sobald AGP selbst eine Version >= 2.1.2 mitbringt.
-        expires: '2027-03-11T00:00:00.000Z'
 patch: {}

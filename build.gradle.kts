@@ -16,6 +16,15 @@ allprojects {
                 // App-Runtime-Classpath — androidx.media3:media3-common:1.11.1
                 // zieht guava:33.3.1-android ins APK; Pin hebt auf 33.7.2-jre.
                 "com.google.guava" to "guava" -> useVersion("33.7.2-jre")
+                // FastInfoset: CVE-2026-148633 / SNYK-JAVA-COMSUNXMLFASTINFOSET-
+                // 24222389 (Memory Allocation with Excessive Size Value, High).
+                // 1.2.16 kommt ausschließlich über AGPs Lint-Tooling
+                // (androidLintTool → org.glassfish.jaxb:jaxb-runtime:2.3.2),
+                // in keiner App-Runtime-Konfiguration. Der Fix ist die 2.x-Linie;
+                // der Pin behebt den Befund ohne APK-Änderung. Beleg: `lint`
+                // läuft mit 2.1.2 durch (`:app:lintStandardDebug`, keine
+                // Befunde). Pin entfällt, sobald AGP selbst >= 2.1.2 zieht.
+                "com.sun.xml.fastinfoset" to "FastInfoset" -> useVersion("2.1.2")
                 "org.bouncycastle" to "bcprov-jdk18on",
                 "org.bouncycastle" to "bcpkix-jdk18on",
                 "org.bouncycastle" to "bcutil-jdk18on",
