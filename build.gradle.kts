@@ -16,20 +16,31 @@ allprojects {
                 // App-Runtime-Classpath — androidx.media3:media3-common:1.11.1
                 // zieht guava:33.3.1-android ins APK; Pin hebt auf 33.7.2-jre.
                 "com.google.guava" to "guava" -> useVersion("33.7.2-jre")
-                // FastInfoset: CVE-2026-148633 / SNYK-JAVA-COMSUNXMLFASTINFOSET-
-                // 24222389 (Memory Allocation with Excessive Size Value, High).
-                // 1.2.16 kommt ausschließlich über AGPs Lint-Tooling
-                // (androidLintTool → org.glassfish.jaxb:jaxb-runtime:2.3.2),
-                // in keiner App-Runtime-Konfiguration. Der Fix ist die 2.x-Linie;
-                // der Pin behebt den Befund ohne APK-Änderung. Beleg: `lint`
-                // läuft mit 2.1.2 durch (`:app:lintStandardDebug`, keine
-                // Befunde). Pin entfällt, sobald AGP selbst >= 2.1.2 zieht.
-                "com.sun.xml.fastinfoset" to "FastInfoset" -> useVersion("2.1.2")
                 "org.bouncycastle" to "bcprov-jdk18on",
                 "org.bouncycastle" to "bcpkix-jdk18on",
                 "org.bouncycastle" to "bcutil-jdk18on",
                 -> useVersion("1.86")
             }
+        }
+    }
+}
+
+// ── FastInfoset: Pin nur im Lint-Classpath ──────────────────────────────────
+// CVE-2026-148633 / SNYK-JAVA-COMSUNXMLFASTINFOSET-24222389 (Memory Allocation
+// with Excessive Size Value, High) in 1.2.16. Das Artefakt kommt ausschließlich
+// über AGPs Lint-Tooling (`androidLintTool` → org.glassfish.jaxb:jaxb-runtime:
+// 2.3.2) und liegt in keiner App-Runtime-Konfiguration. Deshalb steht der Pin
+// hier gezielt auf dieser einen Konfiguration statt global in `allprojects`:
+// andere Klassenpfade sollen nicht auf eine Major-Linie gehoben werden, die
+// AGP nicht vorsieht. Beleg: `:app:dependencies --configuration androidLintTool`
+// löst `1.2.16 -> 2.1.2` auf, `:app:lintStandardDebug` läuft damit durch
+// („No issues found.", gleiches Ergebnis wie mit 1.2.16). Pin entfällt, sobald
+// AGP selbst >= 2.1.2 zieht; benennt AGP die Konfiguration um, greift er nicht
+// mehr, ohne den Build zu brechen.
+subprojects {
+    configurations.configureEach {
+        if (name == "androidLintTool") {
+            resolutionStrategy.force("com.sun.xml.fastinfoset:FastInfoset:2.1.2")
         }
     }
 }

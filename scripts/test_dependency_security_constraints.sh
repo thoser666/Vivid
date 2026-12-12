@@ -18,8 +18,7 @@ for marker in \
   '"com.google.guava"' \
   'guava' \
   '33.7.2-jre' \
-  '"com.sun.xml.fastinfoset" to "FastInfoset"' \
-  'useVersion("2.1.2")' \
+  'resolutionStrategy.force("com.sun.xml.fastinfoset:FastInfoset:2.1.2")' \
   'CVE-2026-148633'; do
   grep -Fq "$marker" "$file" || fail "Constraint fehlt: $marker"
 done
@@ -50,3 +49,13 @@ for marker in \
     fail "Buildscript-Classpath-Pin fehlt: $marker"
 done
 echo "✅ [dependency-security-test] Buildscript-Classpath-Pins (BC 1.86, FreeMarker 2.3.35, Guava 33.7.2-jre) block-scharf verankert."
+
+# FastInfoset-Pin: nur im Lint-Classpath. Im allprojects-Block würde er jede
+# Konfiguration auf die AGP-fremde 2.x-Linie heben — das war der erste Entwurf.
+allprojects_block=$(awk '/^allprojects \{/,/^\}/' "$file")
+[ -n "$allprojects_block" ] || fail "allprojects-Block fehlt in $file"
+grep -Fqi 'fastinfoset' <<<"$allprojects_block" && \
+  fail "FastInfoset-Pin steht im allprojects-Block — er greift damit in jeder Konfiguration"
+grep -Fq 'if (name == "androidLintTool")' "$file" || \
+  fail "FastInfoset-Pin ohne androidLintTool-Grenze"
+echo "✅ [dependency-security-test] FastInfoset-Pin sitzt nur auf androidLintTool."
