@@ -16,6 +16,9 @@
 #   T12 python3 = Windows-Store-Alias (Exit 49)    → grün (Fallback auf python)
 #   T13 nur python3 vorhanden (CI ohne `python`)   → grün
 #   T14 keines der Pythons läuft                   → rot (fail-loud, Precondition)
+#   T15 Lock löst rubyzip >= 3.4.0 auf             → rot (Fix installiert, Ignore weg)
+#   T16 Lock löst rubyzip < 3.4.0 auf              → grün (Fix wirklich unerreichbar)
+#   T17 Gem fehlt im Lock                          → grün + ::warning:: (ungeprüft)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -49,6 +52,19 @@ policy_fixture() { # $1 = Zielpfad, $2 = reason-Text, $3 = expires (oder 'NONE')
   } >"$dst"
 }
 
+lock_fixture() { # $1 = Zielpfad, $2 = aufgelöste rubyzip-Version oder 'NONE'
+  local dst="$1"
+  {
+    echo "GEM"
+    echo "  remote: https://rubygems.org/"
+    echo "  specs:"
+    if [ "$2" != "NONE" ]; then echo "    rubyzip ($2)"; fi
+    echo ""
+    echo "PLATFORMS"
+    echo "  ruby"
+  } >"$dst"
+}
+
 wf_fixture() { # $1 = Zielpfad, $2 = Anzahl --policy-path-Referenzen
   local dst="$1" n="$2"
   : >"$dst"
@@ -57,28 +73,33 @@ wf_fixture() { # $1 = Zielpfad, $2 = Anzahl --policy-path-Referenzen
   return 0
 }
 
+# Lock-Fixture unterhalb des Fixes: hält die reason-/expires-Szenarien frei
+# vom Fix-Status (T15–T17 prüfen den gezielt).
+LOCK_BELOW="$TMP/lock-below"
+lock_fixture "$LOCK_BELOW" 2.4.1
+
 # T1: gültiger Stand (echte Policy + echter Workflow, Netz übersprungen)
 expect_ok SNYK_GUARD_NO_NET=1
 pass "T1 gültige Policy + Verdrahtung → grün"
 
 # T2: reason fehlt
 policy_fixture "$TMP/t2" NONE '2026-12-10T00:00:00.000Z'
-expect_fail SNYK_GUARD_NO_NET=1 SNYK_POLICY_FILE="$TMP/t2"
+expect_fail SNYK_GUARD_NO_NET=1 SNYK_POLICY_FILE="$TMP/t2" SNYK_GEMFILE_LOCK="$LOCK_BELOW"
 pass "T2 reason fehlt → rot"
 
 # T3: reason zu kurz
 policy_fixture "$TMP/t3" 'nur ein kurzer Grund' '2026-12-10T00:00:00.000Z'
-expect_fail SNYK_GUARD_NO_NET=1 SNYK_POLICY_FILE="$TMP/t3"
+expect_fail SNYK_GUARD_NO_NET=1 SNYK_POLICY_FILE="$TMP/t3" SNYK_GEMFILE_LOCK="$LOCK_BELOW"
 pass "T3 reason < 40 Zeichen → rot"
 
 # T4: expires abgelaufen
 policy_fixture "$TMP/t4" "$(printf '%.0sx' {1..60})" '2025-01-01T00:00:00.000Z'
-expect_fail SNYK_GUARD_NO_NET=1 SNYK_POLICY_FILE="$TMP/t4"
+expect_fail SNYK_GUARD_NO_NET=1 SNYK_POLICY_FILE="$TMP/t4" SNYK_GEMFILE_LOCK="$LOCK_BELOW"
 pass "T4 expires abgelaufen → rot"
 
 # T5: expires fehlt
 policy_fixture "$TMP/t5" "$(printf '%.0sx' {1..60})" NONE
-expect_fail SNYK_GUARD_NO_NET=1 SNYK_POLICY_FILE="$TMP/t5"
+expect_fail SNYK_GUARD_NO_NET=1 SNYK_POLICY_FILE="$TMP/t5" SNYK_GEMFILE_LOCK="$LOCK_BELOW"
 pass "T5 expires fehlt → rot"
 
 # T6: Workflow ohne --policy-path
@@ -181,4 +202,34 @@ grep -q "kein lauffaehiges Python" <<<"$out" \
   || fail "T14: Guard bricht nicht fail-loud ab (Ausgabe: $out)"
 pass "T14 kein lauffaehiges Python → harter Abbruch mit Precondition-Meldung"
 
-echo "✅ [test-snyk-policy] Alle 14 Selbsttests bestanden."
+# --- T15–T17: Fix-Status gegen Gemfile.lock ---------------------------------
+# Anlass: der rubyzip-Ignore (Fix ab 3.4.0) stand bis 2026-12-10 in der Policy,
+# obwohl fastlane ab 2.240.1 `rubyzip 3.7.0` auflöst. Reason und Frist waren
+# korrekt — nur der Fix-Status wurde nie geprüft.
+policy_fixture "$TMP/p-rubyzip" "$(printf '%.0sx' {1..60})" '2027-06-10T00:00:00.000Z'
+lock_fixture "$TMP/lock-above" 3.7.0
+out="$(env -u BASH_ENV SNYK_GUARD_NO_NET=1 SNYK_POLICY_FILE="$TMP/p-rubyzip" \
+  SNYK_GEMFILE_LOCK="$TMP/lock-above" bash "$GUARD" 2>&1 || true)"
+grep -q "rubyzip" <<<"$out" || fail "T15: Meldung nennt das Gem nicht"
+grep -q "3\.7\.0" <<<"$out" || fail "T15: Meldung nennt die aufgelöste Version nicht"
+grep -q "3\.4\.0" <<<"$out" || fail "T15: Meldung nennt die Fix-Version nicht"
+if env -u BASH_ENV SNYK_GUARD_NO_NET=1 SNYK_POLICY_FILE="$TMP/p-rubyzip" \
+  SNYK_GEMFILE_LOCK="$TMP/lock-above" bash "$GUARD" >/dev/null 2>&1; then
+  fail "T15: Ignore mit installiertem Fix wurde nicht rot"
+fi
+pass "T15 Lock löst rubyzip 3.7.0 auf (Fix 3.4.0) → rot"
+
+# T16: derselbe Ignore, Lock unterhalb des Fixes → grün. Negative Kontrolle:
+# die Prüfung darf den legitimen Ignore nicht mitrot machen.
+expect_ok SNYK_GUARD_NO_NET=1 SNYK_POLICY_FILE="$TMP/p-rubyzip" SNYK_GEMFILE_LOCK="$LOCK_BELOW"
+pass "T16 Lock löst rubyzip 2.4.1 auf (< Fix) → grün"
+
+# T17: Gem fehlt im Lock → nicht prüfbar, aber laut (::warning::), kein Freifahrtschein.
+lock_fixture "$TMP/lock-none" NONE
+out="$(env -u BASH_ENV SNYK_GUARD_NO_NET=1 SNYK_POLICY_FILE="$TMP/p-rubyzip" \
+  SNYK_GEMFILE_LOCK="$TMP/lock-none" bash "$GUARD" 2>&1)"
+grep -q "::warning::" <<<"$out" || fail "T17: kein ::warning:: bei fehlender Lock-Zeile"
+grep -q "ungeprüft" <<<"$out" || fail "T17: Warning sagt nicht, dass der Fix-Status ungeprüft bleibt"
+pass "T17 Gem fehlt im Lock → grün mit ::warning::"
+
+echo "✅ [test-snyk-policy] Alle 17 Selbsttests bestanden."
