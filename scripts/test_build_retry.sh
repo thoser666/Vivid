@@ -12,6 +12,14 @@
 #                                 assembleFossRelease ×1, bundleStandardPlayRelease),
 #                                 debug/test/lint bleiben bewusst ungewrappt
 #   T6 message-lose Exception   → kein Crash in transient_error? (to_s-Fallback)
+#   T7 Tail-Fenster (statisch)   → die gewrappten gradle-Aufrufe laufen OHNE
+#                                 --stacktrace (fastlane hängt nur 500 Zeichen
+#                                 an die Exception), außerhalb der Blöcke bleibt
+#                                 --stacktrace erlaubt
+#   T8–T10 Konfigurationsprobe   → transienter Plugin-Auflösungsfehler wird
+#                                 retryt (voller Output statt 500-Zeichen-Tail),
+#                                 dauerhafter Ausfall scheitert nach MAX_ATTEMPTS,
+#                                 deterministischer Fehler sofort
 #
 # Läuft im CI (release-pipeline.yml, Job "Self-Test Build-Retry (Hardening)")
 # und lokal: bash scripts/test_build_retry.sh  (Exit 0 = grün)
@@ -22,7 +30,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR/.." || exit 1
 
-echo "▶ [test_build_retry] Szenarien T1–T6 gegen fastlane/build_retry.rb"
+echo "▶ [test_build_retry] Szenarien T1–T10 gegen fastlane/build_retry.rb"
 
 RUBY_SCRIPT=$(cat <<'RUBY'
 require File.expand_path("fastlane/build_retry", Dir.pwd)
@@ -111,7 +119,11 @@ sample_msgs = {
   /timed out/i                     => "java.net.SocketTimeoutException: connect timed out",
   /Could not resolve host/i        => "fatal: Could not resolve host: downloads.example.org",
   /Failed to connect/i             => "Failed to connect to downloads.example.org port 443",
-  /uploadSentryProguardMappings/i  => "Execution failed for task ':app:uploadSentryProguardMappingsStandardRelease'"
+  /uploadSentryProguardMappings/i  => "Execution failed for task ':app:uploadSentryProguardMappingsStandardRelease'",
+  /was not found in any of the following sources/i =>
+    "FAILURE: Build failed with an exception.\n* What went wrong:\n" \
+    "Plugin [id: 'org.jetbrains.kotlin.jvm', version: '2.4.21', apply: false] " \
+    "was not found in any of the following sources:\n- Gradle Core Plugins"
 }
 mismatch = sample_msgs.reject { |re, msg| BuildRetry.transient_error?(msg) }
 check.call("T4 alle Muster klassifizieren ihre Beispielmeldung als transient", mismatch.empty?)
@@ -125,6 +137,55 @@ rescue => e
   puts "  (T6 raised: #{e.class}: #{e.message})"
 end
 check.call("T6 message-lose Exception wird sicher klassifiziert", no_msg_ok)
+
+# T8–T10: Konfigurationsprobe (gradle_probe) — run_gradle wird gestubbt.
+PLUGIN_MSG = "FAILURE: Build failed with an exception.\n* Where:\n" \
+             "Build file '/repo/build.gradle.kts' line: 92\n* What went wrong:\n" \
+             "Plugin [id: 'org.jetbrains.kotlin.jvm', version: '2.4.21', apply: false] " \
+             "was not found in any of the following sources:\n- Gradle Core Plugins …\n" \
+             "- Plugin Repositories (could not resolve plugin artifact …)\n" \
+             "* Try:\n> Run with --info or --debug …\nBUILD FAILED in 17s"
+
+probe_attempts = 0
+DELAYS.clear
+BuildRetry.define_singleton_method(:run_gradle) do |_args, _chdir|
+  probe_attempts += 1
+  [PLUGIN_MSG, probe_attempts >= 2]
+end
+probe_ok = BuildRetry.gradle_probe
+check.call("T8 Probe retryt die Plugin-Auflösung (2 Versuche)", probe_attempts == 2)
+check.call("T8 Probe liefert true nach Erfolg", probe_ok == true)
+check.call("T8 Probe nutzt den linearen Backoff (10s)", DELAYS == [10])
+
+probe_attempts = 0
+DELAYS.clear
+BuildRetry.define_singleton_method(:run_gradle) do |_args, _chdir|
+  probe_attempts += 1
+  [PLUGIN_MSG, false]
+end
+t9_seen = false
+begin
+  BuildRetry.gradle_probe
+rescue BuildRetry::GradleProbeError => e
+  t9_seen = e.message.include?("was not found in any of the following sources")
+end
+check.call("T9 dauerhafter Ausfall: MAX_ATTEMPTS Versuche", probe_attempts == BuildRetry::MAX_ATTEMPTS)
+check.call("T9 Exception trägt die Ursache aus dem vollen Output", t9_seen)
+check.call("T9 Backoff linear (10s, 20s)", DELAYS == [10, 20])
+
+probe_attempts = 0
+BuildRetry.define_singleton_method(:run_gradle) do |_args, _chdir|
+  probe_attempts += 1
+  ["e: file.kt:1:12 error: unresolved reference: foo", false]
+end
+t10_seen = false
+begin
+  BuildRetry.gradle_probe
+rescue BuildRetry::GradleProbeError => e
+  t10_seen = e.message.include?("unresolved reference")
+end
+check.call("T10 deterministischer Fehler: genau 1 Versuch", probe_attempts == 1)
+check.call("T10 Exception weitergereicht", t10_seen)
 
 exit(failures.zero? ? 0 : 1)
 RUBY
@@ -173,6 +234,28 @@ guard "assembleDebug ungewrappt" \
 # SENTINEL: bestehende Retry-Härtung der Release-Publizierung nicht beschädigt
 guard "gh-release-Retry (publish_release) unverändert vorhanden" \
   'test "$(grep -c "gh release create fehlgeschlagen (Versuch" fastlane/Fastfile)" -eq 2'
+
+# T7: kein --stacktrace in den with_gradle_retry-Blöcken. fastlane legt der
+# Exception nur die letzten 500 Zeichen des Outputs bei; Frames verdecken die
+# Ursache und machen die Klassifikation blind (Vorfall 12.12.2026).
+no_stacktrace_in_retry_blocks() {
+  awk '
+    /BuildRetry.with_gradle_retry/ { in_block = 1; next }
+    in_block && /--stacktrace/    { bad = 1 }
+    in_block && /^[[:space:]]*end[[:space:]]*$/ { in_block = 0 }
+    END { exit bad ? 1 : 0 }
+  ' fastlane/Fastfile
+}
+stacktrace_outside_retry() {
+  test "$(grep -c -- '--stacktrace' fastlane/Fastfile)" -ge 3
+}
+
+guard "T7 gewrappte gradle-Aufrufe ohne --stacktrace" 'no_stacktrace_in_retry_blocks'
+guard "T7 --stacktrace bleibt außerhalb der Retry-Blöcke erhalten" 'stacktrace_outside_retry'
+
+# T8 (statisch): jede Lane mit release-grade Build prüft die Konfiguration vorab.
+guard "gradle_probe in allen 3 Build-Lanes (build_release, release_github, publish_play)" \
+  'test "$(grep -c "BuildRetry.gradle_probe" fastlane/Fastfile)" -eq 3'
 
 if [ "$FAIL" -ne 0 ]; then
   echo "❌ Verdrahtungs-Guards fehlgeschlagen"
