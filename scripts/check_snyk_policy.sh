@@ -16,9 +16,7 @@
 #      (--policy-path), sonst ist der Ignore wirkungslos (bekanntes
 #      --all-projects-Verhalten).
 #   4. 'patch:'-Direktiven sind verboten (erzeugen nicht-committbare Artefakte).
-#   5. Advisory (online): lockert fastlane den rubyzip-Constraint auf 3.x,
-#      wird gewarnt — dann Ignore entfernen und bündeln.
-#   6. Fix-Status: Löst ein Ruby-Gem aus der Advisory-ID (SNYK-RUBY-RUBYZIP…)
+#   5. Fix-Status: Löst ein Ruby-Gem aus der Advisory-ID (SNYK-RUBY-RUBYZIP…)
 #      in Gemfile.lock bereits eine Version >= Fix auf, ist der Eintrag ein
 #      harter Fehler — Reason und Frist können korrekt sein, der Ignore
 #      schützt dann aber nichts mehr.
@@ -28,15 +26,12 @@
 #   SNYK_WORKFLOW_FILE — alternativer Workflow (Fixture)
 #   SNYK_GEMFILE_LOCK  — alternative Gemfile.lock (Fixture)
 #   SNYK_GUARD_NOW     — festes 'heutiges' Datum (ISO 8601) statt date -u
-#   SNYK_GUARD_NO_NET  — Skip-Flag für den Online-Fastlane-Locker-Check (CI)
-#   FASTLANE_LOCKED    — Override für den Online-Check (Fixture-Antwort)
-#   FASTLANE_URL       — alternative rubygems.org-URL
 set -euo pipefail
 
 POLICY_FILE="${SNYK_POLICY_FILE:-.snyk}"
 WORKFLOW_FILE="${SNYK_WORKFLOW_FILE:-.github/workflows/security-snyk.yml}"
 TODAY="${SNYK_GUARD_NOW:-$(date -u +%F)}"
-SKIP_NET="${SNYK_GUARD_NO_NET:-}"
+LOCK_FILE="${SNYK_GEMFILE_LOCK:-Gemfile.lock}"
 
 fail() { echo "❌ [snyk-policy-guard] $1" >&2; exit 1; }
 warn() { echo "::warning::[snyk-policy] $1"; }
@@ -70,18 +65,50 @@ grep -Eq '^version:' "$POLICY_FILE" || fail "Policy ohne version:-Schlüssel"
 grep -Eq '^ignore:' "$POLICY_FILE" || fail "Policy ohne ignore:-Sektion"
 
 # --- Ignore-Einträge: reason (>= 40 Zeichen) + zukünftiges expires -----------
-policy_out="$("$PY" - "$POLICY_FILE" "$TODAY" <<'PYEOF'
+policy_out="$("$PY" - "$POLICY_FILE" "$TODAY" "$LOCK_FILE" <<'PYEOF'
 import re
 import sys
 from datetime import datetime, timezone
 
 policy = open(sys.argv[1], encoding="utf-8").read()
 today = sys.argv[2]
+lock_path = sys.argv[3]
 
 entries = re.findall(r"^  (SNYK-[A-Z0-9-]+):\n((?:[ \t]+.*\n?)*)", policy, re.M)
 if not entries:
     print("❌ [snyk-policy-guard] kein Ignore-Eintrag (SNYK-*) in der Policy", file=sys.stderr)
     sys.exit(1)
+
+# Fix-Versionen je Gem, belegt aus der jeweiligen Advisory. Ein Ruby-Ignore
+# ohne Eintrag hier ist nicht prüfbar und meldet das laut — kein stilles Grün.
+RUBY_FIX = {"rubyzip": (3, 4, 0)}
+
+
+def vtuple(raw):
+    m = re.match(r"(\d+(?:\.\d+)*)", raw)
+    if not m:
+        return None
+    parts = [int(x) for x in m.group(1).split(".")]
+    while len(parts) < 3:
+        parts.append(0)
+    return tuple(parts[:3])
+
+
+try:
+    lock = open(lock_path, encoding="utf-8").read()
+except OSError:
+    print(
+        f"❌ [snyk-policy-guard] {lock_path} fehlt — Fix-Status der Ignore nicht prüfbar",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+# Gemfile.lock führt die aufgelösten Versionen als '    name (version)'.
+resolved = {}
+for line in lock.splitlines():
+    m = re.match(r"^    ([A-Za-z0-9_.-]+) \(([^)]+)\)$", line)
+    if m:
+        resolved[m.group(1)] = m.group(2)
 
 def parse_date(raw):
     raw = raw.strip().strip("'\"")
@@ -135,66 +162,19 @@ for sid, body in entries:
     if exp <= now:
         print(f"❌ [snyk-policy-guard] Ignore {sid}: expires {exp.date()} ist abgelaufen (heute: {now.date()}) — Eintrag neu bewerten und erneuern oder entfernen", file=sys.stderr)
         sys.exit(1)
-print("policy-ok")
-PYEOF
-)" || exit 1
 
-# --- Fix-Status: ist der Fix im Lock längst installiert? ---------------------
-# Snyk-Ignore nennen keine Fix-Version. Für Ruby-Gems leiten wir den Namen aus
-# der Advisory-ID ab (SNYK-RUBY-RUBYZIP-19666145 → rubyzip) und vergleichen die
-# in Gemfile.lock aufgelöste Version mit der Fix-Version aus RUBY_FIX. Anlass:
-# der rubyzip-Ignore blieb bis 2026-12-10 in der Policy, obwohl das Lock seit
-# fastlane 2.240.1 'rubyzip 3.7.0' auflöste. Gem ohne Eintrag in RUBY_FIX oder
-# ohne Lock-Zeile wird gewarnt (nicht prüfbar) — nie stillschweigend grün.
-LOCK_FILE="${SNYK_GEMFILE_LOCK:-Gemfile.lock}"
-"$PY" - "$POLICY_FILE" "$LOCK_FILE" <<'PYEOF'
-import re
-import sys
-
-policy = open(sys.argv[1], encoding="utf-8").read()
-lock_path = sys.argv[2]
-ignore_ids = re.findall(r"^  (SNYK-[A-Z0-9-]+):", policy, re.M)
-
-# Fix-Versionen je Gem, belegt aus der jeweiligen Advisory. Ein neuer
-# Ruby-Ignore ohne Eintrag hier ist nicht prüfbar und meldet das laut.
-RUBY_FIX = {"rubyzip": (3, 4, 0)}
-
-
-def vtuple(raw):
-    m = re.match(r"(\d+(?:\.\d+)*)", raw)
-    if not m:
-        return None
-    parts = [int(x) for x in m.group(1).split(".")]
-    while len(parts) < 3:
-        parts.append(0)
-    return tuple(parts[:3])
-
-
-try:
-    lock = open(lock_path, encoding="utf-8").read()
-except OSError:
-    lock = ""
-
-# Gemfile.lock führt die aufgelösten Versionen als '    name (version)'.
-resolved = {}
-for line in lock.splitlines():
-    m = re.match(r"^    ([A-Za-z0-9_.-]+) \(([^)]+)\)$", line)
-    if m:
-        resolved[m.group(1)] = m.group(2)
-
-for sid in ignore_ids:
     if not sid.startswith("SNYK-RUBY-"):
         continue
     gem = re.sub(r"-\d+$", "", sid[len("SNYK-RUBY-"):]).lower()
     if gem not in RUBY_FIX:
-        print(f"::warning::[snyk-policy] Ignore {sid}: für '{gem}' ist keine Fix-Version hinterlegt — Fix-Status ungeprüft")
+        print(f"::warning::[snyk-policy] Ignore {sid}: für '{gem}' ist keine Fix-Version hinterlegt — Fix-Status ungeprüft", file=sys.stderr)
         continue
     if gem not in resolved:
-        print(f"::warning::[snyk-policy] Ignore {sid}: '{gem}' steht nicht in {lock_path} — Fix-Status ungeprüft")
+        print(f"::warning::[snyk-policy] Ignore {sid}: '{gem}' steht nicht in {lock_path} — Fix-Status ungeprüft", file=sys.stderr)
         continue
     current = vtuple(resolved[gem])
     if current is None:
-        print(f"::warning::[snyk-policy] Ignore {sid}: Version '{resolved[gem]}' ist nicht parsbar")
+        print(f"::warning::[snyk-policy] Ignore {sid}: Version '{resolved[gem]}' ist nicht parsbar", file=sys.stderr)
         continue
     if current >= RUBY_FIX[gem]:
         fix = ".".join(str(x) for x in RUBY_FIX[gem])
@@ -205,7 +185,10 @@ for sid in ignore_ids:
             file=sys.stderr,
         )
         sys.exit(1)
+
+print("policy-ok")
 PYEOF
+)" || exit 1
 
 # --- Workflow-Verdrahtung: --policy-path an test UND monitor ----------------
 [ -s "$WORKFLOW_FILE" ] || fail "Snyk-Workflow $WORKFLOW_FILE fehlt oder ist leer"
@@ -213,29 +196,5 @@ grep -Fq -- '--policy-path="$GITHUB_WORKSPACE/.snyk"' "$WORKFLOW_FILE" \
   || fail 'security-snyk.yml übergibt die Policy nicht (--policy-path="$GITHUB_WORKSPACE/.snyk") — der Ignore wäre wirkungslos'
 policy_refs="$(grep -cF -- '--policy-path="$GITHUB_WORKSPACE/.snyk"' "$WORKFLOW_FILE")"
 [ "$policy_refs" -ge 2 ] || fail "Policy wird nur ${policy_refs}× referenziert — test UND monitor brauchen --policy-path"
-
-# --- Online-Check: Ist die Sperre bei fastlane noch nötig? -------------------
-if [ -z "$SKIP_NET" ] && [ -z "${FASTLANE_LOCKED:-}" ]; then
-  FASTLANE_URL="${FASTLANE_URL:-https://rubygems.org/api/v2/rubygems/fastlane/versions/latest.json}"
-  latest_json="$(curl -sfL --max-time 20 "$FASTLANE_URL" 2>/dev/null || printf '')"
-else
-  latest_json="${FASTLANE_LOCKED:-}"
-fi
-
-if [ -n "$latest_json" ]; then
-  constraint="$("$PY" - "$latest_json" <<'PYEOF'
-import json, sys
-try:
-    d = json.loads(sys.argv[1])
-    deps = (d.get('dependencies') or {}).get('runtime') or []
-    print(next((x.get('requirements', '') for x in deps if 'rubyzip' in str(x.get('name', ''))), ''))
-except Exception:
-    print('')
-PYEOF
-)" 2>/dev/null || constraint=""
-  if printf '%s' "$constraint" | grep -qE '(>=|~>)[[:space:]]*3\.'; then
-    warn "fastlane erlaubt jetzt rubyzip 3.x ('$constraint') — Snyk-Ignore SNYK-RUBY-RUBYZIP-19666145 entfernen, Gemfile aktualisieren und bündeln!"
-  fi
-fi
 
 echo "✅ [snyk-policy-guard] Policy, Expiry und Workflow-Verdrahtung sind konsistent."

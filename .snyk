@@ -1,7 +1,8 @@
 # Snyk-Policy: dokumentierte Ignorierungen für nicht behebbare Fundstellen.
 # Format: https://docs.snyk.io/scan-fix-and-prevent/prevent/policies/the-.snyk-file
 # Der Guard scripts/check_snyk_policy.sh (Teil des Pre-Push-Gates) erzwingt für
-# JEDEN Eintrag: reason (min. 40 Zeichen), zukünftiges expires-Datum und die
+# JEDEN Eintrag: reason (min. 40 Zeichen), zukünftiges expires-Datum, den
+# Fix-Status gegen Gemfile.lock und die
 # --policy-path-Verdrahtung in security-snyk.yml (test + monitor).
 version: v1.25.1
 ignore:

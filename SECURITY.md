@@ -103,10 +103,9 @@ Absicherung gegen Verrottung durch `scripts/check_snyk_policy.sh` (Teil des Pre-
 2. Abgelaufene Einträge brechen das Gate — bewusste Reassess-Pflicht.
 3. Fehlende `--policy-path`-Verdrahtung (test ODER monitor) bricht das Gate.
 4. `patch:`-Direktiven sind verboten (nicht committbare Artefakte).
-5. Advisory: lockert fastlane den rubyzip-Constraint auf 3.x, wird beim Gate gewarnt — dann Ignore entfernen, `bundle update rubyzip`, Push und Ignore-Eintrag löschen.
-6. Fix-Status: Löst ein Ruby-Gem, dessen Name aus der Advisory-ID folgt (`SNYK-RUBY-RUBYZIP…` → `rubyzip`), in `Gemfile.lock` bereits eine Version ab dem Fix auf, bricht das Gate — der Eintrag schützt dann nichts mehr. Ein Gem ohne hinterlegte Fix-Version oder ohne Lock-Zeile wird gewarnt, damit die Lücke sichtbar bleibt. Anlass: der rubyzip-Ignore blieb bis 2026-12-12 in der Policy, obwohl `fastlane 2.240.1` längst `rubyzip 3.7.0` auflöste (Fix ab 3.4.0) — Punkt 5 allein griff nicht, weil die Online-Rubygems-Prüfung nur den Constraint liest und im CI übersprungen wird.
+5. Fix-Status: Löst ein Ruby-Gem, dessen Name aus der Advisory-ID folgt (`SNYK-RUBY-RUBYZIP…` → `rubyzip`), in `Gemfile.lock` bereits eine Version ab dem Fix auf, bricht das Gate — der Eintrag schützt dann nichts mehr. Ein Gem ohne hinterlegte Fix-Version oder ohne Lock-Zeile wird gewarnt; eine fehlende Lock-Datei bricht ab, damit ein falscher Pfad nicht wie ein geprüfter Status aussieht. Anlass: der rubyzip-Ignore blieb bis 2026-12-12 in der Policy, obwohl `fastlane 2.240.1` längst `rubyzip 3.7.0` auflöste (Fix ab 3.4.0). Der frühere Online-Check (rubygems-Abfrage nach dem fastlane-Constraint) ist am selben Tag entfallen: ohne rubyzip-Ignore gibt es nichts mehr zu warnen, und er kostete jedem Gate-Lauf eine Netzabfrage.
 
-Selbsttest: `scripts/test_snyk_policy.sh` (17 Szenarien, offline).
+Selbsttest: `scripts/test_snyk_policy.sh` (15 Szenarien, offline).
 
 ### Suppressions-Register
 
