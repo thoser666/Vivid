@@ -3160,7 +3160,6 @@ class StreamingEngine @Inject constructor(
     private fun attachPreviewIfRunning() {
         updateSceneRenderClock()
         val request = previewRequest ?: return
-        val composed = _sceneComposition.value != null
         val gl = activeGlInterface()
         if (gl?.isRunning == true) {
             if (glPreviewSurface !== request.surface || glPreviewOwner !== gl) {
@@ -3174,16 +3173,33 @@ class StreamingEngine @Inject constructor(
                 glPreviewOwner = gl
             }
             gl.setPreviewResolution(request.width, request.height)
-            if (composed) {
-                // The compositor output is already axis-aligned; swapping portrait axes stretches it.
-                val output = gl.encoderSize
-                gl.setPreviewIsPortrait(output.y > output.x)
-                gl.setPreviewRotation(0)
-                gl.setAspectRatioMode(AspectRatioMode.Adjust)
+            // Nur die Szenen-Session rendert die Komposition. Ein Legacy-Transport
+            // (Kamera, Datei, …) mit gespeicherter Szene zeichnet zwar deren Ebenen,
+            // behält aber die Achsen seiner eigenen Encoder-Ausgabe.
+            val composition = sceneSession?.takeIf { it.gl === gl }?.let { _sceneComposition.value }
+            if (composition != null) {
+                configureComposedPreviewOrientation(gl, composition)
             } else {
                 configureLegacyPreviewOrientation(gl, request)
             }
         }
+    }
+
+    /**
+     * Achsen der komponierten Vorschau kommen aus der Leinwand, nicht aus dem Encoder.
+     *
+     * RootEncoder liest `isPortrait` als Achsenwechsel der gezeichneten Ausgabe. Der
+     * Compositor füllt seine Ausgabe mit der Leinwand aus [SceneComposition.canvasWidth]
+     * und [SceneComposition.canvasHeight] — deren Achsen sind die Achsen des Bildes.
+     * `encoderSize` beschreibt dagegen den Encoder: vor dem ersten `prepareVideo` steht
+     * dort 0×0, und eine erzwungene Ausgabe-Orientierung dreht das Format gegen die
+     * Leinwand. Eine Vorschau, die daraus ihr `isPortrait` ableitet, vertauscht ein
+     * bereits achsenrichtiges Bild und verzerrt die Szene im Viewport.
+     */
+    private fun configureComposedPreviewOrientation(gl: GlStreamInterface, composition: SceneComposition) {
+        gl.setPreviewIsPortrait(composition.canvasHeight > composition.canvasWidth)
+        gl.setPreviewRotation(0)
+        gl.setAspectRatioMode(AspectRatioMode.Adjust)
     }
 
     private fun configureLegacyPreviewOrientation(gl: GlStreamInterface, request: PreviewRequest) {
