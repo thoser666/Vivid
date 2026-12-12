@@ -20,6 +20,9 @@
 #                                 retryt (voller Output statt 500-Zeichen-Tail),
 #                                 dauerhafter Ausfall scheitert nach MAX_ATTEMPTS,
 #                                 deterministischer Fehler sofort
+#   T11 Probe-Verzeichnis        → gradlew wird über das Repo-Wurzelverzeichnis
+#                                 gefunden, nicht über Dir.pwd (fastlane führt
+#                                 Lanes in fastlane/ aus)
 #
 # Läuft im CI (release-pipeline.yml, Job "Self-Test Build-Retry (Hardening)")
 # und lokal: bash scripts/test_build_retry.sh  (Exit 0 = grün)
@@ -30,7 +33,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR/.." || exit 1
 
-echo "▶ [test_build_retry] Szenarien T1–T10 gegen fastlane/build_retry.rb"
+echo "▶ [test_build_retry] Szenarien T1–T11 gegen fastlane/build_retry.rb"
 
 RUBY_SCRIPT=$(cat <<'RUBY'
 require File.expand_path("fastlane/build_retry", Dir.pwd)
@@ -123,7 +126,10 @@ sample_msgs = {
   /was not found in any of the following sources/i =>
     "FAILURE: Build failed with an exception.\n* What went wrong:\n" \
     "Plugin [id: 'org.jetbrains.kotlin.jvm', version: '2.4.21', apply: false] " \
-    "was not found in any of the following sources:\n- Gradle Core Plugins"
+    "was not found in any of the following sources:\n- Gradle Core Plugins",
+  /Received status code 429|Too Many Requests/i =>
+    "> Could not GET 'https://repo.maven.apache.org/maven2/com/google/devtools/ksp/…'\n" \
+    "> Received status code 429 from server: Too Many Requests"
 }
 mismatch = sample_msgs.reject { |re, msg| BuildRetry.transient_error?(msg) }
 check.call("T4 alle Muster klassifizieren ihre Beispielmeldung als transient", mismatch.empty?)
@@ -186,6 +192,15 @@ rescue BuildRetry::GradleProbeError => e
 end
 check.call("T10 deterministischer Fehler: genau 1 Versuch", probe_attempts == 1)
 check.call("T10 Exception weitergereicht", t10_seen)
+
+# T11: die Probe findet gradlew unabhängig vom Arbeitsverzeichnis. fastlane
+# führt Lanes in `fastlane/` aus — `Dir.pwd` zeigt dort auf das falsche Verzeichnis
+# (Run 48986587337: Errno::ENOENT auf .../fastlane/gradlew).
+repo_root = Dir.pwd
+probe_root = nil
+Dir.chdir("fastlane") { probe_root = BuildRetry.repo_root }
+check.call("T11 Probe nutzt das Repo-Wurzelverzeichnis (cwd-unabhängig)", probe_root == repo_root)
+check.call("T11 Repo-Wurzel enthält gradlew", File.exist?(File.join(BuildRetry.repo_root, "gradlew")))
 
 exit(failures.zero? ? 0 : 1)
 RUBY
