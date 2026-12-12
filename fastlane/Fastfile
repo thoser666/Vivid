@@ -120,10 +120,13 @@ platform :android do
   lane :build_release do
     # Retry-Härtung gegen transiente Netz-/API-Fehler (z. B. Sentry-Mapping-Upload
     # im Build, Dependency-Downloads) — siehe fastlane/build_retry.rb.
+    # Ohne --stacktrace: fastlane hängt nur die letzten 500 Zeichen an die
+    # Exception, Frames verdecken die Ursache (siehe fastlane/build_retry.rb).
+    BuildRetry.gradle_probe
     BuildRetry.with_gradle_retry("Release-Build (assembleRelease)") do
       gradle(
         task: "assembleRelease",
-        flags: "--stacktrace --no-daemon"
+        flags: "--no-daemon"
       )
     end
   end
@@ -340,10 +343,13 @@ platform :android do
     # Cache macht den Retry günstig: nur der fehlgeschlagene Task läuft erneut.
     # Deterministische Fehler (Kompilierung, Keystore, Signatur) werden NICHT
     # retried — nichts wird maskiert, der Run bleibt bei echten Bugs rot.
+    # Probe zuerst: loest die Plugin-Marker mit vollem Output auf (fastlane
+    # kuerzt Exceptions auf 500 Zeichen, siehe build_retry.rb).
+    BuildRetry.gradle_probe
     BuildRetry.with_gradle_retry("Release-Build (assembleRelease)") do
       gradle(
         task: "assembleRelease",
-        flags: "--stacktrace --no-daemon",
+        flags: "--no-daemon",
         properties: {
           "versionName" => version_name,
           "versionCode" => version_code
@@ -386,7 +392,7 @@ platform :android do
       BuildRetry.with_gradle_retry("FOSS-Build (assembleFossRelease)") do
         gradle(
           task: "assembleFossRelease",
-          flags: "--stacktrace --no-daemon",
+          flags: "--no-daemon",
           properties: {
             "versionName" => version_name,
             "versionCode" => version_code
@@ -636,11 +642,15 @@ platform :android do
 
     UI.header "Step 3/6: Building AAB with UPLOAD key"
     # Gleiche Retry-Härtung wie release_github (Sentry-Upload im Build, transiente
-    # Netzfehler) — siehe fastlane/build_retry.rb.
+    # Netzfehler) — siehe fastlane/build_retry.rb. Die Probe loest die
+    # Plugin-Marker vorab auf: Run 48970062972 scheiterte hier nach 17 s an
+    # einem transienten Plugin-Aufloesungsfehler, den fastlane's 500-Zeichen-Tail
+    # der Exception nicht zeigte.
+    BuildRetry.gradle_probe
     BuildRetry.with_gradle_retry("Play-AAB-Build (bundleStandardPlayRelease)") do
       gradle(
         task: "bundleStandardPlayRelease",
-        flags: "--stacktrace --no-daemon",
+        flags: "--no-daemon",
         properties: {
           "versionName" => version_name,
           "versionCode" => version_code
