@@ -1,22 +1,50 @@
 package com.vivid.feature.streaming
 
-import android.os.Build
-import android.hardware.camera2.CameraManager
-import android.hardware.camera2.CameraCharacteristics
-import com.vivid.core.data.CameraMode
-import com.vivid.core.data.EncoderPreset
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicInteger
 import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.graphics.Rect
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.hardware.usb.UsbManager
+import android.media.MediaCodec
+import android.net.Uri
+import android.os.Build
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.Surface
+import android.view.View
+import android.view.WindowManager
+import androidx.annotation.StringRes
+import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
+import com.pedro.common.ConnectChecker
+import com.pedro.common.VideoCodec
+import com.pedro.encoder.input.video.Camera2ApiManager
+import com.pedro.encoder.input.video.CameraHelper
+import com.pedro.encoder.input.video.facedetector.Face
+import com.pedro.encoder.input.video.facedetector.FaceDetectorCallback
+import com.pedro.encoder.utils.gl.AspectRatioMode
+import com.pedro.library.base.Camera2Base
+import com.pedro.library.base.recording.RecordController
+import com.pedro.library.multiple.MultiCamera2
+import com.pedro.library.multiple.MultiType
+import com.pedro.library.util.AndroidMuxerRecordController
+import com.pedro.library.view.GlStreamInterface
+import com.vivid.core.data.AdaptiveBitrateConfig
+import com.vivid.core.data.AdaptiveBitrateController
+import com.vivid.core.data.AndroidEncoderCapabilities
+import com.vivid.core.data.CameraMode
+import com.vivid.core.data.EncoderCapabilities
+import com.vivid.core.data.EncoderPreset
+import com.vivid.core.data.PrivacyZone
+import com.vivid.core.data.ResolvedEncoderConfig
 import com.vivid.core.data.SceneComposition
 import com.vivid.core.data.SceneSourceType
+import com.vivid.core.data.VideoCodecPreference
 import com.vivid.feature.streaming.compositor.SceneProducerState
 import com.vivid.feature.streaming.compositor.SceneRenderState
 import com.vivid.feature.streaming.compositor.capture.SceneBitmapRegistry
@@ -24,58 +52,26 @@ import com.vivid.feature.streaming.compositor.capture.SceneProjectionRegistry
 import com.vivid.feature.streaming.compositor.capture.SceneUsbDevices
 import com.vivid.feature.streaming.compositor.gl.AndroidSceneTextureProvider
 import com.vivid.feature.streaming.compositor.gl.SceneCompositorFilterRender
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.graphics.Rect
 import com.vivid.feature.streaming.compositor.matchesSceneIdentity
-import android.net.Uri
-import androidx.core.net.toUri
-import androidx.core.content.ContextCompat
-import android.view.MotionEvent
-import android.view.Surface
-import android.view.View
-import android.view.WindowManager
-import java.io.File
-import com.pedro.common.ConnectChecker
-import com.pedro.library.base.Camera2Base
-import com.pedro.encoder.input.video.Camera2ApiManager
-import com.pedro.encoder.input.video.CameraHelper
-import com.pedro.encoder.input.video.facedetector.Face
-import com.pedro.encoder.input.video.facedetector.FaceDetectorCallback
-import com.pedro.encoder.utils.gl.AspectRatioMode
-import com.pedro.library.multiple.MultiCamera2
-import com.pedro.library.multiple.MultiType
-import com.pedro.common.VideoCodec
-import com.pedro.library.view.GlStreamInterface
-import android.media.MediaCodecInfo
-import android.media.MediaCodec
-import com.pedro.library.base.recording.RecordController
-import com.pedro.library.util.AndroidMuxerRecordController
-import android.media.MediaCodecList
-import android.media.MediaFormat
-import android.os.SystemClock
-import androidx.annotation.StringRes
-import com.vivid.core.data.AdaptiveBitrateConfig
-import com.vivid.core.data.AdaptiveBitrateController
-import com.vivid.core.data.PrivacyZone
-import com.vivid.core.data.ResolvedEncoderConfig
-import com.vivid.core.data.AndroidEncoderCapabilities
-import com.vivid.core.data.EncoderCapabilities
-import com.vivid.core.data.VideoCodecPreference
 import com.vivid.feature.streaming.source.DisplayFactory
 import com.vivid.feature.streaming.source.PlayerFactory
 import com.vivid.feature.streaming.source.ReplayVideoSource
 import com.vivid.feature.streaming.source.ScreenCaptureVideoSource
+import com.vivid.feature.streaming.source.UvcVideoSource
 import com.vivid.feature.streaming.source.VideoPlayerVideoSource
 import com.vivid.feature.streaming.source.VideoSourceKind
 import com.vivid.feature.streaming.source.VideoSourceRegistry
-import com.vivid.feature.streaming.source.UvcVideoSource
-
-import timber.log.Timber
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import timber.log.Timber
+import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -164,6 +160,7 @@ class StreamingEngine @Inject constructor(
     private var sceneSelectedCameraId: String? = null
     private var sceneVideoUri: Uri? = null
     private var sceneReplayFile: File? = null
+
     @Volatile private var legacyFileGeneration = 0L
     private var requestedSceneProjectionId: String? = null
     private var pendingSceneProjection: Pair<String, Intent>? = null
@@ -185,9 +182,17 @@ class StreamingEngine @Inject constructor(
         { id, profile, surface, failure ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val texture = requireNotNull(camera?.glInterface?.surfaceTexture)
-                HighSpeedGlBridge(context.getSystemService(CameraManager::class.java), id, profile, surface, failure,
-                    consumedTimestampNs = { texture.timestamp })
-            } else error("Experimental capture requires Android 10")
+                HighSpeedGlBridge(
+                    context.getSystemService(CameraManager::class.java),
+                    id,
+                    profile,
+                    surface,
+                    failure,
+                    consumedTimestampNs = { texture.timestamp },
+                )
+            } else {
+                error("Experimental capture requires Android 10")
+            }
         }
 
     fun canChangeCameraMode(): Boolean = !_cameraModeStatus.value.preparing &&
@@ -215,14 +220,20 @@ class StreamingEngine @Inject constructor(
             } catch (error: Exception) {
                 Timber.e(error, "Camera preparation/start failed")
                 runCatching { closeExperimentalCapture() }
-                runCatching { retireSceneSurfaces(); camera?.stopRecord() }
+                runCatching {
+                    retireSceneSurfaces()
+                    camera?.stopRecord()
+                }
                 runCatching { camera?.stopStream() }
                 failStream(ENCODER_PREPARATION_ERROR)
                 _cameraModeStatus.value = _cameraModeStatus.value.copy(notice = CameraModeNotice.CAPTURE_FAILED)
             } finally {
                 if (preparationGeneration != captureGeneration.get()) {
                     runCatching { closeExperimentalCapture() }
-                    runCatching { retireSceneSurfaces(); camera?.stopRecord() }
+                    runCatching {
+                        retireSceneSurfaces()
+                        camera?.stopRecord()
+                    }
                     runCatching { camera?.stopStream() }
                     _replayState.value = ReplayState.Idle
                     _streamingState.value = StreamingState.Idle
@@ -347,11 +358,15 @@ class StreamingEngine @Inject constructor(
     private val sceneUsbDevices by lazy { SceneUsbDevices(context) }
     private val _uvcVideoDevices = MutableStateFlow<List<UvcDeviceSnapshot>>(emptyList())
     val uvcVideoDevices: StateFlow<List<UvcDeviceSnapshot>> = _uvcVideoDevices.asStateFlow()
+
     @Volatile private var uvcReceiverRegistered = false
     private val uvcReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED ||
-                intent.action == UsbManager.ACTION_USB_DEVICE_DETACHED) updateUvcVideoDevices()
+                intent.action == UsbManager.ACTION_USB_DEVICE_DETACHED
+            ) {
+                updateUvcVideoDevices()
+            }
         }
     }
 
@@ -446,8 +461,11 @@ class StreamingEngine @Inject constructor(
             projections = sceneProjections,
             bitmaps = sceneBitmaps,
             legacyCameraId = {
-                if (sceneSession == null && activeSourceKind.value == VideoSourceKind.CAMERA)
-                    idlePreviewCamera?.getCurrentCameraId() ?: camera?.currentCameraId else null
+                if (sceneSession == null && activeSourceKind.value == VideoSourceKind.CAMERA) {
+                    idlePreviewCamera?.getCurrentCameraId() ?: camera?.currentCameraId
+                } else {
+                    null
+                }
             },
             privacyEnabled = { privacyComposer.privacyEnabled.value },
             publishStates = {
@@ -460,7 +478,12 @@ class StreamingEngine @Inject constructor(
             captureFrameRate = {
                 val streaming = _streamingState.value
                 if (streaming is StreamingState.Preparing || streaming is StreamingState.Streaming ||
-                    _replayState.value is ReplayState.Recording) _activeEncoder.value?.fps ?: 30 else 30
+                    _replayState.value is ReplayState.Recording
+                ) {
+                    _activeEncoder.value?.fps ?: 30
+                } else {
+                    30
+                }
             },
         )
         sceneTextures = textures
@@ -491,10 +514,14 @@ class StreamingEngine @Inject constructor(
         syncSceneFileAudio()
         refreshSceneCameraBinding(previousCameraId)
         sceneWidgets.update(composition?.sources.orEmpty())
-        sceneBitmaps.retainSources(composition?.sources?.filter { it.type == SceneSourceType.WIDGET }
-            ?.map { it.id }?.toSet().orEmpty())
-        sceneProjections.retainSources(composition?.sources?.filter { it.type == SceneSourceType.SCREEN_CAPTURE }
-            ?.map { it.id }?.toSet().orEmpty())
+        sceneBitmaps.retainSources(
+            composition?.sources?.filter { it.type == SceneSourceType.WIDGET }
+                ?.map { it.id }?.toSet().orEmpty(),
+        )
+        sceneProjections.retainSources(
+            composition?.sources?.filter { it.type == SceneSourceType.SCREEN_CAPTURE }
+                ?.map { it.id }?.toSet().orEmpty(),
+        )
         applySceneCompositionRender(previous, next, animate)
     }
 
@@ -530,7 +557,7 @@ class StreamingEngine @Inject constructor(
                 it.type == inputType && (
                     it.type != SceneSourceType.CAMERA ||
                         it.locator.isBlank() || it.locator == cameraId
-                )
+                    )
             }?.id
     }
 
@@ -574,15 +601,21 @@ class StreamingEngine @Inject constructor(
 
     private fun restartLegacyScenePreview(previous: SceneRenderState?, next: SceneRenderState?): Boolean {
         if (previous != null || next == null || idlePreviewCamera == null ||
-            camera?.isStreaming == true || camera?.isRecording == true) return false
+            camera?.isStreaming == true || camera?.isRecording == true
+        ) {
+            return false
+        }
         stopIdlePreview()
         startIdlePreviewIfReady()
         return true
     }
 
     val currentSceneCameraId: String?
-        get() = if (sceneSession != null) activeSceneCamera()?.getCurrentCameraId() ?: sceneSelectedCameraId
-            else idlePreviewCamera?.getCurrentCameraId() ?: camera?.currentCameraId
+        get() = if (sceneSession != null) {
+            activeSceneCamera()?.getCurrentCameraId() ?: sceneSelectedCameraId
+        } else {
+            idlePreviewCamera?.getCurrentCameraId() ?: camera?.currentCameraId
+        }
 
     /** Physical camera IDs are stable source locators; labels are resolved by the UI. */
     fun sceneCameraOptions(): List<Pair<String, Int>> {
@@ -590,16 +623,21 @@ class StreamingEngine @Inject constructor(
             ?: return emptyList()
         return runCatching {
             manager.cameraIdList.map { id ->
-                id to (manager.getCameraCharacteristics(id)
-                    .get(android.hardware.camera2.CameraCharacteristics.LENS_FACING) ?: -1)
+                id to (
+                    manager.getCameraCharacteristics(id)
+                        .get(android.hardware.camera2.CameraCharacteristics.LENS_FACING) ?: -1
+                    )
             }
         }.getOrDefault(emptyList())
     }
 
     fun scenePreviewSize(): Pair<Int, Int> {
         val size = activeGlInterface()?.encoderSize
-        return if (size != null && size.x > 0 && size.y > 0) size.x to size.y else
+        return if (size != null && size.x > 0 && size.y > 0) {
+            size.x to size.y
+        } else {
             (_sceneComposition.value?.canvasWidth ?: 720) to (_sceneComposition.value?.canvasHeight ?: 1280)
+        }
     }
 
     fun retrySceneSource(sourceId: String) { sceneTextures?.retry(sourceId) }
@@ -607,8 +645,9 @@ class StreamingEngine @Inject constructor(
     /** Permission handles are runtime-only and supplied after the normal Android consent flow. */
     fun grantSceneProjection(sourceId: String, projection: android.media.projection.MediaProjection): Boolean {
         if (_sceneComposition.value?.sources?.none {
-            it.id == sourceId && it.type == SceneSourceType.SCREEN_CAPTURE
-        } != false) {
+                it.id == sourceId && it.type == SceneSourceType.SCREEN_CAPTURE
+            } != false
+        ) {
             projection.stop()
             return false
         }
@@ -621,7 +660,10 @@ class StreamingEngine @Inject constructor(
         if (_sceneComposition.value?.sources?.none { it.id == sourceId && it.type == SceneSourceType.WIDGET } != false) {
             return false
         }
-        return try { sceneBitmaps.publish(sourceId, bitmap); true } catch (_: IllegalArgumentException) { false }
+        return try {
+            sceneBitmaps.publish(sourceId, bitmap)
+            true
+        } catch (_: IllegalArgumentException) { false }
     }
 
     private val privacyComposer = PrivacyComposer(
@@ -634,6 +676,7 @@ class StreamingEngine @Inject constructor(
     )
 
     @Volatile private var sceneCameraMirrored = false
+
     @Inject lateinit var sceneLayerHost: com.vivid.feature.streaming.scene.SceneLayerHost
 
     private fun retireSceneSurfaces() {
@@ -649,8 +692,10 @@ class StreamingEngine @Inject constructor(
         if (::sceneLayerHost.isInitialized && privacyComposer.sceneLayerFactory == null) {
             privacyComposer.sceneLayerFactory = { gl, hidden ->
                 val cameraLayer = gl === camera?.glInterface
-                sceneLayerHost.createFilter(hidden, { cameraLayer && sceneCameraMirrored },
-                    useLayoutBlackout = { _sceneComposition.value == null })
+                sceneLayerHost.createFilter(
+                    hidden, { cameraLayer && sceneCameraMirrored },
+                    useLayoutBlackout = { _sceneComposition.value == null },
+                )
             }
         }
     }
@@ -1212,7 +1257,6 @@ class StreamingEngine @Inject constructor(
 
     private fun outputEncoderCapabilities() = orientedEncoderCapabilities(encoderCapabilities, encoderRotationDegrees % 180 != 0)
 
-
     /**
      * Erstellt einen ConnectChecker für ein Stream-Ziel. Jeder Checker kennt
      * seinen Ziel-Index und aktualisiert nur den eigenen Eintrag in
@@ -1286,7 +1330,10 @@ class StreamingEngine @Inject constructor(
     }
 
     private fun stopTargetStream(index: Int) {
-        sceneSession?.let { it.stopTarget(index); return }
+        sceneSession?.let {
+            it.stopTarget(index)
+            return
+        }
         when (activeSourceKind.value) {
             VideoSourceKind.CAMERA -> camera?.stopStream(MultiType.RTMP, index)
             VideoSourceKind.SCREEN_CAPTURE -> screenCaptureSource?.stopStream(index)
@@ -1574,7 +1621,10 @@ class StreamingEngine @Inject constructor(
         requestedSceneProjectionId = null
         if (sourceId != null) {
             if (resultCode != android.app.Activity.RESULT_OK || data == null ||
-                _sceneComposition.value?.sources?.none { it.id == sourceId && it.type == SceneSourceType.SCREEN_CAPTURE } != false) return false
+                _sceneComposition.value?.sources?.none { it.id == sourceId && it.type == SceneSourceType.SCREEN_CAPTURE } != false
+            ) {
+                return false
+            }
             pendingSceneProjection = sourceId to data
             return true
         }
@@ -1682,7 +1732,6 @@ class StreamingEngine @Inject constructor(
                 if (_activeEncoder.value != null) _measuredEncoderFps.value = fps
             }
             initializeCameraControls()
-
         }
     }
 
@@ -1708,7 +1757,8 @@ class StreamingEngine @Inject constructor(
         cameraControlSettingsLoaded = true
         // DataStore may finish loading after the preview has already opened.
         if (savedZoom[isFrontCamera()] == null &&
-            (activeSceneCamera()?.isRunning == true || idlePreviewCamera?.isRunning == true || camera?.isStreaming == true || camera?.isRecording == true)) {
+            (activeSceneCamera()?.isRunning == true || idlePreviewCamera?.isRunning == true || camera?.isStreaming == true || camera?.isRecording == true)
+        ) {
             restoreCameraZoom()
         }
         applyFrontCameraMirror()
@@ -1719,20 +1769,32 @@ class StreamingEngine @Inject constructor(
 
     fun currentCameraZoom(): Float? = cameraControls?.getZoom()
 
-    fun cameraZoomRange(): ZoomRange? = if (experimentalCapture != null || _cameraModeStatus.value.preparing) null
-        else cameraControls?.getZoomRange()
+    fun cameraZoomRange(): ZoomRange? = if (experimentalCapture != null || _cameraModeStatus.value.preparing) {
+        null
+    } else {
+        cameraControls?.getZoomRange()
+    }
 
     fun supportedStabilizationModes(): Set<com.vivid.core.data.StabilizationMode> =
-        if (experimentalCapture != null || _cameraModeStatus.value.preparing) setOf(com.vivid.core.data.StabilizationMode.OFF)
-        else cameraControls?.supportedStabilizationModes().orEmpty()
+        if (experimentalCapture != null || _cameraModeStatus.value.preparing) {
+            setOf(com.vivid.core.data.StabilizationMode.OFF)
+        } else {
+            cameraControls?.supportedStabilizationModes().orEmpty()
+        }
 
-    private fun hasCameraInput(): Boolean = if (sceneSession != null) activeSceneCamera() != null
-        else activeSourceKind.value == VideoSourceKind.CAMERA
+    private fun hasCameraInput(): Boolean = if (sceneSession != null) {
+        activeSceneCamera() != null
+    } else {
+        activeSourceKind.value == VideoSourceKind.CAMERA
+    }
 
     /** Presets retain their exact value: an unsupported 0.5x must never silently become 1x. */
     fun applyZoomPreset(front: Boolean, value: Float): Boolean {
         if (!hasCameraInput() || front != isFrontCamera() ||
-            experimentalCapture != null || _cameraModeStatus.value.preparing) return false
+            experimentalCapture != null || _cameraModeStatus.value.preparing
+        ) {
+            return false
+        }
         val controls = cameraControls ?: return false
         val id = controls.getCurrentCameraId()
         val moved = zoomController.move(controls, value, cameraControlSettings.zoomSpeed) {
@@ -1806,8 +1868,13 @@ class StreamingEngine @Inject constructor(
         val changed = controller.toggle()
         if (changed) {
             _stabilizationEnabled.value = controller.isEnabled
-            cameraControlSettings = cameraControlSettings.copy(stabilization = if (controller.isEnabled)
-                com.vivid.core.data.StabilizationMode.STANDARD else com.vivid.core.data.StabilizationMode.OFF)
+            cameraControlSettings = cameraControlSettings.copy(
+                stabilization = if (controller.isEnabled) {
+                    com.vivid.core.data.StabilizationMode.STANDARD
+                } else {
+                    com.vivid.core.data.StabilizationMode.OFF
+                },
+            )
         }
         return changed
     }
@@ -1849,10 +1916,14 @@ class StreamingEngine @Inject constructor(
             val primary = primarySceneCamera() ?: return false
             val facing = sceneCameraOptions().firstOrNull { it.first == lensId }?.second ?: return false
             val graph = requireNotNull(_sceneComposition.value)
-            val type = if (facing == android.hardware.camera2.CameraCharacteristics.LENS_FACING_EXTERNAL)
-                SceneSourceType.UVC else SceneSourceType.CAMERA
+            val type = if (facing == android.hardware.camera2.CameraCharacteristics.LENS_FACING_EXTERNAL) {
+                SceneSourceType.UVC
+            } else {
+                SceneSourceType.CAMERA
+            }
             val replacement = com.vivid.feature.streaming.compositor.rebindSceneSourceLayers(
-                graph, primary.id, type, lensId, ::sceneCameraIdentity) ?: return false
+                graph, primary.id, type, lensId, ::sceneCameraIdentity,
+            ) ?: return false
             sceneSelectedCameraId = lensId
             setSceneComposition(replacement.graph, animate = false)
             _cameraSelectionVersion.value++
@@ -2016,7 +2087,10 @@ class StreamingEngine @Inject constructor(
     /** Wait for real settings/capabilities; an unopened Camera2 reports a fallback 1..1 range. */
     private fun restoreCameraZoom() {
         if (!cameraControlSettingsLoaded || experimentalCapture != null || _cameraModeStatus.value.preparing ||
-            idlePreviewCamera?.isRunning == false) return
+            idlePreviewCamera?.isRunning == false
+        ) {
+            return
+        }
         val controls = cameraControls ?: return
         val range = controls.getZoomRange() ?: return
         val front = isFrontCamera()
@@ -2096,21 +2170,31 @@ class StreamingEngine @Inject constructor(
         val configuration = previewVideoConfiguration
             ?: return if (portrait) 720 to 1280 else 1280 to 720
         val requested = configuration.requestedEncoder(encoderCapabilities)
-        val cam = camera ?: return if (portrait) requested.preset.height to requested.preset.width
-            else requested.preset.width to requested.preset.height
+        val cam = camera ?: return if (portrait) {
+            requested.preset.height to requested.preset.width
+        } else {
+            requested.preset.width to requested.preset.height
+        }
         val characteristics = idlePreviewCamera?.cameraCharacteristics ?: cam.cameraCharacteristics
         val experimental = if (configuration.usesExperimentalCapture) {
             runCatching { experimentalProfile(requested, characteristics)?.output }.getOrNull()
-        } else null
+        } else {
+            null
+        }
         val capture = if (idlePreviewCamera?.cameraCharacteristics != null) {
             AndroidCameraCaptureCapabilities(characteristics)
-        } else captureCapabilities(cam)
+        } else {
+            captureCapabilities(cam)
+        }
         val resolved = experimental ?: resolveCameraStreamProfileOrRequested(
             requested, configuration.autoFallback || configuration.usesExperimentalCapture, capture,
             orientedEncoderCapabilities(encoderCapabilities, portrait),
         )
-        return if (portrait) resolved.preset.height to resolved.preset.width
-            else resolved.preset.width to resolved.preset.height
+        return if (portrait) {
+            resolved.preset.height to resolved.preset.width
+        } else {
+            resolved.preset.width to resolved.preset.height
+        }
     }
 
     private fun resolveCameraStreamProfileOrRequested(
@@ -2312,10 +2396,14 @@ class StreamingEngine @Inject constructor(
         val request = previewRequest ?: return
         if (_cameraModeStatus.value.preparing || request.width <= 0 || request.height <= 0) return
         if (useSceneBackedIdlePreview && _sceneComposition.value == null && !legacyEncoding() &&
-            (activeSourceKind.value != VideoSourceKind.CAMERA || cameraInputPermissionGranted())) {
+            (activeSourceKind.value != VideoSourceKind.CAMERA || cameraInputPermissionGranted())
+        ) {
             setSceneComposition(fallbackSceneGraph(activeSourceKind.value), animate = false)
         }
-        if (sceneRouteRequested()) { startScenePreview(request); return }
+        if (sceneRouteRequested()) {
+            startScenePreview(request)
+            return
+        }
         if (!legacyIdlePreviewAllowed()) return
         // Layout-Maße dienen der Reattach-Erkennung; der Camera2-Buffer kann
         // eine andere, unterstützte Größe haben (z. B. 1088×1088 im Portrait).
@@ -2354,8 +2442,11 @@ class StreamingEngine @Inject constructor(
     }
 
     private fun openIdleCameraPreview(
-        request: PreviewRequest, portrait: Boolean, canvas: Pair<Int, Int>,
-        size: Pair<Int, Int>, selectedCameraId: String?,
+        request: PreviewRequest,
+        portrait: Boolean,
+        canvas: Pair<Int, Int>,
+        size: Pair<Int, Int>,
+        selectedCameraId: String?,
     ) {
         val gl = camera?.glInterface as? GlStreamInterface ?: return
         encoderRotationDegrees = if (portrait) 90 else 0
@@ -2491,7 +2582,10 @@ class StreamingEngine @Inject constructor(
             return
         }
 
-        if (sceneRouteRequested()) { startSceneStream(activeUrls); return }
+        if (sceneRouteRequested()) {
+            startSceneStream(activeUrls)
+            return
+        }
         when (activeSourceKind.value) {
             VideoSourceKind.SCREEN_CAPTURE -> startScreenCaptureStream(activeUrls)
             VideoSourceKind.VIDEO_PLAYER -> startLegacyVideoStream(activeUrls)
@@ -2518,7 +2612,9 @@ class StreamingEngine @Inject constructor(
             if (camera == null) return
             _streamingState.value = StreamingState.Preparing
             beginCameraPreparation { startCameraStream(activeUrls) }
-        } else startCameraStream(activeUrls)
+        } else {
+            startCameraStream(activeUrls)
+        }
     }
 
     private fun selectLegacyFileSource(source: com.vivid.feature.streaming.source.VideoSource) {
@@ -2535,7 +2631,10 @@ class StreamingEngine @Inject constructor(
         val source = ensureVideoPlayerSource() ?: return
         if (!source.isVideoSet) {
             val uri = sceneVideoUri
-            if (uri == null || !source.setVideo(uri)) { failLegacyFilePreparation(urls); return }
+            if (uri == null || !source.setVideo(uri)) {
+                failLegacyFilePreparation(urls)
+                return
+            }
         }
         selectLegacyFileSource(source)
         startSourceStream(source, urls, source::startStream)
@@ -2545,7 +2644,10 @@ class StreamingEngine @Inject constructor(
         val source = ensureReplaySource() ?: return
         if (!source.isVideoSet) {
             val file = sceneReplayFile
-            if (file == null || !source.setReplay(file)) { failLegacyFilePreparation(urls); return }
+            if (file == null || !source.setReplay(file)) {
+                failLegacyFilePreparation(urls)
+                return
+            }
         }
         selectLegacyFileSource(source)
         startSourceStream(source, urls, source::startStream)
@@ -2673,7 +2775,6 @@ class StreamingEngine @Inject constructor(
         } else {
             adaptiveController = null
         }
-
     }
 
     private fun prepareCameraVideo(cam: MultiCamera2): Boolean {
@@ -2682,8 +2783,11 @@ class StreamingEngine @Inject constructor(
         val generation = if (_cameraModeStatus.value.preparing) preparationGeneration else captureGeneration.get()
         if (generation != captureGeneration.get()) return false
         _cameraModeStatus.value = _cameraModeStatus.value.copy(applied = CameraMode.STANDARD, notice = null)
-        return if (requestedCameraMode == CameraMode.EXPERIMENTAL_60_FPS) prepareExperimentalOrFallback(cam, generation)
-            else prepareStandardCameraVideo(cam)
+        return if (requestedCameraMode == CameraMode.EXPERIMENTAL_60_FPS) {
+            prepareExperimentalOrFallback(cam, generation)
+        } else {
+            prepareStandardCameraVideo(cam)
+        }
     }
 
     private fun prepareStandardCameraVideo(cam: MultiCamera2): Boolean =
@@ -2789,7 +2893,9 @@ class StreamingEngine @Inject constructor(
         return prepareResolvedVideo(cam, resolved, codec)
     }
 
-    private fun prepareResolvedVideo(cam: Camera2Base, resolved: ResolvedEncoderConfig,
+    private fun prepareResolvedVideo(
+        cam: Camera2Base,
+        resolved: ResolvedEncoderConfig,
         codec: VideoCodec = when (resolved.codec) {
             VideoCodecPreference.H265 -> VideoCodec.H265
             VideoCodecPreference.AV1 -> VideoCodec.AV1
@@ -2847,11 +2953,20 @@ class StreamingEngine @Inject constructor(
             return
         }
         _bitrateDiagnostics.value = diagnostics
-        Timber.i("Video encoder=%s mode=%s CBR supported=%s target=%d kbps",
-            diagnostics.encoderName, diagnostics.mode, diagnostics.cbrSupported, diagnostics.targetKbps)
+        Timber.i(
+            "Video encoder=%s mode=%s CBR supported=%s target=%d kbps",
+            diagnostics.encoderName,
+            diagnostics.mode,
+            diagnostics.cbrSupported,
+            diagnostics.targetKbps,
+        )
         if (diagnostics.mode != EncoderBitrateMode.CBR) {
-            Timber.w("CBR unavailable: encoder=%s supportsCbr=%s uses %s — streaming continues",
-                diagnostics.encoderName, diagnostics.cbrSupported, diagnostics.mode)
+            Timber.w(
+                "CBR unavailable: encoder=%s supportsCbr=%s uses %s — streaming continues",
+                diagnostics.encoderName,
+                diagnostics.cbrSupported,
+                diagnostics.mode,
+            )
         }
     }
 
@@ -2866,7 +2981,9 @@ class StreamingEngine @Inject constructor(
             val cam = camera
             if (cam != null && (cam.isStreaming || cam.isRecording)) {
                 val overdue = keyframeController.onFrame(
-                    info.presentationTimeUs, info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0, timeSource(),
+                    info.presentationTimeUs,
+                    info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0,
+                    timeSource(),
                 )
                 _measuredKeyframeIntervalMs.value = keyframeController.measuredIntervalMs
                 if (overdue) {
@@ -2951,15 +3068,19 @@ class StreamingEngine @Inject constructor(
         if (gl?.isRunning == true) {
             if (glPreviewSurface !== request.surface || glPreviewOwner !== gl) {
                 glPreviewOwner?.deAttachPreview()
-                if (sceneSession != null) sceneSession?.startPreview(request.surface, request.width, request.height)
-                else gl.attachPreview(request.surface)
+                if (sceneSession != null) {
+                    sceneSession?.startPreview(request.surface, request.width, request.height)
+                } else {
+                    gl.attachPreview(request.surface)
+                }
                 glPreviewSurface = request.surface
                 glPreviewOwner = gl
             }
             gl.setPreviewResolution(request.width, request.height)
             if (composed) {
-                // Editor geometry refers to the complete FBO, including its canvas letterbox.
-                gl.setPreviewIsPortrait(false)
+                // The compositor output is already axis-aligned; swapping portrait axes stretches it.
+                val output = gl.encoderSize
+                gl.setPreviewIsPortrait(output.y > output.x)
                 gl.setPreviewRotation(0)
                 gl.setAspectRatioMode(AspectRatioMode.Adjust)
             } else {
@@ -2979,7 +3100,9 @@ class StreamingEngine @Inject constructor(
         }
         val inputHalfTurn = if (request.rotationDegrees >= 180) 180 else 0
         val external = externalCapture
-        if (external != null) external.setInputOrientation((encoderRotationDegrees + inputHalfTurn) % 360) else {
+        if (external != null) {
+            external.setInputOrientation((encoderRotationDegrees + inputHalfTurn) % 360)
+        } else {
             val inputRotation = if (encoderRotationDegrees == 0) 270 else encoderRotationDegrees - 90
             gl.setCameraOrientation((inputRotation + inputHalfTurn) % 360)
         }
@@ -3029,8 +3152,12 @@ class StreamingEngine @Inject constructor(
         val nextKbps = controller.onSample(measuredKbps) ?: return
         sceneSession?.setBitrateKbps(nextKbps) ?: cam?.setVideoBitrateOnFly(nextKbps * 1_000)
         _bitrateDiagnostics.value = _bitrateDiagnostics.value?.copy(targetKbps = nextKbps)
-        Timber.i("Adaptive bitrate: measured=%d kbps target=%d kbps mode=%s",
-            measuredKbps, nextKbps, _bitrateDiagnostics.value?.mode)
+        Timber.i(
+            "Adaptive bitrate: measured=%d kbps target=%d kbps mode=%s",
+            measuredKbps,
+            nextKbps,
+            _bitrateDiagnostics.value?.mode,
+        )
     }
     private fun updateSceneRenderClock() {
         val gl = activeGlInterface()
@@ -3061,8 +3188,11 @@ class StreamingEngine @Inject constructor(
         return cameras.firstOrNull { it.id == primaryId } ?: cameras.firstOrNull()
     }
 
-    private fun activeSceneCamera(): Camera2ApiManager? = if (sceneSession == null) null else
+    private fun activeSceneCamera(): Camera2ApiManager? = if (sceneSession == null) {
+        null
+    } else {
         primarySceneCamera()?.let { sceneTextures?.camera(it.id) }
+    }
 
     private data class SceneFileAudioKey(val sourceId: String?, val locator: String, val capture: Any?, val loop: Boolean)
     private var sceneFileAudioKey: SceneFileAudioKey? = null
@@ -3070,11 +3200,16 @@ class StreamingEngine @Inject constructor(
 
     private fun resolveSceneVideoPlayback(graph: SceneComposition): SceneComposition {
         val primaryId = graph.layers.firstOrNull { it.followsPrimaryInput }?.sourceId
-        val movieId = primaryId ?: if (activeSourceKind.value == VideoSourceKind.VIDEO_PLAYER)
-            graph.sources.firstOrNull { it.type == SceneSourceType.VIDEO && it.locator == sceneVideoUri?.toString() }?.id else null
-        return graph.copy(sources = graph.sources.map {
-            if (it.type == SceneSourceType.VIDEO && it.videoLoop == null) it.copy(videoLoop = it.id != movieId) else it
-        })
+        val movieId = primaryId ?: if (activeSourceKind.value == VideoSourceKind.VIDEO_PLAYER) {
+            graph.sources.firstOrNull { it.type == SceneSourceType.VIDEO && it.locator == sceneVideoUri?.toString() }?.id
+        } else {
+            null
+        }
+        return graph.copy(
+            sources = graph.sources.map {
+                if (it.type == SceneSourceType.VIDEO && it.videoLoop == null) it.copy(videoLoop = it.id != movieId) else it
+            },
+        )
     }
 
     private fun sceneVideoLooping(source: com.vivid.core.data.SceneSource): Boolean {
@@ -3092,7 +3227,8 @@ class StreamingEngine @Inject constructor(
             val key = sceneFileAudioKey
             val current = sceneTextures?.videoPlayback(sourceId)
             if (key?.sourceId == sourceId && key.capture === playback.identity &&
-                current?.identity === playback.identity && playback.cycle > sceneFileAudioCycle) {
+                current?.identity === playback.identity && playback.cycle > sceneFileAudioCycle
+            ) {
                 sceneFileAudioCycle = maxOf(playback.cycle, current.cycle)
                 sceneSession?.seekFileAudio(current.positionSeconds)
             }
@@ -3223,14 +3359,21 @@ class StreamingEngine @Inject constructor(
             sceneSession = session
             session.beforeGlStop = ::retireSceneSurfaces
             session.setRecordController(monitorKeyframes(AndroidMuxerRecordController()))
-            session.setFpsListener { fps -> dispatchSceneTask {
-                if (sceneSession === session) _measuredEncoderFps.value = fps
-            } }
+            session.setFpsListener { fps ->
+                dispatchSceneTask {
+                    if (sceneSession === session) _measuredEncoderFps.value = fps
+                }
+            }
             val graph = _sceneComposition.value ?: return@also
-            val resolved = graph.copy(sources = graph.sources.map { source ->
-                if (source.type == SceneSourceType.CAMERA && source.locator.isBlank())
-                    source.copy(locator = sceneSelectedCameraId.orEmpty()) else source
-            })
+            val resolved = graph.copy(
+                sources = graph.sources.map { source ->
+                    if (source.type == SceneSourceType.CAMERA && source.locator.isBlank()) {
+                        source.copy(locator = sceneSelectedCameraId.orEmpty())
+                    } else {
+                        source
+                    }
+                },
+            )
             _sceneComposition.value = resolved
             desiredSceneRender = SceneRenderState(resolved)
         }
@@ -3271,7 +3414,10 @@ class StreamingEngine @Inject constructor(
 
     private fun startScenePreview(request: PreviewRequest) {
         val session = ensureSceneSession()
-        if (session.isStreaming || session.isRecording) { attachPreviewIfRunning(); return }
+        if (session.isStreaming || session.isRecording) {
+            attachPreviewIfRunning()
+            return
+        }
         if (glPreviewOwner === session.gl && glPreviewSurface === request.surface && session.gl.isRunning) {
             session.gl.setForceRender(true, 30)
             attachPreviewIfRunning()
@@ -3299,10 +3445,20 @@ class StreamingEngine @Inject constructor(
         faceProducer.detach()
         resetKeyframeMonitoring()
         _bitrateDiagnostics.value = null
-        val requested = _encoderConfig.value ?: ResolvedEncoderConfig(VideoCodecPreference.H264,
-            com.vivid.core.data.EncoderPreset.HD30, false)
-        val profile = if (_encoderAutoFallback.value) com.vivid.core.data.resolveEncoderConfig(
-            requested.codec, requested.preset, encoderCapabilities, requested.fps) else requested
+        val requested = _encoderConfig.value ?: ResolvedEncoderConfig(
+            VideoCodecPreference.H264,
+            com.vivid.core.data.EncoderPreset.HD30, false,
+        )
+        val profile = if (_encoderAutoFallback.value) {
+            com.vivid.core.data.resolveEncoderConfig(
+                requested.codec,
+                requested.preset,
+                encoderCapabilities,
+                requested.fps,
+            )
+        } else {
+            requested
+        }
         _activeEncoder.value = null
         val portrait = requestedOutputOrientation?.let { it == com.vivid.core.data.AppOrientation.PORTRAIT }
             ?: (_sceneComposition.value?.let { it.canvasHeight > it.canvasWidth } ?: false)
@@ -3345,10 +3501,17 @@ class StreamingEngine @Inject constructor(
                 return false
             }
             val controller = sceneReplayController?.takeIf { sceneReplayAudio == includeAudio }
-                ?: ReplayController(replayStorage(context), object : ReplayRecorder {
-                    override fun start(file: File) = session.startRecording(file, includeAudio)
-                    override fun stop() = session.stopRecording()
-                }, _replayState).also { sceneReplayController = it; sceneReplayAudio = includeAudio }
+                ?: ReplayController(
+                    replayStorage(context),
+                    object : ReplayRecorder {
+                        override fun start(file: File) = session.startRecording(file, includeAudio)
+                        override fun stop() = session.stopRecording()
+                    },
+                    _replayState,
+                ).also {
+                    sceneReplayController = it
+                    sceneReplayAudio = includeAudio
+                }
             applyPrivacyZones()
             controller.start(nowMillis).also { started ->
                 if (started) attachPreviewIfRunning() else startIdlePreviewIfReady()
@@ -3366,12 +3529,20 @@ class StreamingEngine @Inject constructor(
         val locator = sceneSourceLocator(kind)
         val inputId = scenePrimarySourceId ?: sceneFileAudioKey?.sourceId
         val source = old?.sources?.firstOrNull { it.id == inputId && it.matchesSceneIdentity(type, locator, ::sceneCameraIdentity) }
-            ?: old?.sources?.firstOrNull { it.matchesSceneIdentity(type, locator, ::sceneCameraIdentity,
-                videoLoop = if (type == SceneSourceType.VIDEO) activeSourceKind.value == VideoSourceKind.REPLAY else null) }
+            ?: old?.sources?.firstOrNull {
+                it.matchesSceneIdentity(
+                    type, locator, ::sceneCameraIdentity,
+                    videoLoop = if (type == SceneSourceType.VIDEO) activeSourceKind.value == VideoSourceKind.REPLAY else null,
+                )
+            }
             ?: com.vivid.core.data.SceneSource("scene-default:$kind", type, locator)
-        return SceneComposition(canvasWidth = old?.canvasWidth ?: 1280, canvasHeight = old?.canvasHeight ?: 720,
-            sources = listOf(source), layers = listOf(com.vivid.core.data.SceneLayer("scene-default-layer", source.id, followsPrimaryInput = true)),
-            primaryInputConfigured = true)
+        return SceneComposition(
+            canvasWidth = old?.canvasWidth ?: 1280,
+            canvasHeight = old?.canvasHeight ?: 720,
+            sources = listOf(source),
+            layers = listOf(com.vivid.core.data.SceneLayer("scene-default-layer", source.id, followsPrimaryInput = true)),
+            primaryInputConfigured = true,
+        )
     }
 
     private fun sceneSourceType(kind: VideoSourceKind): SceneSourceType = when (kind) {
@@ -3407,9 +3578,11 @@ class StreamingEngine @Inject constructor(
         if (source.locator.isNotBlank()) return source.locator
         sceneTextures?.camera(source.id)?.getCurrentCameraId()?.takeIf { it.isNotBlank() }?.let { return it }
         val options = sceneCameraOptions()
-        val facing = if (source.type == SceneSourceType.UVC)
-            android.hardware.camera2.CameraCharacteristics.LENS_FACING_EXTERNAL else
+        val facing = if (source.type == SceneSourceType.UVC) {
+            android.hardware.camera2.CameraCharacteristics.LENS_FACING_EXTERNAL
+        } else {
             android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK
+        }
         return options.firstOrNull { it.second == facing }?.first
             ?: if (source.type == SceneSourceType.CAMERA) options.firstOrNull()?.first.orEmpty() else ""
     }
@@ -3417,12 +3590,16 @@ class StreamingEngine @Inject constructor(
     private var scenePrimarySourceId: String? = null
 
     private fun registerSceneSource(kind: VideoSourceKind) {
-        videoSourceRegistry.registerFactory(kind) { requested -> if (requested != kind) null else
-            object : com.vivid.feature.streaming.source.VideoSource {
-                override val kind = requested
-                override val isActive get() = sceneSession?.let { it.isStreaming || it.isRecording } == true
-                override fun start() = true
-                override fun stop() = true
+        videoSourceRegistry.registerFactory(kind) { requested ->
+            if (requested != kind) {
+                null
+            } else {
+                object : com.vivid.feature.streaming.source.VideoSource {
+                    override val kind = requested
+                    override val isActive get() = sceneSession?.let { it.isStreaming || it.isRecording } == true
+                    override fun start() = true
+                    override fun stop() = true
+                }
             }
         }
     }
@@ -3430,13 +3607,19 @@ class StreamingEngine @Inject constructor(
     private fun switchSceneBaseSource(kind: VideoSourceKind): Boolean {
         val oldKind = activeSourceKind.value
         if ((kind in listOf(VideoSourceKind.VIDEO_PLAYER, VideoSourceKind.REPLAY) || kind == VideoSourceKind.UVC) &&
-            sceneSourceLocator(kind).isBlank()) return false
+            sceneSourceLocator(kind).isBlank()
+        ) {
+            return false
+        }
         val graph = _sceneComposition.value ?: return false
-        val replacement = com.vivid.feature.streaming.compositor.replaceScenePrimarySource(graph, scenePrimarySourceId ?: desiredSceneRender?.inputSourceId,
+        val replacement = com.vivid.feature.streaming.compositor.replaceScenePrimarySource(
+            graph, scenePrimarySourceId ?: desiredSceneRender?.inputSourceId,
             sceneSourceType(oldKind), sceneSourceType(kind), sceneSourceLocator(kind), ::sceneCameraIdentity,
-            videoLoop = when (kind) { VideoSourceKind.VIDEO_PLAYER -> false; VideoSourceKind.REPLAY -> true; else -> null }) ?: return false
-        if (kind == VideoSourceKind.CAMERA) { if (!videoSourceRegistry.switchTo(kind)) return false }
-        else {
+            videoLoop = when (kind) { VideoSourceKind.VIDEO_PLAYER -> false
+                VideoSourceKind.REPLAY -> true
+                else -> null },
+        ) ?: return false
+        if (kind == VideoSourceKind.CAMERA) { if (!videoSourceRegistry.switchTo(kind)) return false } else {
             registerSceneSource(kind)
             if (!videoSourceRegistry.switchTo(kind)) return false
         }
@@ -3447,9 +3630,13 @@ class StreamingEngine @Inject constructor(
 
     private fun updateSceneBaseSource(kind: VideoSourceKind, oldKind: VideoSourceKind = kind): Boolean {
         val graph = _sceneComposition.value ?: return false
-        val replacement = com.vivid.feature.streaming.compositor.replaceScenePrimarySource(graph, scenePrimarySourceId ?: desiredSceneRender?.inputSourceId,
+        val replacement = com.vivid.feature.streaming.compositor.replaceScenePrimarySource(
+            graph, scenePrimarySourceId ?: desiredSceneRender?.inputSourceId,
             sceneSourceType(oldKind), sceneSourceType(kind), sceneSourceLocator(kind), ::sceneCameraIdentity,
-            videoLoop = when (kind) { VideoSourceKind.VIDEO_PLAYER -> false; VideoSourceKind.REPLAY -> true; else -> null }) ?: return false
+            videoLoop = when (kind) { VideoSourceKind.VIDEO_PLAYER -> false
+                VideoSourceKind.REPLAY -> true
+                else -> null },
+        ) ?: return false
         scenePrimarySourceId = replacement.sourceId
         setSceneComposition(replacement.graph, animate = false)
         return true
@@ -3476,7 +3663,6 @@ class StreamingEngine @Inject constructor(
             ?: error("Scene screen consent did not provide a projection")
         grantSceneProjection(pending.first, projection)
     }
-
 }
 
 /** Fehlertext von `Camera2ApiManager.onConfiguredFailed` (RootEncoder 2.7.5, #350). */
