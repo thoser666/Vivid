@@ -670,8 +670,21 @@ class StreamingEngine @Inject constructor(
         }.getOrDefault(emptyList())
     }
 
+    /**
+     * Seitenverhältnis der Vorschau: Szenen-Session aus der Leinwand, sonst aus dem Encoder.
+     *
+     * Bei einer laufenden Szenen-Session liefert die Leinwand das Format — derselbe Grund
+     * wie in [configureComposedPreviewOrientation]: `encoderSize` beschreibt den Encoder
+     * (0×0 vor dem ersten `prepareVideo`, danach das Stream-Format) und kann deshalb
+     * anders stehen als die Szene. Ohne Szenen-Session bleibt es beim Encoder-Format.
+     */
     fun scenePreviewSize(): Pair<Int, Int> {
-        val size = activeGlInterface()?.encoderSize
+        val gl = activeGlInterface()
+        val composition = sceneSession?.takeIf { it.gl === gl }?.let { _sceneComposition.value }
+        if (composition != null && composition.canvasWidth > 0 && composition.canvasHeight > 0) {
+            return composition.canvasWidth to composition.canvasHeight
+        }
+        val size = gl?.encoderSize
         return if (size != null && size.x > 0 && size.y > 0) {
             size.x to size.y
         } else {

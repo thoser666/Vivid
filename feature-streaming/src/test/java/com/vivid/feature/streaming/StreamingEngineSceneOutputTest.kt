@@ -258,6 +258,48 @@ class StreamingEngineSceneOutputTest {
     }
 
     /**
+     * `scenePreviewSize()` folgt derselben Regel wie die Achsen: Bei einer
+     * Szenen-Session liefert die Leinwand das Format.
+     *
+     * Während der Encoder läuft, meldet `encoderSize` das Stream-Format. Laufen
+     * Encoder-Format und Leinwand auseinander, muss die Vorschau der Leinwand
+     * folgen — sonst steht der Editor-Rahmen quer zum Bild.
+     *
+     * Mutationsnachweis: `scenePreviewSize()` wieder auf `gl.encoderSize` stellen
+     * ⇒ dieser Fall und die Gegenrichtung werden rot, die Legacy-Kontrolle bleibt grün.
+     */
+    @Test fun `portrait canvas wins over a landscape encoder output in the preview size`() {
+        val engine = engine()
+        engine.setSceneComposition(graph().copy(canvasWidth = 720, canvasHeight = 1280))
+        engine.startStream(listOf(SCENE_RTMP_ONE_LIVE))
+
+        sceneEncoderSize = testPoint(1920, 1080)
+
+        assertEquals(720 to 1280, engine.scenePreviewSize())
+    }
+
+    @Test fun `landscape canvas wins over a portrait encoder output in the preview size`() {
+        val engine = engine()
+        engine.setSceneComposition(graph().copy(canvasWidth = 1280, canvasHeight = 720))
+        engine.startStream(listOf(SCENE_RTMP_ONE_LIVE))
+
+        sceneEncoderSize = testPoint(720, 1280)
+
+        assertEquals(1280 to 720, engine.scenePreviewSize())
+    }
+
+    /** Negativkontrolle: ohne Szenen-Session bleibt das Encoder-Format die Quelle. */
+    @Test fun `without a scene session the preview size keeps the encoder format`() {
+        val engine = engine()
+        engine.initializeCamera()
+        every { camera.isStreaming } returns true
+        every { legacyGl.isRunning } returns true
+        every { legacyGl.encoderSize } returns testPoint(1080, 1920)
+
+        assertEquals(1080 to 1920, engine.scenePreviewSize())
+    }
+
+    /**
      * Attach-Aufrufstelle: ein zweites `attachPreview` auf dieselbe Surface. Die
      * Session läuft schon, `startScenePreview` kehrt früh zurück und die Achsen
      * dürfen trotzdem nicht aus dem inzwischen gesetzten Encoder-Format kommen.
