@@ -246,6 +246,14 @@ jobs:
       - name: Check parity log
         run: bash scripts/check_parity_log.sh --check-exists
 
+      # Squash-Repoint: die Automatik (automation-parity-repoint.yml) schreibt
+      # Waisen-Zeilen nach einem Squash-Merge auf den Squash-Commit um. Der
+      # Selbsttest belegt das offline in Sandbox-Repos (S1–S8, Mutationen
+      # M1/M2) — inklusive der Grenze, dass ohne eindeutigen Kandidaten NICHTS
+      # geraten wird.
+      - name: Test parity squash repoint
+        run: bash scripts/test_repoint_parity_log.sh
+
       # Bot-Befehls-Doku-Guard: jeder kanonische Befehl aus BotCommandProcessor
       # (Source of Truth) muss in der Quick-Reference aller drei Handbuch-
       # sprachen (DE/EN/FR) stehen — verhindert, dass neue Bot-Befehle an der
