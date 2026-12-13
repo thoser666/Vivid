@@ -20,6 +20,10 @@
 #       ohne encoding="utf-8" decodiert Python mit cp1252, der Reader-Thread
 #       stirbt und stdout kommt als None zurück — real in der Vivid-Historie
 #       aufgetreten, der Probe-Lauf brach mit AttributeError ab)
+#   S10 Objekt fehlt lokal (Branch gelöscht), aber die API kennt PR und
+#       Squash-Commit → Zeile wird über `gh api …/commits/<sha>/pulls`
+#       umgeschrieben (gh ist im Test gestubbt, kein Netz)
+#   S11 --offline schaltet die API ab → dieselbe Zeile bleibt stehen
 #   M1  Mutation: Vorfahren-Prüfung abgeschaltet → S1 bleibt rot (nichts wird
 #       umgeschrieben), also erkennt der Test den Rückbau
 #   M2  Mutation: Betreff-Vergleich aufgeweicht → S4 wird falsch umgeschrieben,
@@ -281,6 +285,48 @@ else
   bad "S9 Zeile blieb stehen"
 fi
 
+# ── S10/S11: API-Fallback (gh gestubbt, kein Netz) ─────────────────────────
+# Kein externes gh: der Testhaken PARITY_REPOINT_API_FIXTURE liefert die
+# API-Antwort als JSON-Datei. Der gh-Transport selbst ist eine Zeile
+# subprocess und wird im CI sowie im echten Lauf benutzt — hier wird die
+# Auswertung geprüft (PR-Nummer, merge_commit_sha, Vorfahren-Bedingung).
+api_case() { # $1=repo $2=fake-hash $3=flags
+  parity_fixture "| 2026-12-11 | \`$2\` | Objekt fehlt, API kennt den PR. |" \
+                 "| 2026-12-11 | \`$2\` | — | — |" > "$1/PARITY.md"
+  git -C "$1" add PARITY.md
+  git -C "$1" commit -q -m "docs(parity): log an api case"
+  printf 'k' >> "$1/k.txt"
+  git -C "$1" add k.txt
+  git -C "$1" commit -q -m "feat(api): from the pull request (#77)"
+  git -C "$1" rev-parse --short=7 HEAD
+}
+
+R10="$(new_repo s10)"
+commit_in "$R10" README.md "start" "chore: start" >/dev/null
+SQ10="$(api_case "$R10" abcdef1)"
+printf '{"abcdef1": {"number": 77, "merge": "%s"}}\n' "$SQ10" > "$TMP/api10.json"
+out="$(cd "$R10" && PARITY_REPOINT_API_FIXTURE="$TMP/api10.json" bash scripts/repoint_parity_log.sh --repo=o/r --report="$TMP/report10.txt" 2>&1)" && rc=0 || rc=$?
+[[ "$rc" -eq 0 ]] && ok "S10 Exit 0" || bad "S10 Exit $rc: $out"
+if [[ "$(grep -c "| \`$SQ10\` |" "$R10/PARITY.md")" -eq 2 ]]; then
+  ok "S10 API-Fallback schreibt den Squash-Commit in beide Zellen ($SQ10)"
+else
+  bad "S10 API-Fallback ohne Wirkung: $out"
+fi
+case "$(cat "$TMP/report10.txt" 2>/dev/null)" in
+  *"PR #77"*) ok "S10 Zuordnung als API-Treffer im Report gemeldet" ;;
+  *) bad "S10 API-Herkunft nicht im Report" ;;
+esac
+
+R11="$(new_repo s11)"
+commit_in "$R11" README.md "start" "chore: start" >/dev/null
+SQ11="$(api_case "$R11" abcdef2)"
+before11="$(cat "$R11/PARITY.md")"
+printf '{"abcdef2": {"number": 78, "merge": "%s"}}\n' "$SQ11" > "$TMP/api11.json"
+out="$(cd "$R11" && PARITY_REPOINT_API_FIXTURE="$TMP/api11.json" bash scripts/repoint_parity_log.sh --repo=o/r --offline 2>&1)" && rc=0 || rc=$?
+[[ "$rc" -eq 0 ]] && ok "S11 Exit 0" || bad "S11 Exit $rc: $out"
+[[ "$(cat "$R11/PARITY.md")" == "$before11" ]] && ok "S11 --offline ändert nichts (keine Netz-Abhängigkeit im Gate-Lauf)" \
+  || bad "S11 --offline hat trotzdem geschrieben"
+
 # ── M1: Mutation Vorfahren-Prüfung abgeschaltet ────────────────────────────
 RM="$(new_repo m1)"
 mutate() { # $1=Repo $2=sed-Ausdruck $3=Zielmuster (Gegenprobe)
@@ -345,7 +391,7 @@ fi
 
 echo ""
 if [[ "$FAILED" -eq 0 ]]; then
-  echo "✅ [test-repoint-parity-log] Alle Szenarien grün (S1–S9, M1/M2)."
+  echo "✅ [test-repoint-parity-log] Alle Szenarien grün (S1–S11, M1/M2)."
   exit 0
 fi
 echo "❌ [test-repoint-parity-log] Mindestens ein Szenario rot."

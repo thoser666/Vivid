@@ -14,6 +14,10 @@
 #      - stark: Betreff des Kandidaten ist `<Waise-Betreff> (#<PR>)` (Squash-Titel).
 #      - schwach: der Waise-Betreff steht als Zeile im Commit-Text (Squash-Body
 #        listet bei Mehrfach-Commits die Betreffzeilen; auch Merge-Commits).
+#      - API-Fallback (gh): `commits/<hash>/pulls` → PR → `merge_commit_sha`,
+#        sofern dieser Commit ein Vorfahre der Basis ist. Das ist der Regelfall
+#        auf GitHub: mit dem Branch ist auch das Commit-Objekt weg (erster
+#        Live-Lauf 13.12.2026: „Objekt fehlt lokal“).
 #      Genau ein Treffer → umschreiben. Kein oder mehrere Treffer → nicht raten,
 #      Zeile bleibt stehen und wird gemeldet.
 #   3. Die Commit-Zelle in Log UND Zuordnungstabelle auf den Squash-Commit
@@ -31,6 +35,9 @@
 #          --strict    Exit 1, wenn eine Waise nicht zugeordnet werden kann
 #          --base      Basis-Ref (Default: origin/develop, sonst develop)
 #          --report    Mapping `alt -> neu` in eine Datei schreiben (PR-Text)
+#          --repo      owner/name für die API (Default: GITHUB_REPOSITORY,
+#                      sonst aus dem origin-Remote)
+#          --offline   keine API-Abfrage (nur Git-Historie)
 #
 # Exit: 0 = keine Waisen mehr / alle umgeschrieben (offene Waisen nur mit
 #          Warnung, sofern nicht --strict), 1 = --strict und offene Waisen,
@@ -43,23 +50,29 @@ DRY_RUN=0
 STRICT=0
 BASE=""
 REPORT=""
+REPO=""
+OFFLINE=0
 FILE="PARITY.md"
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY_RUN=1 ;;
     --strict) STRICT=1 ;;
+    --offline) OFFLINE=1 ;;
     --base=*) BASE="${arg#--base=}" ;;
     --report=*) REPORT="${arg#--report=}" ;;
+    --repo=*) REPO="${arg#--repo=}" ;;
     -h|--help)
       cat <<'USAGE'
-Usage: bash scripts/repoint_parity_log.sh [--dry-run] [--strict]
+Usage: bash scripts/repoint_parity_log.sh [--dry-run] [--strict] [--offline]
                                          [--base=<ref>] [--report=<datei>]
-                                         [PARITY_DATEI]
+                                         [--repo=<owner/name>] [PARITY_DATEI]
 
   --dry-run   nichts schreiben, nur zeigen
   --strict    Exit 1, wenn eine Waise nicht zugeordnet werden kann
   --base      Basis-Ref (Default: origin/develop, sonst develop)
   --report    Mapping `alt -> neu` in eine Datei schreiben (PR-Text)
+  --repo      owner/name für die API (Default: GITHUB_REPOSITORY, sonst origin-Remote)
+  --offline   keine API-Abfrage (nur Git-Historie)
 USAGE
       exit 0
       ;;
@@ -90,8 +103,11 @@ if [[ -z "$PY" ]]; then
   exit 2
 fi
 
-"$PY" - "$FILE" "$BASE" "$DRY_RUN" "$STRICT" "$REPORT" <<'PYEOF'
+"$PY" - "$FILE" "$BASE" "$DRY_RUN" "$STRICT" "$REPORT" "$REPO" "$OFFLINE" <<'PYEOF'
+import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -100,12 +116,14 @@ try:
 except Exception:
     pass
 
-path, base_arg, dry_run, strict, report_path = (
+path, base_arg, dry_run, strict, report_path, repo_arg, offline = (
     sys.argv[1],
     sys.argv[2],
     sys.argv[3] == "1",
     sys.argv[4] == "1",
     sys.argv[5],
+    sys.argv[6],
+    sys.argv[7] == "1",
 )
 
 LOG_HEADING = "Aktualisierungslog"
@@ -244,15 +262,82 @@ def match_orphan(subject):
     return None, "kein Kandidat auf der Basis"
 
 
+def detect_repo():
+    """owner/name für die API: Option, GITHUB_REPOSITORY, sonst origin-Remote."""
+    if repo_arg:
+        return repo_arg
+    env = os.environ.get("GITHUB_REPOSITORY") or ""
+    if env.strip():
+        return env.strip()
+    url = git_out("remote", "get-url", "origin") or ""
+    m = re.search(r"github\.com[:/](?P<slug>[^/\s]+/[^/\s]+?)(?:\.git)?$", url.strip())
+    return m.group("slug") if m else None
+
+
+REPO = None if offline else detect_repo()
+GH = shutil.which("gh") if REPO else None
+# Testhaken ohne Netz: JSON-Datei { "<sha>": {"number": 77, "merge": "<sha>"} }.
+# Der Selbsttest nutzt sie; ein echtes `gh`-Binary läuft im CI und im Live-Lauf.
+FIXTURE = os.environ.get("PARITY_REPOINT_API_FIXTURE", "").strip()
+
+
+def api_prs(sha):
+    """PR-Objekte zu einem Commit — aus der Fixture oder per `gh api`."""
+    if offline:
+        return None, "keine API (--offline)"
+    if FIXTURE:
+        try:
+            data = json.load(open(FIXTURE, encoding="utf-8"))
+        except (OSError, ValueError):
+            return None, "API-Fixture nicht lesbar"
+        entry = data.get(sha) or {}
+        return [{"number": entry.get("number"),
+                 "merge_commit_sha": entry.get("merge", "")}], "Fixture"
+    if not GH:
+        return None, "keine API (gh fehlt, --offline oder kein Repo-Slug)"
+    r = subprocess.run(
+        [GH, "api", f"repos/{REPO}/commits/{sha}/pulls"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    if r.returncode != 0:
+        return None, "API-Abfrage fehlgeschlagen"
+    try:
+        return json.loads(r.stdout or "[]"), "gh api"
+    except ValueError:
+        return None, "API-Antwort nicht lesbar"
+
+
+def api_merge_commit(sha):
+    """API-Fallback: Commit → PR → merge_commit_sha, wenn Vorfahre der Basis."""
+    prs, why = api_prs(sha)
+    if prs is None:
+        return None, why
+    for pr in prs or []:
+        merge_sha = pr.get("merge_commit_sha")
+        if merge_sha and set(merge_sha) != {"0"} and is_ancestor(merge_sha):
+            return merge_sha, f"PR #{pr.get('number')} über {why}"
+    return None, "die API fand keinen Squash-Commit auf der Basis"
+
+
 mapping = {}   # alt -> neu (7 Zeichen)
 unmapped = []  # (alt, Grund)
 report = []
 for old in orphans:
     subject = git_out("log", "-1", "--format=%s", old)
-    if subject is None:
-        unmapped.append((old, "Objekt fehlt lokal (Branch gelöscht und gc?)"))
-        continue
-    hit, reason = match_orphan(subject)
+    hit = None
+    reason = ""
+    if subject is not None:
+        hit, reason = match_orphan(subject)
+    if hit is None:
+        # Regelfall auf GitHub: mit dem Branch ist das Objekt weg — die API
+        # kennt PR und Squash-Commit trotzdem.
+        api_sha, api_reason = api_merge_commit(old)
+        if api_sha:
+            hit, reason = (api_sha, None), api_reason
+        elif subject is None:
+            reason = f"Objekt fehlt lokal; {api_reason}"
+        else:
+            reason = f"{reason}; {api_reason}"
     if hit is None:
         unmapped.append((old, reason))
         continue
@@ -262,8 +347,9 @@ for old in orphans:
         unmapped.append((old, f"Kurz-Hash von {sha} nicht lesbar"))
         continue
     mapping[old] = new
+    subject_part = f" — {subject}" if subject else ""
     pr_part = f", PR #{pr}" if pr else ""
-    report.append(f"`{old}` → `{new}` — {subject}{pr_part} ({reason})")
+    report.append(f"`{old}` → `{new}`{subject_part}{pr_part} ({reason})")
 
 # ── Zeilen umschreiben ─────────────────────────────────────────────────────
 changed = 0
