@@ -34,7 +34,6 @@ TODAY="${SNYK_GUARD_NOW:-$(date -u +%F)}"
 LOCK_FILE="${SNYK_GEMFILE_LOCK:-Gemfile.lock}"
 
 fail() { echo "❌ [snyk-policy-guard] $1" >&2; exit 1; }
-warn() { echo "::warning::[snyk-policy] $1"; }
 
 # Python-Interpreter robust bestimmen — `command -v` ALLEIN reicht nicht: die
 # Windows-Store-Alias-Stubs (python3.exe) melden sich als vorhanden und
