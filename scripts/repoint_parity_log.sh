@@ -300,7 +300,11 @@ def api_prs(sha):
         capture_output=True, text=True, encoding="utf-8", errors="replace",
     )
     if r.returncode != 0:
-        return None, "API-Abfrage fehlgeschlagen"
+        # Letzte stderr-Zeile mitnehmen: „gh: Not Found (HTTP 404)“ und
+        # „set the GH_TOKEN environment variable“ sehen sonst gleich aus.
+        detail = (r.stderr or "").strip().splitlines()
+        return None, "API-Abfrage fehlgeschlagen" + (
+            f" ({detail[-1][:120]})" if detail else "")
     try:
         return json.loads(r.stdout or "[]"), "gh api"
     except ValueError:

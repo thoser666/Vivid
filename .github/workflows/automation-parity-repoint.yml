@@ -63,6 +63,10 @@ jobs:
         id: repoint
         env:
           REPORT: ${{ runner.temp }}/parity-repoint-report.txt
+          # gh braucht ein Token — ohne GH_TOKEN bricht `gh api` ab (erster
+          # Live-Lauf 49085887817: "API-Abfrage fehlgeschlagen", die Waise
+          # blieb stehen). Dasselbe User-Credential wie beim Push.
+          GH_TOKEN: ${{ secrets.AUTOMATION_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           bash scripts/repoint_parity_log.sh --report="$REPORT"
           if git diff --quiet PARITY.md; then
