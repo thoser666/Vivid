@@ -209,7 +209,9 @@ Das erledigt jetzt `.github/workflows/automation-parity-repoint.yml` bei jedem P
 2. Umgeschrieben wird nur die **Commit-Zelle** — im Log und in der Zuordnungstabelle. Die 40-Zeichen-Hashes in der Beleg-Spalte sind Nachweise und bleiben.
 3. Bei Änderung entsteht ein Bot-PR (Haus-Muster: AUTOMATION_TOKEN, REST-Create, Orphan-Rollback, Pflicht-Check-Polling, REST-Squash mit Admin-Override). Der Repoint-PR fügt **keine** Log-Zeile hinzu — der Folge-Lauf findet keine Waisen und endet vor dem PR-Schritt, also keine Kette.
 
-Grenzen: Der Lauf braucht die volle Historie (`fetch-depth: 0`) und das Objekt der Waise im Repo. Fehlt es (Branch gelöscht und `gc`), bleibt die Zeile stehen und wird gemeldet — geraten wird nicht. Selbsttest: `scripts/test_repoint_parity_log.sh` (Sandbox-Repos S1–S8, Mutationen M1/M2; Pre-Push-Gate + CI). Von Hand nachziehen: `bash scripts/repoint_parity_log.sh --dry-run` zeigt, was passieren würde.
+Grenzen: Der Lauf braucht die volle Historie (`fetch-depth: 0`) und das Objekt der Waise im Repo. Fehlt es (Branch gelöscht und `gc`), bleibt die Zeile stehen und wird gemeldet — geraten wird nicht. Selbsttest: `scripts/test_repoint_parity_log.sh` (Sandbox-Repos S1–S11, Mutationen M1/M2; Pre-Push-Gate + CI). Von Hand nachziehen: `bash scripts/repoint_parity_log.sh --dry-run` zeigt, was passieren würde.
+
+Die Repoint-Automatik ist Eigenarbeit; externe Beiträge werden über [CONTRIBUTORS.md](CONTRIBUTORS.md) geführt.
 
 ### Pre-Push-Gate (CI lokal ausführen)
 
