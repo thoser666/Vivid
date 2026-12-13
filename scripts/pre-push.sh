@@ -369,6 +369,13 @@ run bash scripts/check_security_loop.sh
 echo "▶ [pre-push] PARITY-Log-Guard-Selbsttest (scripts/test_parity_log.sh)"
 run bash scripts/test_parity_log.sh
 
+# Squash-Repoint-Selbsttest (Sandbox-Repos): beweist offline, dass der
+# Repoint WAISEN-Zeilen (Branch-Hashes nach Squash-Merge) auf den Commit
+# umschreibt, der sie einbrachte — Log und Zuordnungstabelle, Beleg-Zellen
+# unberührt. Läuft als Automatik in automation-parity-repoint.yml.
+echo "▶ [pre-push] Squash-Repoint-Selbsttest (scripts/test_repoint_parity_log.sh)"
+run bash scripts/test_repoint_parity_log.sh
+
 # Version-Catalog-Consistency: prüft, dass alle Artefakte desselben Maven-Groups
 # denselben version.ref verwenden (keine vergessenen Version-Keys).
 echo "▶ [pre-push] Version-Catalog-Check (scripts/check_version_catalog.sh)"

@@ -1,0 +1,179 @@
+name: Automation / PARITY Repoint
+
+# Schreibt PARITY.md-Zeilen nach einem Squash-Merge selbst auf den
+# Squash-Commit um.
+#
+# Hintergrund: Der Aktualisierungslog nennt den Branch-Commit. Ein Squash-Merge
+# schreibt die Branch-Commits neu — ihre Hashes sind danach keine Vorfahren von
+# `develop` mehr, `check_parity_log.sh --check-exists` meldet sie rot, und
+# bisher musste eine Hand-Nachziehung her („Squash-Hinweis“-Absätze; zuletzt
+# #535 → #536). Dieses Skript-Duo schließt die Lücke:
+#   scripts/repoint_parity_log.sh       ordnet Waise → Squash-Commit zu
+#   scripts/test_repoint_parity_log.sh  belegt das offline (S1–S8, M1/M2)
+#
+# Ablauf: push auf develop → Skript sucht Waisen → bei Änderung Bot-Branch +
+# PR → Pflicht-Checks → REST-Squash-Merge mit Admin-Override. Der Repoint-PR
+# selbst fügt keine Log-Zeile hinzu (nur Hash-Zellen), deshalb entsteht keine
+# Kette: der Folge-Lauf findet keine Waisen mehr und endet vor dem PR-Schritt.
+#
+# Grenze: Der Skript-Lauf braucht die volle Historie UND die Objekte der
+# Branch-Commits. Nach Branch-Löschung bleibt das Objekt im Repo, bis `gc`
+# es einsammelt; fehlt es, bleibt die Zeile stehen und der Lauf warnt.
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions: {}
+
+# Serialisiert: zwei gleichzeitige Läufe dürfen nicht um dieselben
+# PARITY-Zeilen konkurrieren.
+concurrency:
+  group: parity-repoint
+  cancel-in-progress: false
+
+jobs:
+  repoint:
+    name: PARITY-Zeilen auf den Squash-Commit umschreiben
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read # Auto-Merge: Pflicht-Checks der Bot-PRs pollen (GITHUB_TOKEN)
+    # Dependabot-Merges stoßen keine Automatik an (gleiche Guard-Philosophie
+    # wie in automation-changelog.yml).
+    if: github.actor != 'dependabot[bot]'
+
+    steps:
+      - name: Checkout develop
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: develop
+          # Volle Historie: der Waisen-Check vergleicht Hashes mit develop, und
+          # die Zuordnung liest die Commit-Texte der Basis.
+          fetch-depth: 0
+          # Der Bot-Branch muss mit einem USER-Credential gepusht werden (nicht
+          # GITHUB_TOKEN) — sonst unterdrückt GitHub die pull_request-Workflows
+          # auf dem Bot-PR und die Pflicht-Checks (Build & Test, Secret Guard)
+          # laufen nie (Vorfall PRs #142/#143). Secret: gh secret set
+          # AUTOMATION_TOKEN (Fine-grained PAT: Contents + Pull requests RW).
+          token: ${{ secrets.AUTOMATION_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Waisen umschreiben
+        id: repoint
+        env:
+          REPORT: ${{ runner.temp }}/parity-repoint-report.txt
+        run: |
+          bash scripts/repoint_parity_log.sh --report="$REPORT"
+          if git diff --quiet PARITY.md; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Branch Protection verbietet direkte Bot-Pushes auf develop → Branch +
+      # PR; gemergt wird im Auto-Merge-Step (Admin-Override).
+      # Push + PR-Open laufen über das USER-Credential (AUTOMATION_TOKEN), damit
+      # die Pflicht-Checks auf dem PR laufen — siehe Checkout oben.
+      - name: Commit to PR if changed
+        if: steps.repoint.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.AUTOMATION_TOKEN || secrets.GITHUB_TOKEN }}
+          HAS_AUTOMATION_TOKEN: ${{ secrets.AUTOMATION_TOKEN != '' }}
+        run: |
+          set -euo pipefail
+          if [ "$HAS_AUTOMATION_TOKEN" != "true" ]; then
+            echo "::warning::AUTOMATION_TOKEN ist nicht gesetzt — Bot-PR entsteht per GITHUB_TOKEN-Fallback. GitHub unterdrückt dann die Pflicht-Checks (Build & Test, Secret Guard) auf diesem PR (Rekursions-Schutz). Einmalig anlegen: gh secret set AUTOMATION_TOKEN --body <PAT> — Fine-grained PAT mit Contents+Pull requests (RW) auf dieses Repo."
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          BRANCH="chore/parity-repoint-$(date +%Y%m%d%H%M%S)"
+          git checkout -b "$BRANCH"
+          git add PARITY.md
+          git commit -m "docs(parity): repoint the squash-merge rows"
+          git push origin "$BRANCH"
+
+          BODY_FILE=$(mktemp)
+          {
+            echo "## Automatischer PARITY-Repoint"
+            echo ""
+            echo "Diese Zeilen zeigten auf Branch-Commits, die der Squash-Merge von \`develop\` getrennt hat. Die Commit-Zelle (Log und Zuordnungstabelle) verweist jetzt auf den Commit, der sie einbrachte:"
+            echo ""
+            if [ -s "$REPORT" ]; then
+              sed 's/^/- /' "$REPORT"
+            else
+              echo "- (Report leer — siehe Run-Log)"
+            fi
+            echo ""
+            echo "Geändert sind nur Hash-Zellen. Kein neuer Log-Eintrag, kein umformulierter Text."
+            echo ""
+            echo "Merge mit Admin-Override: Solo-Betreuer, Bot-PRs können die 1-Review-Pflicht nicht selbst erfüllen."
+          } > "$BODY_FILE"
+
+          # REST statt `gh pr create` (GraphQL createPullRequest): Fine-grained
+          # PATs scheitern an der GraphQL-Mutation auch mit korrekter
+          # Pull-requests-Permission — der REST-Endpoint funktioniert.
+          # Rollback-Härtung: Scheitert der PR-Create, wird der bereits
+          # gepushte Branch gelöscht (keine Orphan-Branches).
+          PR_RESPONSE_FILE=$(mktemp)
+          if ! gh api repos/${{ github.repository }}/pulls -f title="docs(parity): repoint the squash-merge rows" -f head="$BRANCH" -f base=develop -F body=@"$BODY_FILE" > "$PR_RESPONSE_FILE"; then
+            echo "::error::PR-Create fehlgeschlagen — Rollback: Bot-Branch $BRANCH wird gelöscht (kein Orphan)"
+            gh api -X DELETE "repos/${{ github.repository }}/git/refs/heads/$BRANCH" \
+              || echo "::warning::Branch-Rollback fehlgeschlagen — manuell löschen: gh api -X DELETE repos/${{ github.repository }}/git/refs/heads/$BRANCH"
+            exit 1
+          fi
+          PR=$(jq -r '.number' "$PR_RESPONSE_FILE")
+          echo "$PR" > "$GITHUB_WORKSPACE/.pr_number"
+          rm -f "$PR_RESPONSE_FILE" "$BODY_FILE"
+          echo "✅ Bot-PR #$PR erstellt ($BRANCH) — Auto-Merge folgt (separater Step)"
+
+      # Vollautomatischer Merge (Muster: automation-changelog.yml, T13): pollt
+      # die Pflicht-Checks (Build & Test, Secret Guard) und merged bei Grün per
+      # REST-Squash mit Admin-Override. Fail-soft: roter Check oder Timeout →
+      # der PR bleibt als Review-Artefakt offen.
+      - name: Auto-merge (checks green → squash)
+        if: steps.repoint.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.AUTOMATION_TOKEN || secrets.GITHUB_TOKEN }}
+          HAS_AUTOMATION_TOKEN: ${{ secrets.AUTOMATION_TOKEN != '' }}
+        run: |
+          set -euo pipefail
+          if [ "$HAS_AUTOMATION_TOKEN" != "true" ]; then
+            echo "::warning::Kein AUTOMATION_TOKEN — Auto-Merge übersprungen (die Pflicht-Checks wären auf dem Bot-PR unterdrückt)"
+            exit 0
+          fi
+          if [ ! -f "$GITHUB_WORKSPACE/.pr_number" ]; then
+            echo "Kein Bot-PR erstellt — Auto-Merge übersprungen"
+            exit 0
+          fi
+          PR=$(cat "$GITHUB_WORKSPACE/.pr_number")
+          SHA=$(git rev-parse HEAD)
+          echo "Warte bis zu 30 min auf grüne Pflicht-Checks (Build & Test, Secret Guard)…"
+          while true; do
+            CONCL=$(gh api "repos/${{ github.repository }}/commits/$SHA/check-runs" \
+              --jq '[.check_runs[] | select(.name == "Build & Test" or .name == "Secret Guard") | .conclusion] | join(",")')
+            SUCC=$(echo "$CONCL" | tr ',' '\n' | grep -c '^success$' || true)
+            if [ "$SUCC" = "2" ]; then
+              echo "Beide Pflicht-Checks grün ($CONCL) — Merge…"
+              break
+            fi
+            if echo "$CONCL" | grep -qE 'failure|timed_out|cancelled|action_required|startup_failure'; then
+              echo "::error::Pflicht-Checks fehlgeschlagen ($CONCL) — PR #$PR bleibt offen für manuelle Analyse"
+              exit 1
+            fi
+            if [ "$SECONDS" -ge 1800 ]; then
+              echo "::error::Timeout nach 30 min ohne grüne Checks ($CONCL) — PR #$PR bleibt offen"
+              exit 1
+            fi
+            sleep 60
+          done
+          if gh api -X PUT "repos/${{ github.repository }}/pulls/$PR/merge" \
+               -f merge_method=squash \
+               -f commit_title="docs(parity): repoint the squash-merge rows (#$PR)" \
+               --include; then
+            echo "✅ Bot-PR #$PR automatisch gemerged (squash); Branch-Löschung übernimmt delete_branch_on_merge"
+          else
+            echo "::error::Merge-API fehlgeschlagen — PR #$PR bleibt offen"
+            exit 1
+          fi
