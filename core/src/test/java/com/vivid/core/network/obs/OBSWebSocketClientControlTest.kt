@@ -4,12 +4,12 @@ import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.vivid.core.network.KtorClientFactory
 import com.vivid.core.network.awaitPortListening
-import com.vivid.core.network.obs.requests.GetVersion
-import com.vivid.core.network.obs.requests.RequestType
 import com.vivid.core.network.obs.requests.GetSceneList
 import com.vivid.core.network.obs.requests.GetStreamStatus
-import com.vivid.core.network.obs.requests.SetCurrentProgramScene
+import com.vivid.core.network.obs.requests.GetVersion
 import com.vivid.core.network.obs.requests.Request
+import com.vivid.core.network.obs.requests.RequestType
+import com.vivid.core.network.obs.requests.SetCurrentProgramScene
 import io.ktor.client.HttpClient
 import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
@@ -31,8 +31,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 
 /**

@@ -10,7 +10,10 @@ fun StreamingEngine.startConfiguredReplay(settings: AppSettings): Boolean {
     configureStreamVideo(settings)
     configureEncoder(
         ResolvedEncoderConfig(
-            settings.videoCodecPreference, settings.encoderPreset, false, settings.videoFps ?: settings.encoderPreset.fps,
+            settings.videoCodecPreference,
+            settings.encoderPreset,
+            false,
+            settings.videoFps ?: settings.encoderPreset.fps,
         ),
         settings.encoderAutoFallback,
     )

@@ -15,7 +15,6 @@ import com.vivid.feature.streaming.source.VideoSourceRegistry
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -25,6 +24,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.io.File
 
 /**
  * Deckt die Filter-/Effekt-API der [StreamingEngine] ab: Idle-Guards (vor
@@ -389,14 +389,23 @@ class StreamingEngineFiltersTest {
             layers = listOf(com.vivid.core.data.SceneLayer("camera-layer", "camera")),
         )
         streamingEngine.setSceneComposition(graph)
-        val moved = graph.copy(layers = listOf(graph.layers.single().copy(
-            transform = com.vivid.core.data.SceneTransform(x = 0.2f, width = 0.7f))))
+        val moved = graph.copy(
+            layers = listOf(
+                graph.layers.single().copy(
+                    transform = com.vivid.core.data.SceneTransform(x = 0.2f, width = 0.7f),
+                ),
+            ),
+        )
         streamingEngine.setSceneComposition(moved, animate = false)
         assertEquals(moved, streamingEngine.sceneComposition.value)
         verify(exactly = 0) { glStreamInterface.clearFilters() }
-        verify(exactly = 1) { glStreamInterface.setFilter(match<com.pedro.encoder.input.gl.render.filters.BaseFilterRender> {
-            it is com.vivid.feature.streaming.compositor.gl.SceneFilterChainRender
-        }) }
+        verify(exactly = 1) {
+            glStreamInterface.setFilter(
+                match<com.pedro.encoder.input.gl.render.filters.BaseFilterRender> {
+                    it is com.vivid.feature.streaming.compositor.gl.SceneFilterChainRender
+                },
+            )
+        }
         streamingEngine.setSceneComposition(null)
         assertNull(streamingEngine.sceneComposition.value)
         verify(exactly = 0) { glStreamInterface.clearFilters() }

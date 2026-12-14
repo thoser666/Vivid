@@ -1,75 +1,75 @@
 package com.vivid.irlbroadcaster
 
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
-import android.app.Activity
 import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
-import androidx.core.content.edit
+import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
-import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
-import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
 import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.vivid.BuildConfig
-import com.vivid.core.startup.CrashLoopGuard
-import com.vivid.core.data.AppSettings
 import com.vivid.core.data.AppOrientation
+import com.vivid.core.data.AppSettings
 import com.vivid.core.data.SettingsRepository
 import com.vivid.core.data.ThemeMode
 import com.vivid.core.data.UiMode
 import com.vivid.core.data.resolveDark
 import com.vivid.core.i18n.AppLanguage
+import com.vivid.core.startup.CrashLoopGuard
 import com.vivid.core.ui.LocalWindowWidthClass
+import com.vivid.feature.chat.twitch.TwitchChannelViewModel
 import com.vivid.feature.obscontrol.ui.ObsControlScreen
 import com.vivid.feature.playback.PlaybackScreen
-import com.vivid.feature.streaming.ui.ReplayLibraryScreen
+import com.vivid.feature.settings.ui.AgentControlSettings
 import com.vivid.feature.settings.ui.SettingsAboutScreen
 import com.vivid.feature.settings.ui.SettingsAppearanceScreen
-import com.vivid.feature.settings.ui.SettingsLocalOverlaysRoute
 import com.vivid.feature.settings.ui.SettingsCameraRoute
 import com.vivid.feature.settings.ui.SettingsChatBotScreen
+import com.vivid.feature.settings.ui.SettingsLocalOverlaysRoute
 import com.vivid.feature.settings.ui.SettingsLogsScreen
 import com.vivid.feature.settings.ui.SettingsOverlaysScreen
 import com.vivid.feature.settings.ui.SettingsRemotePrivacyScreen
-import com.vivid.feature.settings.ui.AgentControlSettings
-import com.vivid.irlbroadcaster.remote.AgentForeground
 import com.vivid.feature.settings.ui.SettingsScreen
 import com.vivid.feature.settings.ui.SettingsStreamingObsScreen
 import com.vivid.feature.settings.ui.SettingsViewModel
-import com.vivid.feature.chat.twitch.TwitchChannelViewModel
+import com.vivid.feature.streaming.ui.ReplayLibraryScreen
 import com.vivid.feature.streaming.ui.StreamingScreen
-import androidx.hilt.navigation.compose.hiltViewModel
+import com.vivid.irlbroadcaster.remote.AgentForeground
 import com.vivid.irlbroadcaster.ui.about.AboutScreen
 import com.vivid.irlbroadcaster.ui.help.HelpScreen
 import com.vivid.irlbroadcaster.ui.theme.VividTheme
@@ -151,23 +151,23 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(
                 LocalWindowWidthClass provides viewWidthSizeClass,
             ) {
-            VividTheme(
-                darkTheme = dark,
-                amoled = settings.themeMode == ThemeMode.AMOLED,
-                accent = settings.themeAccent,
-            ) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background,
+                VividTheme(
+                    darkTheme = dark,
+                    amoled = settings.themeMode == ThemeMode.AMOLED,
+                    accent = settings.themeAccent,
                 ) {
-                    VividAppNavigation(
-                        uiMode = uiModeState,
-                        onPreviewFullscreenChange = ::setPreviewFullscreen,
-                        onStreamingScreenChange = { streamingScreen ->
-                            applyAppOrientation(savedSettings?.appOrientation, streamingScreen)
-                        },
-                    )
-                }
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        VividAppNavigation(
+                            uiMode = uiModeState,
+                            onPreviewFullscreenChange = ::setPreviewFullscreen,
+                            onStreamingScreenChange = { streamingScreen ->
+                                applyAppOrientation(savedSettings?.appOrientation, streamingScreen)
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -193,7 +193,9 @@ class MainActivity : ComponentActivity() {
                 AppOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                 null -> return
             }
-        } else ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+        }
         if (requestedOrientation != requested) requestedOrientation = requested
     }
 
@@ -213,9 +215,14 @@ class MainActivity : ComponentActivity() {
         WindowCompat.getInsetsController(window, window.decorView).apply {
             systemBarsBehavior = if (previewFullscreen) {
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            } else WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
-            if (previewFullscreen) hide(WindowInsetsCompat.Type.systemBars())
-            else show(WindowInsetsCompat.Type.systemBars())
+            } else {
+                WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+            }
+            if (previewFullscreen) {
+                hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                show(WindowInsetsCompat.Type.systemBars())
+            }
         }
     }
 

@@ -21,6 +21,7 @@ class SceneFilterChainRender(private val retired: () -> Unit = {}) : BaseFilterR
     private var context: Context? = null
     private var attachedContext: EGLContext? = null
     private var passthrough: NoFilterRender? = null
+
     @Volatile var isReleased = false
         private set
 
@@ -68,7 +69,10 @@ class SceneFilterChainRender(private val retired: () -> Unit = {}) : BaseFilterR
                 filter.setRenderHandler(getRenderHandler())
                 try { filter.draw() } finally { filter.setRenderHandler(own) }
             } else {
-                if (!slot.hasFramebuffer) { filter.initFBOLink(); slot.hasFramebuffer = true }
+                if (!slot.hasFramebuffer) {
+                    filter.initFBOLink()
+                    slot.hasFramebuffer = true
+                }
                 filter.draw()
                 input = filter.texId
             }
@@ -77,8 +81,7 @@ class SceneFilterChainRender(private val retired: () -> Unit = {}) : BaseFilterR
     }
 
     private fun releaseSlot(slot: Slot) {
-        try { slot.render.release() }
-        finally {
+        try { slot.render.release() } finally {
             if (slot.hasFramebuffer && attachedContext != null && attachedContext == EGL14.eglGetCurrentContext()) {
                 val buffers = slot.render.getRenderHandler()
                 GLES20.glDeleteFramebuffers(1, buffers.fboId, 0)
@@ -93,11 +96,11 @@ class SceneFilterChainRender(private val retired: () -> Unit = {}) : BaseFilterR
         isReleased = true
         var failure: Exception? = null
         fun cleanup(action: () -> Unit) {
-            try { action() }
-            catch (error: Exception) {
+            try { action() } catch (error: Exception) {
                 val previous = failure
-                if (previous == null) failure = error
-                else if (previous !== error) previous.addSuppressed(error)
+                if (previous == null) {
+                    failure = error
+                } else if (previous !== error) previous.addSuppressed(error)
             }
         }
         cleanup(retired)

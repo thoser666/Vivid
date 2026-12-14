@@ -1,8 +1,8 @@
 package com.vivid.core.data
 
 import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -30,7 +30,10 @@ class SceneRepository @Inject constructor(private val dataStore: DataStore<Prefe
     val legacyScenesBackupFlow: Flow<String?> = dataStore.data.map { it[LEGACY_SCENES_BACKUP] }
 
     data class LibrarySnapshot(
-        val scenes: List<StreamScene>, val widgets: List<StreamWidget>, val activeId: String?, val revision: String,
+        val scenes: List<StreamScene>,
+        val widgets: List<StreamWidget>,
+        val activeId: String?,
+        val revision: String,
     )
 
     val librarySnapshots: Flow<LibrarySnapshot> = dataStore.data.map(::librarySnapshot).distinctUntilChanged()
@@ -39,7 +42,8 @@ class SceneRepository @Inject constructor(private val dataStore: DataStore<Prefe
         LibrarySnapshot(decodeScenes(prefs), decodeWidgets(prefs), prefs[ACTIVE_SCENE_ID], libraryRevision(prefs))
 
     private fun libraryRevision(prefs: Preferences) = AgentRevision.of(
-        "scenes", listOf(prefs[ACTIVE_SCENE_ID], prefs[SCENES_JSON], prefs[WIDGETS_JSON])
+        "scenes",
+        listOf(prefs[ACTIVE_SCENE_ID], prefs[SCENES_JSON], prefs[WIDGETS_JSON])
             .joinToString("") { value -> (value?.length ?: -1).toString() + ":" + value.orEmpty() },
     )
 
@@ -54,9 +58,13 @@ class SceneRepository @Inject constructor(private val dataStore: DataStore<Prefe
         if (scene.composition != null && prefs[LEGACY_SCENES_BACKUP] == null) {
             prefs[LEGACY_SCENES_BACKUP] = prefs[SCENES_JSON].orEmpty()
         }
-        prefs[SCENES_JSON] = json.encodeToString(if (scenes.any { it.id == scene.id }) {
-            scenes.map { if (it.id == scene.id) scene else it }
-        } else scenes + scene)
+        prefs[SCENES_JSON] = json.encodeToString(
+            if (scenes.any { it.id == scene.id }) {
+                scenes.map { if (it.id == scene.id) scene else it }
+            } else {
+                scenes + scene
+            },
+        )
     }.let(::librarySnapshot)
 
     suspend fun deleteScene(id: String) { deleteScene(id, expectedRevision = null) }
@@ -86,31 +94,44 @@ class SceneRepository @Inject constructor(private val dataStore: DataStore<Prefe
 
     /** Global enable changes update every existing placement; content-only edits keep scene visibility. */
     suspend fun saveWidgetWithSceneVisibility(
-        widget: StreamWidget, visibility: Map<String, Boolean>, expectedRevision: String?,
+        widget: StreamWidget,
+        visibility: Map<String, Boolean>,
+        expectedRevision: String?,
     ): LibrarySnapshot = dataStore.edit { prefs ->
         expectedRevision?.let { checkRevision(it, prefs) }
         val widgets = decodeWidgets(prefs)
         val previous = widgets.find { it.id == widget.id }
         val globalVisibility = previous?.takeIf { it.enabled != widget.enabled }?.let { widget.enabled }
-        prefs[WIDGETS_JSON] = json.encodeToString(if (widgets.any { it.id == widget.id }) {
-            widgets.map { if (it.id == widget.id) widget else it }
-        } else widgets + widget)
+        prefs[WIDGETS_JSON] = json.encodeToString(
+            if (widgets.any { it.id == widget.id }) {
+                widgets.map { if (it.id == widget.id) widget else it }
+            } else {
+                widgets + widget
+            },
+        )
         if (globalVisibility != null || visibility.isNotEmpty()) {
-            prefs[SCENES_JSON] = json.encodeToString(decodeScenesForWrite(prefs).map { scene ->
-                updateWidgetVisibility(scene, widget.id, globalVisibility, visibility[scene.id])
-            })
+            prefs[SCENES_JSON] = json.encodeToString(
+                decodeScenesForWrite(prefs).map { scene ->
+                    updateWidgetVisibility(scene, widget.id, globalVisibility, visibility[scene.id])
+                },
+            )
         }
     }.let(::librarySnapshot)
 
     private fun updateWidgetVisibility(
-        scene: StreamScene, widgetId: String, global: Boolean?, selected: Boolean?,
+        scene: StreamScene,
+        widgetId: String,
+        global: Boolean?,
+        selected: Boolean?,
     ): StreamScene {
         val enabled = global ?: selected ?: return scene
         val placements = scene.widgets.orEmpty()
         return when {
-            placements.any { it.widgetId == widgetId } -> scene.copy(widgets = placements.map {
-                if (it.widgetId == widgetId) it.copy(enabled = enabled) else it
-            })
+            placements.any { it.widgetId == widgetId } -> scene.copy(
+                widgets = placements.map {
+                    if (it.widgetId == widgetId) it.copy(enabled = enabled) else it
+                },
+            )
             // Global toggles affect existing placements; only explicit selection adds one.
             selected == true -> scene.copy(widgets = placements + SceneWidget(widgetId, enabled = enabled))
             else -> scene
@@ -129,9 +150,11 @@ class SceneRepository @Inject constructor(private val dataStore: DataStore<Prefe
     suspend fun deleteWidget(id: String, expectedRevision: String?) = dataStore.edit { prefs ->
         expectedRevision?.let { checkRevision(it, prefs) }
         prefs[WIDGETS_JSON] = json.encodeToString(decodeWidgets(prefs).filterNot { it.id == id })
-        prefs[SCENES_JSON] = json.encodeToString(decodeScenesForWrite(prefs).map { scene ->
-            scene.copy(widgets = scene.widgets?.filterNot { it.widgetId == id })
-        })
+        prefs[SCENES_JSON] = json.encodeToString(
+            decodeScenesForWrite(prefs).map { scene ->
+                scene.copy(widgets = scene.widgets?.filterNot { it.widgetId == id })
+            },
+        )
     }.let(::librarySnapshot)
 
     /** One transaction; old scene-specific text settings remain separate definitions. */
@@ -158,8 +181,12 @@ class SceneRepository @Inject constructor(private val dataStore: DataStore<Prefe
                 SceneWidget(widget.id, x = if (index % 2 == 0) 0f else 70f, y = (index / 2 * 20f).coerceAtMost(80f))
             }
             val old = decodeScenesForWrite(prefs)
-            val scenes = if (old.isEmpty()) listOf(StreamScene("default", defaultName, widgets = placements())) else old.map { scene ->
-                migrateSceneWidgets(scene, widgets, names.getValue(WidgetType.TEXT), config, placements())
+            val scenes = if (old.isEmpty()) {
+                listOf(StreamScene("default", defaultName, widgets = placements()))
+            } else {
+                old.map { scene ->
+                    migrateSceneWidgets(scene, widgets, names.getValue(WidgetType.TEXT), config, placements())
+                }
             }
             prefs[WIDGETS_JSON] = json.encodeToString(widgets)
             prefs[SCENES_JSON] = json.encodeToString(scenes)
@@ -169,23 +196,36 @@ class SceneRepository @Inject constructor(private val dataStore: DataStore<Prefe
     }
 
     private fun migrateSceneWidgets(
-        scene: StreamScene, widgets: MutableList<StreamWidget>, textName: String,
-        config: WidgetConfiguration, placements: List<SceneWidget>,
+        scene: StreamScene,
+        widgets: MutableList<StreamWidget>,
+        textName: String,
+        config: WidgetConfiguration,
+        placements: List<SceneWidget>,
     ): StreamScene {
         // Explicit placements belong to managed scenes, including deliberately empty new scenes.
         if (scene.widgets != null) return scene
         val text = legacySceneText(scene, textName, config)
         widgets.add(text)
-        return scene.copy(widgets = placements.filterNot { it.widgetId == "legacy-TEXT" } +
-            if (scene.widgetEnabled) listOf(SceneWidget(text.id, x = 70f, y = 70f)) else emptyList())
+        return scene.copy(
+            widgets = placements.filterNot { it.widgetId == "legacy-TEXT" } +
+                if (scene.widgetEnabled) listOf(SceneWidget(text.id, x = 70f, y = 70f)) else emptyList(),
+        )
     }
 
     private fun legacySceneText(scene: StreamScene, name: String, config: WidgetConfiguration): StreamWidget {
-        return StreamWidget("legacy-text-${scene.id}", "$name · ${scene.name}", WidgetType.TEXT,
+        return StreamWidget(
+            "legacy-text-${scene.id}",
+            "$name · ${scene.name}",
+            WidgetType.TEXT,
             enabled = scene.widgetEnabled,
-            configuration = config.copy(widgetShowTime = scene.widgetShowTime,
-                widgetShowLocation = scene.widgetShowLocation, widgetShowSpeed = scene.widgetShowSpeed,
-                widgetShowAltitude = scene.widgetShowAltitude, widgetTemplate = scene.widgetTemplate))
+            configuration = config.copy(
+                widgetShowTime = scene.widgetShowTime,
+                widgetShowLocation = scene.widgetShowLocation,
+                widgetShowSpeed = scene.widgetShowSpeed,
+                widgetShowAltitude = scene.widgetShowAltitude,
+                widgetTemplate = scene.widgetTemplate,
+            ),
+        )
     }
 
     private fun migrateLegacyPomodoro(prefs: MutablePreferences, settings: AppSettings, name: String) {
@@ -193,17 +233,26 @@ class SceneRepository @Inject constructor(private val dataStore: DataStore<Prefe
         val widgets = decodeWidgets(prefs)
         val configured = settings.pomodoroEnabled || settings.pomodoroWorkDurationMinutes != 25 || settings.pomodoroBreakDurationMinutes != 5
         if (configured && widgets.none { it.type == WidgetType.POMODORO }) {
-            val widget = StreamWidget("legacy-POMODORO", name, WidgetType.POMODORO,
-                enabled = settings.pomodoroEnabled, configuration = WidgetConfiguration.from(settings))
+            val widget = StreamWidget(
+                "legacy-POMODORO",
+                name,
+                WidgetType.POMODORO,
+                enabled = settings.pomodoroEnabled,
+                configuration = WidgetConfiguration.from(settings),
+            )
             prefs[WIDGETS_JSON] = json.encodeToString(widgets + widget)
             if (widget.enabled) {
                 val scenes = decodeScenesForWrite(prefs)
                 val target = scenes.find { it.id == prefs[ACTIVE_SCENE_ID] } ?: scenes.firstOrNull()
-                prefs[SCENES_JSON] = json.encodeToString(scenes.map { scene ->
-                    if (scene.id == target?.id && scene.widgets.orEmpty().none { it.widgetId == widget.id }) {
-                        scene.copy(widgets = scene.widgets.orEmpty() + SceneWidget(widget.id))
-                    } else scene
-                })
+                prefs[SCENES_JSON] = json.encodeToString(
+                    scenes.map { scene ->
+                        if (scene.id == target?.id && scene.widgets.orEmpty().none { it.widgetId == widget.id }) {
+                            scene.copy(widgets = scene.widgets.orEmpty() + SceneWidget(widget.id))
+                        } else {
+                            scene
+                        }
+                    },
+                )
             }
         }
         prefs[POMODORO_MIGRATED] = true
@@ -216,7 +265,11 @@ class SceneRepository @Inject constructor(private val dataStore: DataStore<Prefe
         internal val SCENES_JSON = stringPreferencesKey("scenes_json")
         internal val WIDGETS_JSON = stringPreferencesKey("scene_widgets_json")
         internal val ACTIVE_SCENE_ID = stringPreferencesKey("active_scene_id")
-        private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+        private val json = Json {
+            encodeDefaults = true
+            ignoreUnknownKeys = true
+        }
+
         /** Mutations must reject corrupt or future scene documents before committing a transaction. */
         private fun decodeScenesForWrite(prefs: Preferences): List<StreamScene> =
             prefs[SCENES_JSON]?.takeIf { it.isNotBlank() }?.let { json.decodeFromString<List<StreamScene>>(it) }.orEmpty()

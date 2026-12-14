@@ -83,15 +83,19 @@ fun AgentControlSettings(viewModel: AgentControlSettingsViewModel = hiltViewMode
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Checkbox(checked = checked, onCheckedChange = null, enabled = !viewModel.busy)
-                Text(stringResource(when (permission) {
-                    AgentPermission.READ -> R.string.agent_scope_read
-                    AgentPermission.CONFIGURE -> R.string.agent_scope_configure
-                    AgentPermission.LIVE -> R.string.agent_scope_live
-                    AgentPermission.OBS -> R.string.agent_scope_obs
-                    AgentPermission.CREDENTIALS -> R.string.agent_scope_credentials
-                    AgentPermission.DIAGNOSTICS -> R.string.agent_scope_diagnostics
-                    AgentPermission.PREVIEW -> R.string.agent_scope_preview
-                }))
+                Text(
+                    stringResource(
+                        when (permission) {
+                            AgentPermission.READ -> R.string.agent_scope_read
+                            AgentPermission.CONFIGURE -> R.string.agent_scope_configure
+                            AgentPermission.LIVE -> R.string.agent_scope_live
+                            AgentPermission.OBS -> R.string.agent_scope_obs
+                            AgentPermission.CREDENTIALS -> R.string.agent_scope_credentials
+                            AgentPermission.DIAGNOSTICS -> R.string.agent_scope_diagnostics
+                            AgentPermission.PREVIEW -> R.string.agent_scope_preview
+                        },
+                    ),
+                )
             }
         }
         OutlinedButton(
@@ -101,7 +105,9 @@ fun AgentControlSettings(viewModel: AgentControlSettingsViewModel = hiltViewMode
     } else {
         Text(stringResource(R.string.agent_port, active.port))
         OutlinedTextField(
-            value = active.token, onValueChange = {}, readOnly = true,
+            value = active.token,
+            onValueChange = {},
+            readOnly = true,
             label = { Text(stringResource(R.string.remote_token_label)) },
             modifier = Modifier.fillMaxWidth(),
         )

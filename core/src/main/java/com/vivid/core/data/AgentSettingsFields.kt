@@ -123,24 +123,51 @@ object AgentSettingsFields {
     internal fun snapshot(prefs: Preferences, includeTelemetry: Boolean): JsonObject =
         buildJsonObject {
             put("revision", revision(prefs, includeTelemetry))
-            put("values", buildJsonObject {
-                exposed(includeTelemetry).forEach { (name, field) -> put(name, field.read(prefs)) }
-            })
+            put(
+                "values",
+                buildJsonObject {
+                    exposed(includeTelemetry).forEach { (name, field) -> put(name, field.read(prefs)) }
+                },
+            )
         }
 
     internal fun update(
-        prefs: MutablePreferences, expected: String, changes: JsonObject,
-        allowCredentials: Boolean, includeTelemetry: Boolean,
+        prefs: MutablePreferences,
+        expected: String,
+        changes: JsonObject,
+        allowCredentials: Boolean,
+        includeTelemetry: Boolean,
     ) {
         AgentRevision.check(expected, revision(prefs, includeTelemetry))
         val allowed = exposed(includeTelemetry)
         require(changes.isNotEmpty() && changes.keys.all { it in allowed })
-        requireReplacement(prefs, changes, "chatBotApiBaseUrl", PrefKeys.CHAT_BOT_API_BASE_URL,
-            defaults.chatBotApiBaseUrl, "chatBotApiKey", PrefKeys.CHAT_BOT_API_KEY)
-        requireReplacement(prefs, changes, "chatBotOwnerLlmBaseUrl", PrefKeys.CHAT_BOT_OWNER_LLM_BASE_URL,
-            defaults.chatBotOwnerLlmBaseUrl, "chatBotOwnerLlmApiKey", PrefKeys.CHAT_BOT_OWNER_LLM_API_KEY)
-        requireReplacement(prefs, changes, "chatBotLogin", PrefKeys.CHAT_BOT_LOGIN,
-            defaults.chatBotLogin, "chatBotOauthToken", PrefKeys.CHAT_BOT_OAUTH_TOKEN)
+        requireReplacement(
+            prefs,
+            changes,
+            "chatBotApiBaseUrl",
+            PrefKeys.CHAT_BOT_API_BASE_URL,
+            defaults.chatBotApiBaseUrl,
+            "chatBotApiKey",
+            PrefKeys.CHAT_BOT_API_KEY,
+        )
+        requireReplacement(
+            prefs,
+            changes,
+            "chatBotOwnerLlmBaseUrl",
+            PrefKeys.CHAT_BOT_OWNER_LLM_BASE_URL,
+            defaults.chatBotOwnerLlmBaseUrl,
+            "chatBotOwnerLlmApiKey",
+            PrefKeys.CHAT_BOT_OWNER_LLM_API_KEY,
+        )
+        requireReplacement(
+            prefs,
+            changes,
+            "chatBotLogin",
+            PrefKeys.CHAT_BOT_LOGIN,
+            defaults.chatBotLogin,
+            "chatBotOauthToken",
+            PrefKeys.CHAT_BOT_OAUTH_TOKEN,
+        )
         val input = AgentParameters(changes, emptySet())
         changes.keys.forEach { name ->
             val field = allowed.getValue(name)
@@ -153,19 +180,28 @@ object AgentSettingsFields {
         if (includeTelemetry) fields else fields - "sentryEnabled"
 
     private fun revision(prefs: Preferences, includeTelemetry: Boolean): String =
-        AgentRevision.of("settings", buildJsonObject {
-            exposed(includeTelemetry).forEach { (name, field) -> put(name, field.raw(prefs)) }
-        }.toString())
+        AgentRevision.of(
+            "settings",
+            buildJsonObject {
+                exposed(includeTelemetry).forEach { (name, field) -> put(name, field.raw(prefs)) }
+            }.toString(),
+        )
 
     private fun requireReplacement(
-        prefs: Preferences, changes: JsonObject,
-        endpointName: String, endpointKey: Preferences.Key<String>, default: String,
-        secretName: String, secretKey: Preferences.Key<String>,
+        prefs: Preferences,
+        changes: JsonObject,
+        endpointName: String,
+        endpointKey: Preferences.Key<String>,
+        default: String,
+        secretName: String,
+        secretKey: Preferences.Key<String>,
     ) {
         val endpoint = changes[endpointName] ?: return
         if (endpoint != JsonPrimitive(prefs[endpointKey] ?: default) &&
             !prefs[secretKey].isNullOrBlank() && secretName !in changes
-        ) throw AgentFailure("CREDENTIAL_REPLACEMENT_REQUIRED")
+        ) {
+            throw AgentFailure("CREDENTIAL_REPLACEMENT_REQUIRED")
+        }
     }
 
     private class Field<T : Any>(
@@ -191,13 +227,29 @@ object AgentSettingsFields {
         Field(name, key, default, type("boolean"), { it.boolean(name) }, ::JsonPrimitive)
 
     private fun text(name: String, key: Preferences.Key<String>, default: String) =
-        Field(name, key, default, type(TYPE_STRING), { it.string(name).also { value -> require(value.length <= 16_384) } },
-            ::JsonPrimitive)
+        Field(
+            name,
+            key,
+            default,
+            type(TYPE_STRING),
+            { it.string(name).also { value -> require(value.length <= 16_384) } },
+            ::JsonPrimitive,
+        )
 
     private fun secret(name: String, key: Preferences.Key<String>, default: String) =
-        Field(name, key, default, buildJsonObject { put("type", TYPE_STRING); put("writeOnly", true) },
-            { it.string(name).also { value -> require(value.length <= 4096) } }, ::JsonPrimitive, secret = true,
-            redact = { JsonPrimitive(it.isNotBlank()) })
+        Field(
+            name,
+            key,
+            default,
+            buildJsonObject {
+                put("type", TYPE_STRING)
+                put("writeOnly", true)
+            },
+            { it.string(name).also { value -> require(value.length <= 4096) } },
+            ::JsonPrimitive,
+            secret = true,
+            redact = { JsonPrimitive(it.isNotBlank()) },
+        )
 
     private fun color(name: String, key: Preferences.Key<String>, default: String) =
         Field(name, key, default, type(TYPE_STRING), {
@@ -216,22 +268,48 @@ object AgentSettingsFields {
         }, ::JsonPrimitive, redact = { JsonPrimitive(agentEndpointOrigin(it)) })
 
     private fun integer(name: String, key: Preferences.Key<Int>, default: Int, range: IntRange = 0..Int.MAX_VALUE) =
-        Field(name, key, default, buildJsonObject {
-            put("type", "integer"); put("minimum", range.first); put("maximum", range.last)
-        }, { it.int(name).also { value -> require(value in range) } }, ::JsonPrimitive)
+        Field(
+            name,
+            key,
+            default,
+            buildJsonObject {
+                put("type", "integer")
+                put("minimum", range.first)
+                put("maximum", range.last)
+            },
+            { it.int(name).also { value -> require(value in range) } },
+            ::JsonPrimitive,
+        )
 
     private fun duration(name: String, key: Preferences.Key<Long>, default: Long) =
         Field(name, key, default, type("integer"), { it.long(name).also { value -> require(value >= 0) } }, ::JsonPrimitive)
 
     private fun number(name: String, key: Preferences.Key<Float>, default: Float, range: ClosedFloatingPointRange<Float>) =
-        Field(name, key, default, buildJsonObject {
-            put("type", "number"); put("minimum", range.start); put("maximum", range.endInclusive)
-        }, { it.float(name).also { value -> require(value in range) } }, ::JsonPrimitive)
+        Field(
+            name,
+            key,
+            default,
+            buildJsonObject {
+                put("type", "number")
+                put("minimum", range.start)
+                put("maximum", range.endInclusive)
+            },
+            { it.float(name).also { value -> require(value in range) } },
+            ::JsonPrimitive,
+        )
 
     private inline fun <reified E : Enum<E>> enum(name: String, key: Preferences.Key<String>, default: E) =
-        Field(name, key, default.name, buildJsonObject {
-            put("type", TYPE_STRING); put("enum", JsonArray(enumValues<E>().map { JsonPrimitive(it.name) }))
-        }, { enumValueOf<E>(it.string(name)).name }, ::JsonPrimitive)
+        Field(
+            name,
+            key,
+            default.name,
+            buildJsonObject {
+                put("type", TYPE_STRING)
+                put("enum", JsonArray(enumValues<E>().map { JsonPrimitive(it.name) }))
+            },
+            { enumValueOf<E>(it.string(name)).name },
+            ::JsonPrimitive,
+        )
 
     private fun presets(name: String, key: Preferences.Key<String>, default: List<Float>) =
         Field(name, key, default.joinToString(","), type("array"), { input ->

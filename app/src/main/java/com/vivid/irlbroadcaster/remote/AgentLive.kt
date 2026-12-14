@@ -74,13 +74,18 @@ internal class AgentLive @Inject constructor(
         put("stream", stream.status.value.name)
         put("source", engine.activeSourceKind.value.name)
         put("recording", engine.replayState.value is ReplayState.Recording)
-        put("targets", JsonArray(engine.targetStates.value.mapIndexed { index, target ->
-            buildJsonObject {
-                put("index", index)
-                put("status", target.status.name)
-                put("bitrateKbps", target.bitrateKbps?.let(::JsonPrimitive) ?: JsonNull)
-            }
-        }))
+        put(
+            "targets",
+            JsonArray(
+                engine.targetStates.value.mapIndexed { index, target ->
+                    buildJsonObject {
+                        put("index", index)
+                        put("status", target.status.name)
+                        put("bitrateKbps", target.bitrateKbps?.let(::JsonPrimitive) ?: JsonNull)
+                    }
+                },
+            ),
+        )
     }
 
     suspend fun preflight(): JsonObject = withContext(Dispatchers.Main.immediate) {
@@ -89,12 +94,17 @@ internal class AgentLive @Inject constructor(
             put("foreground", AgentForeground.allowed())
             put("permissions", JsonArray(requiredPermissions().map(::JsonPrimitive)))
             put("screenCaptureConsentRequired", engine.needsScreenCaptureConsent())
-            put("issues", JsonArray(coordinator.configIssues.value.map {
-                buildJsonObject {
-                    put("severity", it.severity.name)
-                    put("key", context.resources.getResourceEntryName(it.messageRes))
-                }
-            }))
+            put(
+                "issues",
+                JsonArray(
+                    coordinator.configIssues.value.map {
+                        buildJsonObject {
+                            put("severity", it.severity.name)
+                            put("key", context.resources.getResourceEntryName(it.messageRes))
+                        }
+                    },
+                ),
+            )
         }
     }
 
@@ -145,16 +155,28 @@ internal class AgentLive @Inject constructor(
         engine.refreshUvcVideoDevices()
         buildJsonObject {
             put("zoom", engine.currentCameraZoom()?.let(::JsonPrimitive) ?: JsonNull)
-            put("zoomRange", engine.cameraZoomRange()?.let { range ->
-                buildJsonObject { put("min", range.min); put("max", range.max) }
-            } ?: JsonNull)
+            put(
+                "zoomRange",
+                engine.cameraZoomRange()?.let { range ->
+                    buildJsonObject {
+                        put("min", range.min)
+                        put("max", range.max)
+                    }
+                } ?: JsonNull,
+            )
             put("torch", engine.torchEnabled.value)
             put("autoExposure", engine.autoExposureEnabled.value)
             put("autoWhiteBalance", engine.autoWhiteBalanceEnabled.value)
             put("exposure", engine.exposure.value)
-            put("exposureRange", engine.exposureRange.value?.let { range ->
-                buildJsonObject { put("min", range.first); put("max", range.last) }
-            } ?: JsonNull)
+            put(
+                "exposureRange",
+                engine.exposureRange.value?.let { range ->
+                    buildJsonObject {
+                        put("min", range.first)
+                        put("max", range.last)
+                    }
+                } ?: JsonNull,
+            )
             put("focusMode", engine.focusMode.value.name)
             put("filter", engine.activeFilter.value.name)
             put("lowLightBoost", engine.lowLightBoostEnabled.value)
@@ -163,16 +185,30 @@ internal class AgentLive @Inject constructor(
             put("colorSpaces", JsonArray(ColorSpace.entries.map { JsonPrimitive(it.name) }))
             put("whiteBalanceAvailable", engine.hasWhiteBalanceControl())
             put("stabilizationModes", JsonArray(engine.supportedStabilizationModes().map { JsonPrimitive(it.name) }))
-            put("lenses", JsonArray(engine.getAvailableLenses().map { lens ->
-                buildJsonObject { put("id", lens.id); put("type", lens.type.name); put("active", lens.isActive) }
-            }))
-            put("uvcDevices", JsonArray(engine.uvcVideoDevices.value.map { device ->
-                buildJsonObject {
-                    put("id", device.deviceName)
-                    put("permissionGranted", device.permissionGranted)
-                    put("locator", device.locator)
-                }
-            }))
+            put(
+                "lenses",
+                JsonArray(
+                    engine.getAvailableLenses().map { lens ->
+                        buildJsonObject {
+                            put("id", lens.id)
+                            put("type", lens.type.name)
+                            put("active", lens.isActive)
+                        }
+                    },
+                ),
+            )
+            put(
+                "uvcDevices",
+                JsonArray(
+                    engine.uvcVideoDevices.value.map { device ->
+                        buildJsonObject {
+                            put("id", device.deviceName)
+                            put("permissionGranted", device.permissionGranted)
+                            put("locator", device.locator)
+                        }
+                    },
+                ),
+            )
         }
     }
 
@@ -206,7 +242,9 @@ internal class AgentLive @Inject constructor(
         val source = enumValueOf<VideoSourceKind>(params.string("kind"))
         val asset = if (source == VideoSourceKind.VIDEO_PLAYER) {
             media.resolve(params.string("assetId"), video = true).toUri()
-        } else null
+        } else {
+            null
+        }
         val replay = if (source == VideoSourceKind.REPLAY) replayFile(params.string("id")) else null
         return withContext(Dispatchers.Main.immediate) {
             val applied = when (source) {
@@ -248,7 +286,10 @@ internal class AgentLive @Inject constructor(
         require(seconds in AutoSceneSwitcher.MIN_INTERVAL_SECONDS..86_400)
         autoScenes.setIntervalSeconds(seconds)
         autoScenes.setEnabled(params.boolean(ENABLED))
-        buildJsonObject { put(ENABLED, autoScenes.enabled.value); put("intervalSeconds", autoScenes.intervalSeconds.value) }
+        buildJsonObject {
+            put(ENABLED, autoScenes.enabled.value)
+            put("intervalSeconds", autoScenes.intervalSeconds.value)
+        }
     }
 
     suspend fun replaySetting(enabled: Boolean): JsonObject = withContext(Dispatchers.Main.immediate) {
@@ -264,9 +305,15 @@ internal class AgentLive @Inject constructor(
     }
 
     suspend fun replays(): JsonArray = withContext(Dispatchers.IO) {
-        JsonArray(replays.items().map {
-            buildJsonObject { put("id", it.name); put("bytes", it.length()); put("modifiedMillis", it.lastModified()) }
-        })
+        JsonArray(
+            replays.items().map {
+                buildJsonObject {
+                    put("id", it.name)
+                    put("bytes", it.length())
+                    put("modifiedMillis", it.lastModified())
+                }
+            },
+        )
     }
 
     suspend fun deleteReplay(id: String): JsonObject = withContext(Dispatchers.IO) {

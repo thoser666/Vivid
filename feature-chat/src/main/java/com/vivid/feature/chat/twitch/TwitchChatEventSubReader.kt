@@ -6,10 +6,10 @@ import com.vivid.feature.chat.model.ChatAlert
 import com.vivid.feature.chat.model.ChatAlertType
 import com.vivid.feature.chat.model.ChatConnectionState
 import com.vivid.feature.chat.model.ChatMessage
-import com.vivid.feature.chat.session.ChatReader
-import com.vivid.feature.chat.session.ChatSessionConfig
 import com.vivid.feature.chat.model.ChatSharedChatState
 import com.vivid.feature.chat.model.InlineEmote
+import com.vivid.feature.chat.session.ChatReader
+import com.vivid.feature.chat.session.ChatSessionConfig
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -18,11 +18,6 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
-import java.text.SimpleDateFormat
-import java.util.Locale
-import java.util.TimeZone
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -42,6 +37,11 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * Liest den öffentlichen Twitch-Chat über **EventSub WebSocket**
@@ -419,7 +419,8 @@ class TwitchChatEventSubReader @Inject constructor(
         // Event-Alerts: jede Subscription einzeln, Fehler → nur dieser Typ fällt aus.
         runCatching {
             postSubscription(
-                cfg, sessionId,
+                cfg,
+                sessionId,
                 type = FOLLOW_SUBSCRIPTION_TYPE,
                 version = FOLLOW_SUBSCRIPTION_VERSION,
                 condition = FollowEventSubCondition(
@@ -430,7 +431,8 @@ class TwitchChatEventSubReader @Inject constructor(
         }
         runCatching {
             postSubscription(
-                cfg, sessionId,
+                cfg,
+                sessionId,
                 type = SUBSCRIBE_SUBSCRIPTION_TYPE,
                 version = SUBSCRIBE_SUBSCRIPTION_VERSION,
                 condition = SubscribeEventSubCondition(broadcaster_user_id = broadcasterUserId),
@@ -438,7 +440,8 @@ class TwitchChatEventSubReader @Inject constructor(
         }
         runCatching {
             postSubscription(
-                cfg, sessionId,
+                cfg,
+                sessionId,
                 type = GIFT_SUBSCRIPTION_TYPE,
                 version = GIFT_SUBSCRIPTION_VERSION,
                 condition = SubscribeEventSubCondition(broadcaster_user_id = broadcasterUserId),
@@ -446,7 +449,8 @@ class TwitchChatEventSubReader @Inject constructor(
         }
         runCatching {
             postSubscription(
-                cfg, sessionId,
+                cfg,
+                sessionId,
                 type = RESUB_SUBSCRIPTION_TYPE,
                 version = RESUB_SUBSCRIPTION_VERSION,
                 condition = SubscribeEventSubCondition(broadcaster_user_id = broadcasterUserId),
@@ -454,7 +458,8 @@ class TwitchChatEventSubReader @Inject constructor(
         }
         runCatching {
             postSubscription(
-                cfg, sessionId,
+                cfg,
+                sessionId,
                 type = RAID_SUBSCRIPTION_TYPE,
                 version = RAID_SUBSCRIPTION_VERSION,
                 condition = RaidEventSubCondition(
@@ -467,7 +472,8 @@ class TwitchChatEventSubReader @Inject constructor(
         // Nachrichten zu empfangen. Scope: moderator:read:chat_messages.
         runCatching {
             postSubscription(
-                cfg, sessionId,
+                cfg,
+                sessionId,
                 type = CHAT_MESSAGE_DELETE_SUBSCRIPTION_TYPE,
                 version = CHAT_MESSAGE_DELETE_SUBSCRIPTION_VERSION,
                 condition = ChatMessageDeleteCondition(
@@ -481,7 +487,8 @@ class TwitchChatEventSubReader @Inject constructor(
         // Feature-Gruppe aus, Chat und Alerts laufen weiter.
         runCatching {
             postSubscription(
-                cfg, sessionId,
+                cfg,
+                sessionId,
                 type = HYPE_TRAIN_BEGIN_SUBSCRIPTION_TYPE,
                 version = HYPE_TRAIN_SUBSCRIPTION_VERSION,
                 condition = HypeTrainEventSubCondition(broadcaster_user_id = broadcasterUserId),
@@ -489,7 +496,8 @@ class TwitchChatEventSubReader @Inject constructor(
         }
         runCatching {
             postSubscription(
-                cfg, sessionId,
+                cfg,
+                sessionId,
                 type = HYPE_TRAIN_PROGRESS_SUBSCRIPTION_TYPE,
                 version = HYPE_TRAIN_SUBSCRIPTION_VERSION,
                 condition = HypeTrainEventSubCondition(broadcaster_user_id = broadcasterUserId),
@@ -497,7 +505,8 @@ class TwitchChatEventSubReader @Inject constructor(
         }
         runCatching {
             postSubscription(
-                cfg, sessionId,
+                cfg,
+                sessionId,
                 type = HYPE_TRAIN_END_SUBSCRIPTION_TYPE,
                 version = HYPE_TRAIN_SUBSCRIPTION_VERSION,
                 condition = HypeTrainEventSubCondition(broadcaster_user_id = broadcasterUserId),
@@ -508,7 +517,8 @@ class TwitchChatEventSubReader @Inject constructor(
         // Scope nötig; Fehler → nur dieser Hinweis fällt aus.
         runCatching {
             postSubscription(
-                cfg, sessionId,
+                cfg,
+                sessionId,
                 type = SHARED_CHAT_BEGIN_SUBSCRIPTION_TYPE,
                 version = SHARED_CHAT_SUBSCRIPTION_VERSION,
                 condition = SharedChatEventSubCondition(broadcaster_user_id = broadcasterUserId),
@@ -516,7 +526,8 @@ class TwitchChatEventSubReader @Inject constructor(
         }
         runCatching {
             postSubscription(
-                cfg, sessionId,
+                cfg,
+                sessionId,
                 type = SHARED_CHAT_UPDATE_SUBSCRIPTION_TYPE,
                 version = SHARED_CHAT_SUBSCRIPTION_VERSION,
                 condition = SharedChatEventSubCondition(broadcaster_user_id = broadcasterUserId),
@@ -524,7 +535,8 @@ class TwitchChatEventSubReader @Inject constructor(
         }
         runCatching {
             postSubscription(
-                cfg, sessionId,
+                cfg,
+                sessionId,
                 type = SHARED_CHAT_END_SUBSCRIPTION_TYPE,
                 version = SHARED_CHAT_SUBSCRIPTION_VERSION,
                 condition = SharedChatEventSubCondition(broadcaster_user_id = broadcasterUserId),

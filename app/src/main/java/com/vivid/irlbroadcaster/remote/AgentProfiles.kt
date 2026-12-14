@@ -72,8 +72,11 @@ internal class AgentProfiles @Inject constructor(private val repository: Setting
         checkDestination(existing, changes, base.obsPassword, "obsPassword", OBS_HOST, "obsPort", "obsUseTls")
         val updated = json.decodeFromJsonElement(StreamProfile.serializer(), JsonObject(existing + changes))
         val sanitized = updated.copy(
-            name = updated.name.trim(), streamUrl = updated.streamUrl.trim(), secondaryStreamUrl = updated.secondaryStreamUrl.trim(),
-            obsHost = updated.obsHost.trim(), obsPort = updated.obsPort.trim(),
+            name = updated.name.trim(),
+            streamUrl = updated.streamUrl.trim(),
+            secondaryStreamUrl = updated.secondaryStreamUrl.trim(),
+            obsHost = updated.obsHost.trim(),
+            obsPort = updated.obsPort.trim(),
         )
         validate(sanitized)
         return sanitized
@@ -102,18 +105,28 @@ internal class AgentProfiles @Inject constructor(private val repository: Setting
         require((profile.obsPort.toIntOrNull() ?: 0) in 1..65_535)
         require(validObsHost(profile.obsHost))
         val issues = StreamConfigValidator.validate(
-            profile.streamUrl, profile.streamKey, profile.streamUseTls,
-            profile.secondaryStreamUrl, profile.secondaryStreamKey, profile.secondaryStreamUseTls,
+            profile.streamUrl,
+            profile.streamKey,
+            profile.streamUseTls,
+            profile.secondaryStreamUrl,
+            profile.secondaryStreamKey,
+            profile.secondaryStreamUseTls,
         )
         if (issues.any { it.severity == ConfigIssueSeverity.ERROR }) throw AgentFailure("INVALID_STREAM_TARGET", -32602)
     }
 
     private fun checkDestination(
-        original: JsonObject, changes: JsonObject, secret: String, key: String, vararg destinationFields: String,
+        original: JsonObject,
+        changes: JsonObject,
+        secret: String,
+        key: String,
+        vararg destinationFields: String,
     ) {
         if (secret.isNotBlank() && key !in changes &&
             destinationFields.any { it in changes && changes[it] != original[it] }
-        ) throw AgentFailure("CREDENTIAL_REPLACEMENT_REQUIRED")
+        ) {
+            throw AgentFailure("CREDENTIAL_REPLACEMENT_REQUIRED")
+        }
     }
 
     private fun encode(profile: StreamProfile) =

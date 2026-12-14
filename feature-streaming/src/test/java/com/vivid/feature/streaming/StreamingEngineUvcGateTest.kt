@@ -17,13 +17,13 @@ import com.vivid.feature.streaming.source.VideoSourceRegistry
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import java.io.File
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.io.File
 
 /**
  * #473: UVC ist eine optionale Quelle. Ohne angeschlossene USB-Kamera ist der

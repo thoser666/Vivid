@@ -61,22 +61,37 @@ interface AgentOperations {
     fun capabilities(permissions: Set<AgentPermission>): JsonObject = buildJsonObject {
         put("version", 1)
         put("permissions", JsonArray(permissions.sortedBy { it.ordinal }.map { JsonPrimitive(it.name) }))
-        put("methods", buildJsonObject {
-            val emptyInput = controlInputSchema(JsonObject(emptyMap()), emptySet())
-            put("capabilities.get", buildJsonObject { put(ALLOWED, true); put(INPUT_SCHEMA, emptyInput) })
-            put("events.subscribe", buildJsonObject {
-                put("permission", AgentPermission.READ.name)
-                put(ALLOWED, AgentPermission.READ in permissions)
-                put(INPUT_SCHEMA, emptyInput)
-            })
-            for ((name, method) in methods) {
-                put(name, buildJsonObject {
-                    put("permission", method.permission.name)
-                    put(ALLOWED, method.permission in permissions)
-                    put("params", method.fields)
-                    put(INPUT_SCHEMA, controlInputSchema(method.fields, method.optionalFields))
-                })
-            }
-        })
+        put(
+            "methods",
+            buildJsonObject {
+                val emptyInput = controlInputSchema(JsonObject(emptyMap()), emptySet())
+                put(
+                    "capabilities.get",
+                    buildJsonObject {
+                        put(ALLOWED, true)
+                        put(INPUT_SCHEMA, emptyInput)
+                    },
+                )
+                put(
+                    "events.subscribe",
+                    buildJsonObject {
+                        put("permission", AgentPermission.READ.name)
+                        put(ALLOWED, AgentPermission.READ in permissions)
+                        put(INPUT_SCHEMA, emptyInput)
+                    },
+                )
+                for ((name, method) in methods) {
+                    put(
+                        name,
+                        buildJsonObject {
+                            put("permission", method.permission.name)
+                            put(ALLOWED, method.permission in permissions)
+                            put("params", method.fields)
+                            put(INPUT_SCHEMA, controlInputSchema(method.fields, method.optionalFields))
+                        },
+                    )
+                }
+            },
+        )
     }
 }
