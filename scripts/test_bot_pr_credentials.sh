@@ -36,9 +36,13 @@
 #   T12 PyPI-Drift-Wächter  → automation-pypi-drift.yml erfüllt dieselben
 #                            Credential-/REST-/Rollback-/Rebase-Verträge
 #                            (vierter Bot-Workflow)
-#   T13 Auto-Merge          → alle vier Bot-Workflows pollen nach dem
-#                            PR-Create die Pflicht-Checks und mergen selbst
-#                            (REST-Squash, Admin-Override; Muster W12)
+#   T13 Auto-Merge          → alle Bot-Workflows pollen nach dem PR-Create
+#                            die Pflicht-Checks und mergen selbst (REST-Squash,
+#                            Admin-Override; Muster W12)
+#   T14 PARITY-Repoint      → automation-parity-repoint.yml schreibt die
+#                            Waisen-Zellen nach einem Squash-Merge selbst um
+#                            (Skript + Selbsttest verdrahtet, Trigger nur
+#                            push:develop, Repoint-PR ohne neue Log-Zeile)
 #
 # Läuft im CI (android-ci.yml, Job "Build & Test") und lokal:
 # bash scripts/test_bot_pr_credentials.sh  (Exit 0 = grün)
@@ -57,6 +61,7 @@ BOT_PR_FILES=(
   .github/workflows/release-pipeline.yml
   .github/workflows/distribution-stable.yml
   .github/workflows/automation-pypi-drift.yml
+  .github/workflows/automation-parity-repoint.yml
 )
 T12_FILE=.github/workflows/automation-pypi-drift.yml
 check() {
@@ -224,6 +229,53 @@ for f in "${BOT_PR_FILES[@]}"; do
   check "T13.3 Auto-Merge: REST-Squash-Merge ($(basename "$f"))" \
     "$f" 'pulls/\$PR/merge'
 done
+
+# T14: PARITY-Repoint — schreibt die Waisen-Zellen nach einem Squash-Merge
+# selbst um. Vertrag: nur `push: develop` (kein PR-Trigger, sonst läuft die
+# Automatik auf jedem fremden Branch), Skript + Selbsttest verdrahtet, und der
+# Repoint-PR fügt KEINE Log-Zeile hinzu (sonst entstünde eine Kette).
+REPOINT_FILE=.github/workflows/automation-parity-repoint.yml
+check "T14.1 Repoint: Skript im Run-Step" "$REPOINT_FILE" 'bash scripts/repoint_parity_log\.sh'
+check "T14.2 Repoint: Mapping-Report für den PR-Text" "$REPOINT_FILE" 'repoint_parity_log\.sh --report='
+check "T14.3 Repoint: Trigger nur push:develop" "$REPOINT_FILE" 'branches: \[develop\]'
+if ! grep -qE '^  pull_request' "$REPOINT_FILE"; then
+  echo "  ✅ T14.4 Repoint: kein pull_request-Trigger"
+else
+  echo "    ❌ T14.4 Repoint: pull_request-Trigger vorhanden — würde auf fremden Branches laufen"
+  FAILED=1
+fi
+check "T14.5 Repoint-Selbsttest im CI (android-ci.yml)" \
+  .github/workflows/android-ci.yml 'bash scripts/test_repoint_parity_log\.sh'
+check "T14.6 Repoint-Selbsttest im Pre-Push-Gate" \
+  scripts/pre-push.sh 'bash scripts/test_repoint_parity_log\.sh'
+# T14.9: Der PR-Step liest den Mapping-Report. Env gilt je Step — fehlt
+# REPORT dort, bricht der Step mit `set -u` ab (Run 49088182004:
+# „REPORT: unbound variable"). Also muss die Zeile in beiden Steps stehen.
+report_env="$(grep -c 'REPORT: \${{ runner\.temp }}/parity-repoint-report\.txt' "$REPOINT_FILE")"
+if [[ "$report_env" -ge 2 ]]; then
+  echo "  ✅ T14.9 Repoint: REPORT-Env in beiden Steps ($report_env)"
+else
+  echo "    ❌ T14.9 Repoint: REPORT-Env nur $report_env× — der PR-Step bricht mit set -u ab"
+  FAILED=1
+fi
+
+for f in scripts/repoint_parity_log.sh scripts/test_repoint_parity_log.sh; do
+  if [[ -f "$f" ]]; then
+    echo "  ✅ T14.7 Datei vorhanden ($f)"
+  else
+    echo "    ❌ T14.7 Datei fehlt ($f)"
+    FAILED=1
+  fi
+done
+
+# T14.8: Der Repoint-PR schreibt nur hash-Zellen — keine neue Log-Zeile im
+# Workflow (eine `| 2026-`-Zeile würde eine Kette auslösen).
+if ! grep -qE '^\| 20[0-9]{2}-' "$REPOINT_FILE"; then
+  echo "  ✅ T14.8 Repoint: keine neue Log-Zeile im Workflow (keine Kette)"
+else
+  echo "    ❌ T14.8 Repoint: Workflow schreibt eine Log-Zeile — Kettengefahr"
+  FAILED=1
+fi
 
 echo ""
 if [ "$FAILED" -eq 0 ]; then

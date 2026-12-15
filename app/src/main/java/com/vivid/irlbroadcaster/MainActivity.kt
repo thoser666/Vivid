@@ -62,6 +62,8 @@ import com.vivid.feature.settings.ui.SettingsChatBotScreen
 import com.vivid.feature.settings.ui.SettingsLogsScreen
 import com.vivid.feature.settings.ui.SettingsOverlaysScreen
 import com.vivid.feature.settings.ui.SettingsRemotePrivacyScreen
+import com.vivid.feature.settings.ui.AgentControlSettings
+import com.vivid.irlbroadcaster.remote.AgentForeground
 import com.vivid.feature.settings.ui.SettingsScreen
 import com.vivid.feature.settings.ui.SettingsStreamingObsScreen
 import com.vivid.feature.settings.ui.SettingsViewModel
@@ -173,7 +175,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        AgentForeground.started(System.identityHashCode(this))
         if (!CrashSafeModeState.active) requestInitialCapturePermissions()
+    }
+
+    override fun onStop() {
+        AgentForeground.stopped(System.identityHashCode(this))
+        super.onStop()
     }
 
     @Suppress("SourceLockedOrientationActivity")
@@ -353,6 +361,7 @@ fun VividAppNavigation(
                 viewModel = viewModel,
                 remoteControl = remoteControl,
                 onBack = { navController.popBackStack() },
+                agentControls = { AgentControlSettings() },
             )
         }
         composable(

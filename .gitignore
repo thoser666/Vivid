@@ -115,6 +115,8 @@ keystore.properties
 /kotlin-profile/
 /android/FakeDependency.jar
 /sentry-wizard.exe
+/.venv/
+/scripts/__pycache__/
 
 # Von Gradle generiert (updateDaemonJvm) — lokal, nicht committen
 gradle/gradle-daemon-jvm.properties

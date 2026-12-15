@@ -100,6 +100,30 @@ class SubtitleStateMachineTest {
     }
 
     @Test
+    fun `language error codes keep their own permanent class`() {
+        // ERROR_LANGUAGE_NOT_SUPPORTED (12) / ERROR_LANGUAGE_UNAVAILABLE (13) fielen
+        // vorher in den else-Zweig (GENERIC) — der Nutzer sah nur
+        // "Spracherkennungsfehler" statt des Grundes.
+        assertEquals(
+            SubtitleError.LANGUAGE_NOT_SUPPORTED,
+            machine.onError(SubtitleState(enabled = true), 12).state.error,
+        )
+        assertEquals(
+            SubtitleError.LANGUAGE_UNAVAILABLE,
+            machine.onError(SubtitleState(enabled = true), 13).state.error,
+        )
+    }
+
+    @Test
+    fun `language errors do not restart`() {
+        // Ein Sprachpaket fehlt auch beim nächsten Versuch — kein Backoff-Kreisen.
+        for (code in listOf(12, 13)) {
+            val transition = machine.onError(SubtitleState(enabled = true), code)
+            assertFalse("Code $code sollte permanent sein", transition.restart)
+        }
+    }
+
+    @Test
     fun `error clears listening and partial`() {
         var state = machine.onEnabled(SubtitleState(), true)
         state = machine.onPartial(state, "hallo")

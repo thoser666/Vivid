@@ -7,7 +7,6 @@ import android.graphics.Bitmap
 import android.graphics.Bitmap.CompressFormat
 import com.pedro.library.base.Camera2Base
 import com.pedro.library.base.recording.RecordController
-import com.pedro.library.util.AndroidMuxerRecordController
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -46,62 +45,20 @@ class RootEncoderReplayRecorder(
 }
 
 /**
- * Audio-Konfiguration der MP4-Aufnahme.
- *
- * RootEncoder wählt in `Camera2Base.startRecord` selbst die Tracks
- * (`ALL` wenn Audio initialisiert ist, sonst `VIDEO`). Dieser Recorder
- * injiziert über `setRecordController` einen Wrapper, der die Track-Auswahl
- * auf [com.vivid.core.data.ReplayAudioMode.VIDEO_ONLY] erzwingt, indem er
- * den vom Framework übergebenen `RecordTracks`-Wert überschreibt — der
- * Muxer schreibt dann keine Audiospur.
- *
- * `Camera2Base` hält seinen Controller in einem geschützten Feld und bietet
- * nur `setRecordController` öffentlich an (kein Getter). Da der Controller
- * im Konstruktor auf [AndroidMuxerRecordController] initialisiert wird und
- * die App ihn nie austauscht, wird hier jeweils ein frischer Default-
- * Controller gesetzt — `setRecordController` übernimmt dabei selbst die
- * bestehenden Codec-Informationen. Bei `includeAudio=true` wird ein
- * unverwrappter Controller gesetzt, damit ein vorheriger VIDEO_ONLY-Lauf
- * die Audiospur nicht weiter unterdrückt.
- */
-class TrackControlledReplayRecorder(
-    private val camera: Camera2Base,
-    private val includeAudio: Boolean,
-    private val wrapController: (RecordController) -> RecordController = { it },
-) : ReplayRecorder {
-    override fun start(file: File): Boolean = runCatching {
-        file.parentFile?.mkdirs()
-        if (includeAudio) {
-            camera.setRecordController(wrapController(AndroidMuxerRecordController()))
-        } else {
-            camera.setRecordController(
-                wrapController(TrackFilteringRecordController(AndroidMuxerRecordController())),
-            )
-        }
-        camera.startRecord(file.absolutePath)
-        true
-    }.getOrDefault(false)
-
-    override fun stop() {
-        camera.stopRecord()
-    }
-}
-
-/**
- * Delegierender [RecordController], der beim Start die Audiospur unterdrückt:
- * `startRecord(path, listener, tracks)` wird mit [RecordController.RecordTracks.VIDEO]
- * statt des vom Framework gewählten Wertes weitergeleitet. Alle anderen Aufrufe
- * gehen unverändert an den inneren Controller (Standard: AndroidMuxerRecordController).
+ * Der Controller bleibt am Encoder, damit ein Replay während des Streams die
+ * bereits gemeldeten Video- und Audioformate für den MP4-Muxer behält.
  */
 class TrackFilteringRecordController(
     private val inner: RecordController,
 ) : RecordController by inner {
+    var includeAudio: Boolean = true
+
     override fun startRecord(
         path: String,
         listener: RecordController.Listener?,
         tracks: RecordController.RecordTracks,
     ) {
-        inner.startRecord(path, listener, RecordController.RecordTracks.VIDEO)
+        inner.startRecord(path, listener, if (includeAudio) tracks else RecordController.RecordTracks.VIDEO)
     }
 }
 

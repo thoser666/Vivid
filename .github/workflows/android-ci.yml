@@ -158,6 +158,22 @@ jobs:
 
       - name: Test freebuff untracked guard
         run: bash scripts/test_freebuff_untracked.sh
+      # Konfliktmarker-Guard — ein steckengebliebener Merge ist in Kotlin ein
+      # Syntaxfehler, in Markdown/YAML nur Text (#473: PARITY.md). Geprüft wird
+      # der Index; Selbsttest: sechs Sandbox-Szenarien + zwei Mutationen
+      # (scripts/test_conflict_markers.sh).
+      - name: Check conflict markers
+        run: bash scripts/check_conflict_markers.sh
+
+      - name: Test conflict marker guard
+        run: bash scripts/test_conflict_markers.sh
+
+      # Sandbox-Isolation — kein Guard-Selbsttest darf bei kaputtem `mktemp`
+      # im aufrufenden Repo arbeiten (Vorfall 12.12.2026: Testidentitaet und
+      # core.bare in .git/config, `base`-Commits im Worktree, weil `set -e`
+      # in `if`-Bedingungen aus ist). scripts/test_sandbox_isolation.sh
+      - name: Test sandbox isolation
+        run: bash scripts/test_sandbox_isolation.sh
 
       # Pre-Push-Gate (bash) — Dry-Run: alle Checks müssen aufgelistet sein
       - name: Test pre-push gate script
@@ -229,6 +245,14 @@ jobs:
 
       - name: Check parity log
         run: bash scripts/check_parity_log.sh --check-exists
+
+      # Squash-Repoint: die Automatik (automation-parity-repoint.yml) schreibt
+      # Waisen-Zeilen nach einem Squash-Merge auf den Squash-Commit um. Der
+      # Selbsttest belegt das offline in Sandbox-Repos (S1–S8, Mutationen
+      # M1/M2) — inklusive der Grenze, dass ohne eindeutigen Kandidaten NICHTS
+      # geraten wird.
+      - name: Test parity squash repoint
+        run: bash scripts/test_repoint_parity_log.sh
 
       # Bot-Befehls-Doku-Guard: jeder kanonische Befehl aus BotCommandProcessor
       # (Source of Truth) muss in der Quick-Reference aller drei Handbuch-

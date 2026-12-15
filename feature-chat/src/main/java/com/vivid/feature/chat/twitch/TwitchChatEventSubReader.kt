@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -67,7 +68,9 @@ class TwitchChatEventSubReader @Inject constructor(
     private val http: HttpClient,
 ) : ChatReader {
     /** Independent read session for one overlay; never controls the bot session. */
-    fun independent() = TwitchChatEventSubReader(scope, socketFactory, whisperClient, http)
+    fun independent() = TwitchChatEventSubReader(scope, socketFactory, whisperClient, http).also {
+        it.sharedTestAlerts = sharedTestAlerts
+    }
 
     private val _state = MutableStateFlow<ChatConnectionState>(ChatConnectionState.Disconnected)
     override val state: StateFlow<ChatConnectionState> = _state
@@ -88,7 +91,8 @@ class TwitchChatEventSubReader @Inject constructor(
         extraBufferCapacity = 64,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
-    override val alerts: Flow<ChatAlert> = _alerts.asSharedFlow()
+    private var sharedTestAlerts = MutableSharedFlow<ChatAlert>(extraBufferCapacity = 8)
+    override val alerts: Flow<ChatAlert> get() = merge(_alerts, sharedTestAlerts)
 
     /**
      * Gelöschte Nachrichten — vom EventSub-Topic `channel.chat.message_delete`
@@ -570,16 +574,19 @@ class TwitchChatEventSubReader @Inject constructor(
         displayName: String = "Test",
         detail: AlertDetail = AlertDetail(),
     ) {
-        _alerts.tryEmit(
-            ChatAlert(
-                id = "test-${type.name.lowercase()}-${System.nanoTime()}",
-                type = type,
-                displayName = displayName,
-                timestamp = System.currentTimeMillis(),
-                detail = detail,
-            ),
-        )
+        _alerts.tryEmit(testAlert(type, displayName, detail))
     }
+
+    fun triggerSharedTestAlert(type: ChatAlertType): Boolean =
+        sharedTestAlerts.tryEmit(testAlert(type, "Test", AlertDetail()))
+
+    private fun testAlert(type: ChatAlertType, displayName: String, detail: AlertDetail) = ChatAlert(
+        id = "test-${type.name.lowercase()}-${System.nanoTime()}",
+        type = type,
+        displayName = displayName,
+        timestamp = System.currentTimeMillis(),
+        detail = detail,
+    )
 
     private fun toFollowAlert(event: FollowEvent): ChatAlert = ChatAlert(
         id = "follow-${event.user_id}-${System.nanoTime()}",
