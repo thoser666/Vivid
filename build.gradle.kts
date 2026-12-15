@@ -37,10 +37,21 @@ allprojects {
 // („No issues found.", gleiches Ergebnis wie mit 1.2.16). Pin entfällt, sobald
 // AGP selbst >= 2.1.2 zieht; benennt AGP die Konfiguration um, greift er nicht
 // mehr, ohne den Build zu brechen.
+//
+// ── JAXB-Runtime: Pin nur im Lint-Classpath ────────────────────────────────
+// CVE-2026-12603 / SNYK-JAVA-ORGGLASSFISHJAXB-24334069 (Uncontrolled Recursion
+// in DOMScanner.visit, High) in 2.3.2. Das Artefakt kommt ausschliesslich über
+// AGPs Lint-Tooling (`androidLintTool` → com.android.tools:repository:32.5.3
+// → org.glassfish.jaxb:jaxb-runtime:2.3.2) und liegt in keiner App-Runtime-
+// Konfiguration. Fix ist die Linie 4.0.8+; der Pin hebt gezielt nur
+// `androidLintTool` auf 4.0.9 (gleiches Muster wie FastInfoset). Beleg:
+// `:app:dependencyInsight --configuration androidLintTool` und
+// `:app:lintStandardDebug` laufen mit dieser Auflösung durch.
 subprojects {
     configurations.configureEach {
         if (name == "androidLintTool") {
             resolutionStrategy.force("com.sun.xml.fastinfoset:FastInfoset:2.1.2")
+            resolutionStrategy.force("org.glassfish.jaxb:jaxb-runtime:4.0.9")
         }
     }
 }
