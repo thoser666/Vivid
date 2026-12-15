@@ -18,11 +18,16 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import timber.log.Timber
+import java.net.BindException
 import java.net.InetSocketAddress
 import java.net.StandardSocketOptions
 import java.nio.channels.ServerSocketChannel
@@ -82,6 +87,22 @@ class RemoteControlServer @Inject constructor(
     private val logStore: LogStore,
 ) {
     private var server: EmbeddedServer<*, *>? = null
+
+    /**
+     * Eigener Scope für die Ktor-Engine. Der [CoroutineExceptionHandler] fängt
+     * Fehler aus dem Engine-Job, die vorher als unbehandelte
+     * `DiagnosticCoroutineContextException` (mit `BindException` als Cause) am
+     * Uncaught-Handler und damit bei Sentry landeten (#525 / Sentry VIVID-63).
+     * Ein Bind-Rennen ist ein erwarteter Betriebszustand und wird nicht erneut
+     * gemeldet; alles andere bleibt als Fehler sichtbar.
+     */
+    private val engineScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, throwable ->
+            if (!throwable.isBindFailure()) {
+                Timber.e(throwable, "Web remote control: engine failed")
+            }
+        },
+    )
 
     /** Bevorzugter Port (8080); die Ausweichkette hängt dahinter (testseitig umstellbar). */
     internal var preferredPort: Int = DEFAULT_PORT
@@ -155,20 +176,33 @@ class RemoteControlServer @Inject constructor(
                 // activePort ansagbar bleibt.
                 chosen = resolveEphemeralPort()
             }
-            val newServer = embeddedServer(
+            val newServer = engineScope.embeddedServer(
                 factory = CIO,
                 port = chosen,
                 host = "0.0.0.0",
             ) {
                 remoteControlModule(streamControl, token, logStore)
             }
-            newServer.start(wait = false)
-            if (awaitEngineBind(chosen)) {
+            var bound = false
+            try {
+                newServer.start(wait = false)
+                bound = awaitEngineBind(chosen)
+            } catch (_: BindException) {
+                // Das Rennen zwischen Probe und Engine-Bind kann den Bind
+                // synchron als BindException werfen (statt nur asynchron im
+                // Engine-Job). Das ist derselbe erwartete Fall wie ein
+                // fehlgeschlagenes awaitEngineBind: ausweichen, nicht melden.
+                bound = false
+            } finally {
+                if (!bound) {
+                    runCatching { newServer.stop(gracePeriodMillis = 100, timeoutMillis = 1_000) }
+                }
+            }
+            if (bound) {
                 server = newServer
                 _activePort.value = chosen
                 return
             }
-            runCatching { newServer.stop(gracePeriodMillis = 100, timeoutMillis = 1_000) }
             Timber.w(
                 "Web remote control: port %d was taken between probe and bind - retrying.",
                 chosen,
@@ -319,6 +353,20 @@ fun Application.remoteControlModule(
             call.respond(RemoteLogsResponse(days = clamped, count = entries.size, entries = entries))
         }
     }
+}
+
+/** Prüft die Cause-Kette auf einen erwarteten Bind-Konflikt (inkl. Wrapper). */
+private fun Throwable.isBindFailure(): Boolean {
+    var current: Throwable? = this
+    var depth = 0
+    while (current != null && depth < 16) {
+        if (current is BindException) return true
+        val next = current.cause
+        if (next === current) break
+        current = next
+        depth++
+    }
+    return false
 }
 
 private fun ApplicationCall.isAuthorized(expectedToken: String): Boolean {

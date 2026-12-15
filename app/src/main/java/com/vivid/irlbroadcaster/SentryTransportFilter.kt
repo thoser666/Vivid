@@ -21,6 +21,9 @@ import io.sentry.SentryOptions
  *  - `io.ktor.client.plugins.ConnectTimeoutException` — #248 (`ws://…:4455`)
  *  - `java.io.EOFException`                          — #284 (VIVID-3S, `readByte`:
  *    die Gegenseite hat den Stream ohne Close-Handshake beendet)
+ *  - `io.ktor.network.tls.TLSException`              — #544 (VIVID-65, Test-Build
+ *    `com.vivid.vivo.test`: der Hostname des Test-Endpunkts steht nicht im
+ *    Server-Zertifikat; Ktor lehnt den TLS-Handshake korrekt ab)
  *
  * **Bewusst NICHT enthalten** (jede dieser Klassen ist eine Falle):
  *
@@ -49,6 +52,28 @@ internal val EXPECTED_TRANSPORT_EXCEPTIONS: Set<String> = setOf(
     "java.net.UnknownHostException",
     "io.ktor.client.plugins.ConnectTimeoutException",
     "java.io.EOFException",
+    "io.ktor.network.tls.TLSException",
+)
+
+/**
+ * Exakt belegte, erwartete Betriebs-Logmeldungen **ohne Throwable**.
+ *
+ * Der `SentryTimberTree` macht aus `Timber.e(message)` ein Sentry-Event mit
+ * `level = ERROR`, ohne Throwable und ohne `exceptions`-Liste. Solche Events
+ * kennt der Throwable-Pfad nicht; er würde sie immer durchlassen. Deshalb gilt
+ * hier ein **exakter, vollständiger** Textvergleich (kein Prefix, kein
+ * Wildcard, kein Regex) — nur was wortgleich belegt ist, fällt durch:
+ *
+ *  - `WHIP publish aborted: offer has no a=candidate (ICE cannot check)` —
+ *    #543 (VIVID-64, Test-Builds `vivo-t2752-ice-6053`/
+ *    `vivo-t2862-m4-announce-only-6058`): Der lokale SDP-Offer eines
+ *    Test-Builds enthielt keine ICE-Kandidaten; der Abbruch ist ein sauberer
+ *    lokaler Vorzustand, kein Absturz. Der Code (`WHIPStreamRoute`) liegt
+ *    nicht auf `develop`; die Meldung bleibt als exakter Marker erhalten,
+ *    bis die Funktion mit einer korrigierten Log-Stufe landet.
+ */
+internal val EXPECTED_OPERATIONAL_MESSAGES: Set<String> = setOf(
+    "WHIP publish aborted: offer has no a=candidate (ICE cannot check)",
 )
 
 /** Entscheidung über ein einzelnes Sentry-Event. */
@@ -103,8 +128,13 @@ internal fun throwableTypeChain(throwable: Throwable?, maxDepth: Int = 16): List
  *     Cause-Kette ein erlaubter Transportzustand ist. Ein einziger unbekannter
  *     Typ in der Kette lässt das Event durch. Ein echter Bug, der sich als
  *     Transportfehler tarnt, behält seinen falschen Anteil in der Kette.
- *  3. **Ohne Throwable bleibt alles.** Events ohne Throwable (Log-Events, eigene
- *     `Sentry.captureMessage`-Aufrufe) kennt diese Policy nicht und bleiben.
+ *  3. **Ohne Throwable bleibt alles — ausser einer exakt belegten Betriebs-Logmeldung.**
+ *     Log-Events und eigene `Sentry.captureMessage`-Aufrufe ohne Throwable
+ *     bleiben stehen, sofern ihre Meldung nicht wortgleich in
+ *     [EXPECTED_OPERATIONAL_MESSAGES] steht. Diese zweite Allowlist ist nur
+ *     fuer nachweislich harmlose `Timber.e`-Meldungen wie den WHIP-Abbruch
+ *     (#543) gedacht; unbekannte, leere oder nur aehnliche Texte bleiben
+ *     sichtbar.
  *
  * **Bewusst nicht als Kriterium verwendet:** `Mechanism.isHandled()`. Der
  * `SentryTimberTree` ruft `captureEvent` **ohne** ein `Mechanism` auf; für
@@ -124,15 +154,36 @@ internal fun throwableTypeChain(throwable: Throwable?, maxDepth: Int = 16): List
 internal fun classifySentryEvent(
     level: SentryLevel?,
     throwable: Throwable?,
+    message: String? = null,
+): SentryEventDisposition = classifySentryEventTypes(
+    level = level,
+    types = throwableTypeChain(throwable),
+    message = message,
+)
+
+/**
+ * Wie [classifySentryEvent], aber mit der bereits vorliegenden Typkette. Damit
+ * ist der FQCN-Vertrag fuer Ktor-Typen testbar, ohne `app` um eine Ktor-Abhaengigkeit
+ * zu erweitern.
+ */
+internal fun classifySentryEventTypes(
+    level: SentryLevel?,
+    types: List<String>,
+    message: String? = null,
 ): SentryEventDisposition {
     // FATAL ist tabu, und ein **unbekanntes** Level ebenso: Ohne gesetztes Level
     // laesst sich nicht ausschliessen, dass es doch ein FATAL-Crash ist. Nur ein
     // explizit gesetztes Nicht-FATAL-Level berechtigt zum Filtern — fehlende
     // Information ist kein Freibrief.
     if (level == null || level == SentryLevel.FATAL) return SentryEventDisposition.KEEP
-    val types = throwableTypeChain(throwable)
-    if (types.isEmpty()) return SentryEventDisposition.KEEP
-    return if (types.all { it in EXPECTED_TRANSPORT_EXCEPTIONS }) {
+    if (types.isNotEmpty()) {
+        return if (types.all { it in EXPECTED_TRANSPORT_EXCEPTIONS }) {
+            SentryEventDisposition.DROP_EXPECTED_TRANSPORT
+        } else {
+            SentryEventDisposition.KEEP
+        }
+    }
+    return if (message != null && message in EXPECTED_OPERATIONAL_MESSAGES) {
         SentryEventDisposition.DROP_EXPECTED_TRANSPORT
     } else {
         SentryEventDisposition.KEEP
@@ -167,7 +218,10 @@ internal fun sentryBeforeSendWithTransportFilter(
     val optOutCallback = sentryBeforeSendCallback(isEnabled)
     return SentryOptions.BeforeSendCallback { event, hint ->
         optOutCallback.execute(event, hint)?.takeIf {
-            classifySentryEvent(it.level, it.throwable) == SentryEventDisposition.KEEP
+            val eventMessage = it.message?.let { msg ->
+                msg.formatted?.takeIf { text -> text.isNotBlank() } ?: msg.message
+            }
+            classifySentryEvent(it.level, it.throwable, eventMessage) == SentryEventDisposition.KEEP
         }
     }
 }
