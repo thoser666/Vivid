@@ -248,6 +248,17 @@ check "T14.5 Repoint-Selbsttest im CI (android-ci.yml)" \
   .github/workflows/android-ci.yml 'bash scripts/test_repoint_parity_log\.sh'
 check "T14.6 Repoint-Selbsttest im Pre-Push-Gate" \
   scripts/pre-push.sh 'bash scripts/test_repoint_parity_log\.sh'
+# T14.9: Der PR-Step liest den Mapping-Report. Env gilt je Step — fehlt
+# REPORT dort, bricht der Step mit `set -u` ab (Run 49088182004:
+# „REPORT: unbound variable"). Also muss die Zeile in beiden Steps stehen.
+report_env="$(grep -c 'REPORT: \${{ runner\.temp }}/parity-repoint-report\.txt' "$REPOINT_FILE")"
+if [[ "$report_env" -ge 2 ]]; then
+  echo "  ✅ T14.9 Repoint: REPORT-Env in beiden Steps ($report_env)"
+else
+  echo "    ❌ T14.9 Repoint: REPORT-Env nur $report_env× — der PR-Step bricht mit set -u ab"
+  FAILED=1
+fi
+
 for f in scripts/repoint_parity_log.sh scripts/test_repoint_parity_log.sh; do
   if [[ -f "$f" ]]; then
     echo "  ✅ T14.7 Datei vorhanden ($f)"
