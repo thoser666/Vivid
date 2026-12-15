@@ -43,17 +43,19 @@ allprojects {
 // in DOMScanner.visit, High) in 2.3.2. Das Artefakt kommt ausschliesslich über
 // AGPs Lint-Tooling (`androidLintTool` → com.android.tools:repository:32.5.3
 // → org.glassfish.jaxb:jaxb-runtime:2.3.2) und liegt in keiner App-Runtime-
-// Konfiguration. Der Pin hebt gezielt nur `androidLintTool` auf 3.0.2
-// (gleiches Muster wie FastInfoset): Snyk nennt 3.0.0-M2+ als Fix, und die
-// 4.x-Linie zieht jaxb-core 4.x mit CVE-2026-92877 (XXE, High, noch ohne
-// Veroeffentlichung) — 3.0.2 ist die letzte 3.0.x und meidet beide Befunde.
+// Konfiguration. Der Pin hebt gezielt nur `androidLintTool` auf 4.0.9
+// (gleiches Muster wie FastInfoset): CVE-2026-12603 steckt in jaxb-runtime
+// < 3.0.0-M2 und in jaxb-core < 4.0.8, 4.0.8+ ist die einzige Linie ohne
+// diesen Befund. Der verbleibende XXE-Befund in jaxb-core 4.x
+// (CVE-2026-92877, Snyk: Fix auf master, noch nicht veröffentlicht) steht
+// als befristeter Ignore in `.snyk` und im Suppressions-Register.
 // Beleg: `:app:dependencyInsight --configuration androidLintTool` und
 // `:app:lintStandardDebug` laufen mit dieser Auflösung durch.
 subprojects {
     configurations.configureEach {
         if (name == "androidLintTool") {
             resolutionStrategy.force("com.sun.xml.fastinfoset:FastInfoset:2.1.2")
-            resolutionStrategy.force("org.glassfish.jaxb:jaxb-runtime:3.0.2")
+            resolutionStrategy.force("org.glassfish.jaxb:jaxb-runtime:4.0.9")
         }
     }
 }
