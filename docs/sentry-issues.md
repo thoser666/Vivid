@@ -359,21 +359,37 @@ Triage: #267 ist in Punkt 7 beschrieben.
 
    **Wirkort:** `SentryTransportFilter.kt` (`app`) filtert im `beforeSend`-Callback
    — verkettet **hinter** dem Opt-out (`applySentryOptOut`), beide Vorgänge bleiben
-   erhalten. Ein Event fällt nur durch, wenn **alle** drei Netze greifen:
+   erhalten. Ein Event fällt nur durch, wenn das Level **explizit gesetzt** und
+   **nicht** `FATAL` ist (fehlt es, bleibt das Event stehen) **und** einer der
+   beiden Zweige greift:
 
-   1. Das Level ist **explizit gesetzt** und **nicht** `FATAL`. Fehlt das Level
-      (`null`), bleibt das Event stehen: ohne gesetztes Level lässt sich nicht
-      ausschließen, dass es doch ein FATAL-Crash ist.
-   2. Die **komplette** Cause-Kette besteht aus erlaubten Transporttypen. Ein
-      einzelner unbekannter Typ lässt das Event durch.
-   3. Es ist überhaupt ein Throwable vorhanden.
+   1. **Throwable-Zweig:** Die **komplette** Cause-Kette besteht aus erlaubten
+      Transporttypen. Ein einzelner unbekannter Typ lässt das Event durch.
+   2. **Melde-Zweig ohne Throwable:** Es liegt kein Throwable vor und die
+      Event-Meldung (`message.formatted` bzw. `message.message` des
+      `SentryTimberTree`) steht **wortgleich** in `EXPECTED_OPERATIONAL_MESSAGES`.
+      Kein Prefix, kein Wildcard, kein Regex; unbekannte, leere oder nur ähnliche
+      Texte bleiben stehen.
 
    **Allowlist** (jeder Eintrag durch ein attribuiertes Issue belegt, die Liste
    wächst nur mit einem echten Issue als Beleg): `java.net.NoRouteToHostException`
    (#267), `java.net.ConnectException` (#217), `java.net.SocketTimeoutException`
    (#219/#224/#244), `java.net.UnknownHostException` (#220),
    `io.ktor.client.plugins.ConnectTimeoutException` (#248),
-   `java.io.EOFException` (#284, VIVID-3S).
+   `java.io.EOFException` (#284, VIVID-3S), `io.ktor.network.tls.TLSException`
+   (#544, VIVID-65).
+
+   **Allowlist der erwarteten Betriebs-Logmeldungen** (`EXPECTED_OPERATIONAL_MESSAGES`,
+   nur ohne Throwable): `WHIP publish aborted: offer has no a=candidate (ICE cannot
+   check)` (#543, VIVID-64). Beide Einträge stammen aus Test-Builds
+   (`com.vivid.vivo.test` bzw. `vivo-t*=…`), deren Quellcode nicht auf `develop`
+   liegt; die Whitelists sind deshalb bewusst exakt auf die belegten Typen und den
+   wortgleichen Text begrenzt, damit spätere produktive Varianten sichtbar bleiben.
+   Der `BindException`-Startkonflikt bleibt außen vor; #525 (VIVID-63) wird nicht
+   gefiltert, sondern an der Quelle behoben: `RemoteControlServer` startet die
+   Ktor-Engine in einem eigenen Scope mit `CoroutineExceptionHandler` (Bind-Fehler
+   werden dort nicht gemeldet) und fängt die `BindException` aus dem
+   Probe→Bind-Rennen ab, um auf den nächsten Kandidaten auszuweichen.
 
    **Zwei Fallen, die den Filter still wirkungslos machen würden** — beide am
    Sentry-Artefakt verifiziert, beide in Tests festgenagelt:

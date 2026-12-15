@@ -3,6 +3,12 @@ package com.vivid.irlbroadcaster
 import io.sentry.Hint
 import io.sentry.SentryEvent
 import io.sentry.SentryLevel
+import io.sentry.protocol.Message
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
 import java.io.EOFException
 import java.io.IOException
 import java.net.BindException
@@ -11,11 +17,6 @@ import java.net.NoRouteToHostException
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * Vertrag der Transport-Betriebszustands-Filterung (Sentry VIVID-3P, #267;
@@ -23,11 +24,14 @@ import org.junit.Test
  *
  * Die Fehlerklassen stammen aus den bereits attribuierten Sentry-Issues des
  * Watchdogs (#217/#219/#220/#224/#244/#248/#267/#284) — der Filter existiert,
- * damit dieser Zustand keinen neuen Triage-Lauf mehr erzeugt.
+ * damit dieser Zustand keinen neuen Triage-Lauf mehr erzeugt. #544 (VIVID-65),
+ * #543 (VIVID-64) und #525 (VIVID-63) sind die dazugekommenen Faelle.
  */
 class SentryTransportFilterTest {
 
     private val hint = Hint()
+    private val whipAbortMessage =
+        "WHIP publish aborted: offer has no a=candidate (ICE cannot check)"
 
     private fun event(
         level: SentryLevel,
@@ -35,6 +39,11 @@ class SentryTransportFilterTest {
     ): SentryEvent = SentryEvent().apply {
         this.level = level
         setThrowable(throwable)
+    }
+
+    private fun messageEvent(level: SentryLevel, text: String?): SentryEvent = SentryEvent().apply {
+        this.level = level
+        this.message = Message().apply { message = text }
     }
 
     // --- Der Befund aus #267 ---
@@ -110,6 +119,106 @@ class SentryTransportFilterTest {
         val gemischt = IllegalStateException("boom", EOFException("Not enough data available"))
 
         assertEquals(SentryEventDisposition.KEEP, classifySentryEvent(SentryLevel.ERROR, gemischt))
+    }
+
+    // --- Der Befund aus #544 (VIVID-65) ---
+
+    /**
+     * Der Test-Build `com.vivid.vivo.test` scheiterte am TLS-Handshake zum
+     * LAN-Endpunkt: `TLSException: No server host: garydeMac-mini.lan in the
+     * server certificate` (Zertifikat fuer `push.vipick.net, 10.244.144.10`).
+     * Ktor lehnt den Handshake korrekt ab; die exception ist ein gefangener
+     * Umgebungszustand, kein Produktdefekt. Weil `app` bewusst keine
+     * Ktor-Dependency hat, prueft der Test den exakten FQCN-Vertrag.
+     */
+    @Test
+    fun `TLSException aus #544 wird ueber den exakten FQCN als erwarteter Transportzustand erkannt`() {
+        val tls = "io.ktor.network.tls.TLSException"
+        assertTrue(tls in EXPECTED_TRANSPORT_EXCEPTIONS)
+        assertEquals(
+            SentryEventDisposition.DROP_EXPECTED_TRANSPORT,
+            classifySentryEventTypes(SentryLevel.ERROR, listOf(tls)),
+        )
+        assertEquals(
+            SentryEventDisposition.DROP_EXPECTED_TRANSPORT,
+            classifySentryEventTypes(SentryLevel.ERROR, listOf(tls, "java.net.ConnectException")),
+        )
+        assertEquals(
+            SentryEventDisposition.KEEP,
+            classifySentryEventTypes(SentryLevel.ERROR, listOf(tls, "java.lang.IllegalStateException")),
+        )
+        assertEquals(
+            SentryEventDisposition.KEEP,
+            classifySentryEventTypes(SentryLevel.FATAL, listOf(tls)),
+        )
+    }
+
+    // --- Der Befund aus #543 (VIVID-64) ---
+
+    @Test
+    fun `WHIP-Abbruchmeldung aus #543 wird als erwartete Betriebs-Logmeldung verworfen`() {
+        assertTrue(whipAbortMessage in EXPECTED_OPERATIONAL_MESSAGES)
+        assertEquals(
+            SentryEventDisposition.DROP_EXPECTED_TRANSPORT,
+            classifySentryEventTypes(SentryLevel.ERROR, emptyList(), whipAbortMessage),
+        )
+        val e = messageEvent(SentryLevel.ERROR, whipAbortMessage)
+        assertEquals(
+            SentryEventDisposition.DROP_EXPECTED_TRANSPORT,
+            classifySentryEvent(e.level, e.throwable, e.message?.message),
+        )
+        assertNull(
+            "beforeSend muss die Meldung aus dem SentryTimberTree-Event verwerfen",
+            sentryBeforeSendWithTransportFilter { true }.execute(e, hint),
+        )
+    }
+
+    @Test
+    fun `WHIP-Abbruchmeldung wird auch aus dem formatierten Timber-Text gelesen`() {
+        val e = SentryEvent().apply {
+            level = SentryLevel.ERROR
+            message = Message().apply {
+                message = "WHIP publish aborted: %s"
+                formatted = whipAbortMessage
+            }
+        }
+
+        assertNull(sentryBeforeSendWithTransportFilter { true }.execute(e, hint))
+    }
+
+    @Test
+    fun `nur die wortgleiche WHIP-Meldung wird verworfen`() {
+        val varianten = listOf(
+            whipAbortMessage + " (retry)",
+            "WHIP publish aborted: offer has no a=candidate",
+            "whip publish aborted: offer has no a=candidate (ICE cannot check)",
+            "",
+            null,
+        )
+
+        varianten.forEach { text ->
+            assertEquals(
+                "Meldung '$text' muss sichtbar bleiben",
+                SentryEventDisposition.KEEP,
+                classifySentryEventTypes(SentryLevel.ERROR, emptyList(), text),
+            )
+        }
+    }
+
+    @Test
+    fun `WHIP-Meldung bleibt bei FATAL, unbekanntem Level und fremdem Throwable stehen`() {
+        assertEquals(
+            SentryEventDisposition.KEEP,
+            classifySentryEventTypes(SentryLevel.FATAL, emptyList(), whipAbortMessage),
+        )
+        assertEquals(
+            SentryEventDisposition.KEEP,
+            classifySentryEventTypes(null, emptyList(), whipAbortMessage),
+        )
+        assertEquals(
+            SentryEventDisposition.KEEP,
+            classifySentryEvent(SentryLevel.ERROR, IllegalStateException("boom"), whipAbortMessage),
+        )
     }
 
     // --- Sicherheitsnetz 1: FATAL ist tabu ---
@@ -210,9 +319,11 @@ class SentryTransportFilterTest {
             "java.net.UnknownHostException",
             "io.ktor.client.plugins.ConnectTimeoutException",
             "java.io.EOFException",
+            "io.ktor.network.tls.TLSException",
         )
 
         assertEquals(erwartet, EXPECTED_TRANSPORT_EXCEPTIONS)
+        assertEquals(setOf(whipAbortMessage), EXPECTED_OPERATIONAL_MESSAGES)
     }
 
     /**
