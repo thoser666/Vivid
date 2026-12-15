@@ -1379,6 +1379,130 @@ Beschädigung: alle drei Gruppen kommen aus `com.vivid.debug@0.5.49-beta+5494`,
 `environment=development`, Gerät SM-S918B, Android 17 — ein alter Debug-Build.
 Der Handler macht eine kaputte Datei folgenlos; er verhindert sie nicht.
 
+### 5.24 `abort` (SIGABRT, VIVID-5W): ein Event, ohne native Symbole nicht zuschreibbar (#489, Stand 07.12.2026)
+
+**Der Befund.** VIVID-5W ist ein native Abort: Level `fatal`, Typ/Wert
+`SIGABRT: Abort`, Culprit `abort`, **alle Frames `?:?`**. Ein einziges Event,
+ein Nutzer, 01.12.2026 12:57:24Z, `release=com.vivid@0.5.51-nightly.800+800`,
+Android 15, Gerät 24116RACCG, `environment=production`. Bis heute hatte der
+Fall keine Registerzeile, keine Advisory und keinen Fix — nicht aus
+Nachlässigkeit, sondern weil der Report keine Ursache hergibt.
+
+**Warum der Stack leer bleibt (belegt).** Der leere Stack ist **kein**
+fehlgeschlagener Mapping-Upload — den haben wir am 06.12. getrennt geprüft
+(das Proguard-Mapping `d6133e43-…` liegt in Sentry, `check_sentry_mapping_upload.sh`).
+Dass überhaupt ein native Event ankommt, ist erwartbar:
+`io.sentry:sentry-android-ndk:8.63.0` (mit `sentry-native-ndk:0.17.6`) liegt auf
+dem `:app`-Classpath — die NDK-Integration ist aktiv, nur ihre Symbole fehlen.
+Strukturell ist der Rest: alle **200**
+Debug-Dateien des Projekts tragen `symbolType=proguard`, es gibt **keine
+einzige** native Symbolquelle (`/api/0/projects/privat-jb/vivid/files/dsyms/`,
+beide Seiten abgefragt, 07.12.2026). Ein native Frame lässt sich in diesem
+Projekt also grundsätzlich nicht auflösen — auch beim nächsten Auftreten nicht.
+
+**Was zusätzlich fehlt.** Der Watchdog schreibt nur den Culprit ins Issue; die
+`abort message:`-Zeile, der auslösende Thread und die geladenen Bibliotheken
+stecken im Event-Detail. Beide vorhandenen Tokens (`auth.token`,
+`issues.token`) bekommen auf `/issues/7876482333/events/latest/` **403**
+(`event:read` fehlt, geprüft 06.12.2026) — der Report ist über die API nicht
+tiefer auslesbar.
+
+**Einordnung, nicht Attribution.** Ein Event bei einem Nutzer in einem
+Nightly-Build ist statistisch nichts: In derselben Woche liegen
+Kamera-Gruppen mit dreistelligen Event-Zahlen (#500/#499/#497). Eine Zuordnung
+zu einem unserer Codepfade wäre hier geraten — und genau davor steht der
+Verifikationsschritt aus §5 („Behauptung vor der Umsetzung prüfen"): Es gibt
+keinen Kandidaten, gegen den sich ein Fix bauen ließe.
+
+**Entscheidung.** Kein Code-Fix, **keine** CrashAdvisory. Eine Advisory
+braucht eine benennbare Ursache und einen Workaround/Kill-Switch; beides
+existiert nicht, und eine versionsgebundene Warnung ohne Ursache wäre für
+Nutzer nur Rauschen. #489 bleibt offen und **unzugewiesen** (Signal „frei"),
+§5.24 ist die Spur, die vorher fehlte.
+
+**Wenn es wiederkommt.** Ab dem zweiten Event lohnt die Korrelation über
+Gerät, Release und `abort message`; Voraussetzung, um überhaupt etwas zu
+sehen, ist ein native Symbol-Upload (`sentry-cli upload-dif` bzw. der
+Gradle-Native-Upload). Ohne ihn bleibt **jeder** native Crash blind — nicht
+nur dieser.
+
+### 5.25 `Camera error (stream): Configuration failed`: die fehlende Messung (#500/#499, 07.12.2026)
+
+**Der Anlass.** #500 (VIVID-5Z, 48 Events) und #499 (VIVID-60, 6 Events) sind ein
+Fall auf einem Gerät in elf Minuten (`0.5.51-beta+5512`, Android 13, 2201117SY),
+verteilt auf den Stream- und den Vorschau-Pfad. Beide Gruppen sagten nur, *dass*
+der Session-Aufbau scheiterte — nicht, worauf.
+
+**Woher die Wiederholung kommt (Quellenlesung, nicht Vermutung).** `Camera2ApiManager`
+kennt keinen Retry: `onConfiguredFailed` schließt die Session und meldet einmal
+`Configuration failed`; mehr als ein Event pro Öffnung ist nicht möglich. Auch die
+App wiederholt nichts — `reportCameraError(STREAM, …)` setzt nur
+`sceneCameraAvailable` und loggt, `failStream` schreibt Zustand,
+`StreamingService.scheduleStartupWatchdog` stoppt nach 15 s statt neu zu starten.
+Pro Startversuch sind aber bis zu **zwei** Öffnungen normal: `startEncoders()` →
+`openLastCamera()` (nur wenn `!isRunning`) und `transferSelectedCamera()` →
+`switchCamera(id)` → `reOpenCamera` (close + `prepareCamera` + `openCameraId`).
+Weil `isRunning` nach einem gescheiterten Configure `true` bleibt (die Session ist
+zu, das Gerät offen), öffnet ein erneutes `startStream` **ohne** `stopStream` nicht
+neu und erzeugt kein Event: 48 Events heißen 24–48 Stop/Start- oder
+Reopen-Zyklen — konsistent damit, dass der `Failed`-Zustand den Button
+`streaming_retry` zeigt.
+
+**Was fehlte.** Die beiden entscheidenden Werte existieren in der Library nur als
+`android.util.Log`: `prepareCamera` schreibt `optimal resolution set to: WxH`,
+`adaptFpsRange` schreibt `fps: L - U`. `sentry-android-timber` hängt an Timber,
+nicht an `Log` — beide Zeilen erreichen Sentry nie, auch nicht als Breadcrumb.
+Zusätzlich fehlte im Stream-Breadcrumb die eigene Anforderung (`request` wurde nur
+im Idle-Pfad übergeben) und jeder Bezug zur Zahl der Startversuche.
+
+**Was jetzt gemessen wird.** `CameraErrorProbe.kt` bildet die Auswahl der Library
+mit ihren öffentlichen Eingaben nach: die Auflösung über
+`Camera2ResolutionCalculator.getOptimalResolution` gegen die Größen der Kamera, die
+RootEncoder für seine **`facing`-Angabe** öffnet
+(`SCALER_STREAM_CONFIGURATION_MAP` → `getOutputSizes(SurfaceTexture)`, also
+`getCameraResolutions(facing)`) — derselbe Rechenweg, der die
+`optimal resolution set to:`-Zeile erzeugt, angewandt auf dieselbe Kamera. Der
+AE-Bereich kommt aus der `adaptFpsRange`-Regel (Abstand der Bereichsmitte,
+Tie-Break auf die nähere Obergrenze, `CameraHelper.discardCamera2Fps` als Filter)
+und `getSupportedFps(null, facing)`. Der Breadcrumb des Stream-Pfads trägt damit
+`request=1920x1080@30 resolved=1920x1080 fpsRange=30-30 facing=back attempt=N`;
+die Idle-Zeile bleibt unverändert, unbekannte Werte werden weggelassen statt als
+`0` gemeldet. `attempt` zählt Stream-Starts, damit „viele Öffnungen pro Start“ und
+„ein Event pro Start“ unterscheidbar werden. `facing` steht neben `cameraId`, weil
+die Library ihre Kamera nach der Blickrichtung sucht: die Id des Fehlertexts und
+die Kamera, deren Größen aufgelöst wurden, können auseinanderliegen, und dann soll
+der Breadcrumb das zeigen statt es zu verdecken.
+
+**Beleg.** Neu `StreamCameraProbeRobolectricTest` (14 Tests: Formatierung,
+Auflösungswahl inkl. Portrait-Drehung und unbekanntem Seitenverhältnis,
+FPS-Auswahl inkl. Tie-Break und Discard-Filter, Benennung der Blickrichtung,
+vollständige Breadcrumb-Zeile) und `StreamingEngineCameraProbeRobolectricTest`
+(3 Tests: `attempt=1` nach dem ersten Start, `attempt=2` nach Stop und erneutem
+Start, und `resolved=1280x720`, obwohl die gemeldete Id 1920x1080 kennt — der
+Nachweis, dass die Auflösung aus der `facing`-Kamera stammt und nicht aus der Id).
+Bestehende `CameraErrorDiagnosticsTest` (5) und `StreamingEngineCameraContextTest`
+(2) bleiben unverändert grün: die minimale Stream-Zeile endet weiterhin auf
+`recording=false`, `facing` erscheint nur zusammen mit `resolved`.
+**Mutationsproben (07.12.2026):** M1 `resolved=` entfernt → 1 + 2 Tests rot; M2
+`fpsRange=` entfernt → 1 + 2 rot; M3 Discard-Filter aus → genau 1 rot (Engine
+grün); M4 Zähler nicht erhöht → 2 rot (pure Tests grün); M5 Auflösung wieder aus
+der Kamera-Id → genau 1 rot (Engine); M6 `facing` ohne Bindung an `resolved` →
+genau 1 rot (`StreamingEngineCameraContextTest`); M7 `FRONT` als `back` benannt →
+genau 1 rot (Probe). In allen sieben Proben blieben die übrigen Tests grün; danach
+sha256-identisch restauriert und der Lauf wieder grün (14/3/5/2).
+
+**Grenze.** Welcher Auslöser die 48 Events erzeugte, entscheidet erst der nächste
+Rücklauf: `attempt=3` bei vielen Events heißt viele Öffnungen pro Start,
+`attempt=48` heißt ein Event pro Start. Das Event-Detail (Breadcrumb-Sequenz,
+Thread) ist weiterhin nicht lesbar — beide Tokens in `sentry.properties` bekommen
+403 (`event:read` fehlt). `resolved` nennt die Auflösung, die der
+Library-Configure tatsächlich gesetzt hat (aufgelöst gegen `facing`), und `facing=`
+steht daneben nur mit ihr. Der Verdacht für ein *klebriges* Scheitern bleibt ein
+fehlgeschlagener Linsenwechsel, der `facing` auf der alten Kamera stehen lässt,
+während der Fehlertext schon die neue Id nennt; sichtbar wird das jetzt am Paar
+`cameraId=`/`facing=` — der Breadcrumb behauptet keine Auflösung mehr für eine
+Kamera, deren Größen er gar nicht gelesen hat.
+
 ## 6. Sicherheit
 
 - Token getrennt vom CI-Mapping-Token (`auth.token`) — getrennte Scopes,

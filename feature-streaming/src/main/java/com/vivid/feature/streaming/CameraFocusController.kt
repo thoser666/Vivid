@@ -24,6 +24,10 @@ class CameraFocusController(
      */
     fun toggleFocusLock(): Boolean {
         val newMode = if (mode == FocusMode.AUTO) FocusMode.LOCKED_INFINITY else FocusMode.AUTO
+        return setMode(newMode)
+    }
+
+    fun setMode(newMode: FocusMode): Boolean {
         if (apply(newMode)) {
             mode = newMode
             return true

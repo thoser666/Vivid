@@ -41,7 +41,7 @@ cd "${CODEQL_TEST_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 CODEDQL=.github/workflows/security-codeql.yml
 TOML=gradle/libs.versions.toml
 
-echo "▶ [test_codeql_kotlin] Szenarien K1–K6"
+echo "▶ [test_codeql_kotlin] Szenarien K1–K7"
 
 FAILED=0
 check() {
@@ -144,6 +144,18 @@ else
   echo "  ❌ K6.1 kotlin ($KOTLIN) != jetbrainsKotlinJvm ($KOTLIN_JVM)"
   FAILED=1
 fi
+
+# K7: Der config-file-Eingriff darf die Query-Abdeckung nicht schrumpfen.
+# codeql-action/init (Quelle v4.39.5, src/config/db-config.ts, combineQueries):
+# ein `queries`-Input hat Vorrang und kehrt zurueck, BEVOR die Queries der
+# Config-Datei gelesen werden. Die Abdeckung haengt also an der Workflow-Zeile;
+# ein `queries:` in der Config-Datei waere still ignoriert und wuerde nur den
+# Eindruck erwecken, die Pakete stuenden dort. Faellt die Workflow-Zeile weg,
+# laufen ausschliesslich die Default-Queries.
+CODEQL_CONFIG=.github/codeql/codeql-config.yml
+check "K7.1 security-extended+security-and-quality im Init-Step" "$CODEDQL" 'queries: security-extended,security-and-quality'
+check "K7.2 config-file im Init-Step verdrahtet" "$CODEDQL" 'config-file: \.github/codeql/codeql-config\.yml'
+notcheck "K7.3 kein queries: in der Config-Datei (waere still ignoriert)" "$CODEQL_CONFIG" '^[[:space:]]*queries:'
 
 echo ""
 if [ "$FAILED" -eq 0 ]; then

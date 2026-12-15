@@ -66,7 +66,7 @@ class TwitchChannelViewModel @Inject constructor(
     private fun refreshWithSettings(override: AppSettings?) {
         viewModelScope.launch {
             val settings = override ?: settingsRepository.appSettingsFlow.first()
-            val config = settings.channelConfig()
+            val config = settings.twitchChannelConfig(tokenStore)
             if (!config.isConfigured) {
                 _uiState.value = TwitchChannelUiState(
                     errorRes = R.string.twitch_channel_error_not_configured,
@@ -97,7 +97,7 @@ class TwitchChannelViewModel @Inject constructor(
     private fun updateWithSettings(override: AppSettings?, title: String, category: String) {
         viewModelScope.launch {
             val settings = override ?: settingsRepository.appSettingsFlow.first()
-            val config = settings.channelConfig()
+            val config = settings.twitchChannelConfig(tokenStore)
             if (!config.isConfigured) {
                 _uiState.value = _uiState.value.copy(
                     error = null,
@@ -155,15 +155,14 @@ class TwitchChannelViewModel @Inject constructor(
         }
     }
 
-    private suspend fun AppSettings.channelConfig(): TwitchChannelConfig {
-        // Der dedizierte Broadcaster-Token ist optional; bestehende Installationen
-        // können zunächst den bereits hinterlegten Bot-Token verwenden. Liegt eine
-        // verschlüsselte OAuth-Session vor, gewinnt deren (ggf. erneuertes) Access-Token.
-        val storedAccess = tokenStore.loadSession()?.accessToken?.takeIf { it.isNotBlank() }
-        return TwitchChannelConfig(
-            channel = chatChannel.trim(),
-            oauthToken = storedAccess ?: twitchChannelOauthToken.ifBlank { chatBotOauthToken },
-            clientId = chatBotTwitchClientId,
-        )
-    }
+}
+
+/** Prefer the encrypted OAuth session, with support for previously saved manual tokens. */
+suspend fun AppSettings.twitchChannelConfig(tokenStore: TwitchTokenStore): TwitchChannelConfig {
+    val storedAccess = tokenStore.loadSession()?.accessToken?.takeIf { it.isNotBlank() }
+    return TwitchChannelConfig(
+        channel = chatChannel.trim(),
+        oauthToken = storedAccess ?: twitchChannelOauthToken.ifBlank { chatBotOauthToken },
+        clientId = chatBotTwitchClientId,
+    )
 }

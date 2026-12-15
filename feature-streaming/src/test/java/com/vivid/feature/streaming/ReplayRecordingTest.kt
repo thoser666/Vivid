@@ -1,5 +1,6 @@
 package com.vivid.feature.streaming
 
+import com.pedro.library.base.recording.RecordController
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -17,6 +18,21 @@ class ReplayRecordingTest {
 
     @TempDir
     lateinit var tempDir: File
+
+    @Test
+    fun `successive replays can select different tracks on the same muxer`() {
+        val muxer = mockk<RecordController>(relaxed = true)
+        val tracks = TrackFilteringRecordController(muxer)
+
+        tracks.includeAudio = false
+        tracks.startRecord("video.mp4", null, RecordController.RecordTracks.ALL)
+        tracks.stopRecord()
+        tracks.includeAudio = true
+        tracks.startRecord("audio-video.mp4", null, RecordController.RecordTracks.ALL)
+
+        verify(exactly = 1) { muxer.startRecord("video.mp4", null, RecordController.RecordTracks.VIDEO) }
+        verify(exactly = 1) { muxer.startRecord("audio-video.mp4", null, RecordController.RecordTracks.ALL) }
+    }
 
     private fun recorderThatAccepts(): ReplayRecorder =
         mockk {

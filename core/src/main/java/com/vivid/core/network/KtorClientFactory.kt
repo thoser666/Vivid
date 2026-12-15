@@ -7,6 +7,7 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logging
 import io.ktor.client.plugins.websocket.WebSockets
+import io.ktor.http.HttpHeaders
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 
@@ -35,6 +36,7 @@ object KtorClientFactory {
             if (BuildConfig.DEBUG) {
                 install(Logging) {
                     level = LogLevel.HEADERS
+                    sanitizeHeader { it.equals(HttpHeaders.Authorization, ignoreCase = true) }
                 }
             }
         }

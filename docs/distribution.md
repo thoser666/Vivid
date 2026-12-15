@@ -229,7 +229,7 @@ des Publishers ein.
   Der Job publiziert bei einem Dispatch auf `refs/tags/v…` auch **Version-Tags**, und
   genau darüber lief Run 36987429609, der `v0.5.20-beta` ohne Bundle erzeugte. Beide
   Workflows nutzen denselben gepinnten Installer
-  (`sigstore/cosign-installer@6f9f177880…`, `cosign-release: 'v3.1.3'`); der
+  (`sigstore/cosign-installer@881c63bd…`, `cosign-release: 'v3.1.3'`); der
   Vertrag ist in `scripts/test_verify_reproducibility.sh` (T12) strukturell verankert.
 - **Bedingung:** Beide cosign-Steps hängen an `startsWith(github.ref, 'refs/tags/v')`
   und spiegeln damit **exakt** das Fastlane-Kriterium `stable`. Ohne diese Bindung

@@ -523,6 +523,8 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.ktor.client.core)
+    testImplementation(libs.gson)
     // Roborazzi: Screenshot-Testing (JVM-unit-test, kein Emulator nötig)
     testImplementation(libs.roborazzi.core)
     testImplementation(libs.roborazzi.compose)
@@ -539,6 +541,8 @@ dependencies {
     androidTestImplementation(libs.rootencoder.library)
     androidTestImplementation(libs.rootencoder.encoder)
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.ktor.client.core)
+    androidTestImplementation(libs.ktor.client.websockets)
     // GrantPermissionRule: die Runtime-Grants der UI-Tests laufen im Testprozess
     // statt per `adb shell pm grant` vor den connected-Tasks (Tag-Run 40849184669).
     androidTestImplementation(libs.androidx.test.rules)

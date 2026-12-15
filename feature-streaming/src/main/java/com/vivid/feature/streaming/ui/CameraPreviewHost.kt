@@ -51,6 +51,7 @@ internal fun CameraPreviewHost(
                 view.holder.addCallback(
                     object : SurfaceHolder.Callback {
                         override fun surfaceCreated(holder: SurfaceHolder) {
+                            streamingEngine.attachFocusPreview(view)
                             streamingEngine.attachPreview(
                                 holder.surface,
                                 view.width,
@@ -72,6 +73,7 @@ internal fun CameraPreviewHost(
                         }
 
                         override fun surfaceDestroyed(holder: SurfaceHolder) {
+                            streamingEngine.detachFocusPreview(view)
                             streamingEngine.detachPreview(holder.surface)
                         }
                     },

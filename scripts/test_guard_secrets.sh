@@ -24,7 +24,11 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GUARD="$SCRIPT_DIR/guard_secrets.sh"
-SANDBOX="$(mktemp -d)"
+# Sandbox fail-closed: ein leeres mktemp-Ergebnis darf nie zu `git init` im
+# aufrufenden Repo werden (Vorfall 12.12.2026: Testidentitaet + core.bare in
+# .git/config, base-Commits im Worktree).
+source "$SCRIPT_DIR/sandbox_lib.sh"
+sandbox_root SANDBOX
 trap 'rm -rf "$SANDBOX"' EXIT
 
 PASS=0
@@ -44,6 +48,7 @@ check() { # $1=Name, $2=erwarteter Exit (0/1), rest=Kommando
 
 # Test-Repo im Sandbox aufsetzen
 setup_repo() {
+  sandbox_require_dir "$SANDBOX" setup_repo
   rm -rf "$SANDBOX/repo"
   mkdir -p "$SANDBOX/repo"
   cd "$SANDBOX/repo"

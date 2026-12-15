@@ -13,10 +13,10 @@ import com.vivid.feature.streaming.compositor.encoding.SceneEncoderSession
 import com.vivid.feature.streaming.compositor.gl.AndroidSceneTextureProvider
 import com.vivid.feature.streaming.source.*
 import io.mockk.*
-import java.io.File
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.io.File
 
 class StreamingEngineSceneOutputTest {
     @TempDir lateinit var files: File
@@ -30,32 +30,67 @@ class StreamingEngineSceneOutputTest {
     private var running = false
     private var checkers = emptyList<ConnectChecker>()
     private var created = 0
-    private fun graph() = SceneComposition(sources = listOf(SceneSource(SCENE_IMAGE, SceneSourceType.IMAGE, "content://image")),
-        layers = listOf(SceneLayer("image-layer", SCENE_IMAGE)))
+    private var sceneEncoderSize = testPoint(1280, 720)
+    private fun testPoint(width: Int, height: Int) = android.graphics.Point().apply {
+        x = width
+        y = height
+    }
+
+    private fun graph() = SceneComposition(
+        sources = listOf(SceneSource(SCENE_IMAGE, SceneSourceType.IMAGE, "content://image")),
+        layers = listOf(SceneLayer("image-layer", SCENE_IMAGE)),
+    )
 
     private fun cameraGraph() = SceneComposition(
         sources = listOf(SceneSource(SCENE_CAMERA, SceneSourceType.CAMERA, "0")),
-        layers = listOf(SceneLayer("camera-layer", SCENE_CAMERA)))
+        layers = listOf(SceneLayer("camera-layer", SCENE_CAMERA)),
+    )
 
     private fun engine(playerFactory: PlayerFactory = mockk(relaxed = true)): StreamingEngine {
         every { camera.glInterface } returns legacyGl
         every { context.filesDir } answers { files }
         every { context.checkSelfPermission(Manifest.permission.CAMERA) } returns PackageManager.PERMISSION_DENIED
+        sceneEncoderSize = testPoint(1280, 720)
         every { session.gl } returns sceneGl
+        every { sceneGl.encoderSize } answers { sceneEncoderSize }
+        every { sceneGl.setEncoderSize(any(), any()) } answers {
+            sceneEncoderSize = testPoint(firstArg(), secondArg())
+        }
         every { session.isStreaming } answers { targets.isNotEmpty() }
         every { session.isRecording } answers { recording }
         every { sceneGl.isRunning } answers { running }
         every { session.prepare(any(), any(), any(), any()) } returns true
-        every { session.startTarget(any(), any()) } answers { targets.add(firstArg()); running = true; Unit }
-        every { session.stopTarget(any()) } answers { targets.remove(firstArg<Int>()); Unit }
-        every { session.startRecording(any(), any(), any()) } answers { recording = true; running = true; true }
+        every { session.startTarget(any(), any()) } answers {
+            targets.add(firstArg())
+            running = true
+            Unit
+        }
+        every { session.stopTarget(any()) } answers {
+            targets.remove(firstArg<Int>())
+            Unit
+        }
+        every { session.startRecording(any(), any(), any()) } answers {
+            recording = true
+            running = true
+            true
+        }
         every { session.stopRecording() } answers { recording = false }
         every { session.startPreview(any(), any(), any()) } answers { running = true }
         every { session.stopPreview() } answers { if (targets.isEmpty() && !recording) running = false }
-        return StreamingEngine(context, object : CameraFactory {
-            override fun create(connectCheckers: List<ConnectChecker>) = camera
-        }, mockk(relaxed = true), playerFactory, VideoSourceRegistry()).also { engine ->
-            engine.sceneSessionFactory = { checkers = it; created++; session }
+        return StreamingEngine(
+            context,
+            object : CameraFactory {
+                override fun create(connectCheckers: List<ConnectChecker>) = camera
+            },
+            mockk(relaxed = true),
+            playerFactory,
+            VideoSourceRegistry(),
+        ).also { engine ->
+            engine.sceneSessionFactory = {
+                checkers = it
+                created++
+                session
+            }
             engine.dispatchSceneTask = { it() }
             engine.launchCameraOpen = { it() }
             engine.runOnMain = { it() }
@@ -69,10 +104,22 @@ class StreamingEngineSceneOutputTest {
 
     @Test fun `native scene keeps portrait and saved stream profile settings`() {
         val engine = engine()
-        engine.configureStreamVideo(AppSettings(appOrientation = AppOrientation.PORTRAIT,
-            videoBitrateKbps = 4_500, keyframeIntervalSeconds = 3))
-        engine.configureEncoder(ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.FHD60,
-            false, fps = 30), autoFallback = true)
+        engine.configureStreamVideo(
+            AppSettings(
+                appOrientation = AppOrientation.PORTRAIT,
+                videoBitrateKbps = 4_500,
+                keyframeIntervalSeconds = 3,
+            ),
+        )
+        engine.configureEncoder(
+            ResolvedEncoderConfig(
+                VideoCodecPreference.H264,
+                EncoderPreset.FHD60,
+                false,
+                fps = 30,
+            ),
+            autoFallback = true,
+        )
         engine.setSceneComposition(graph())
         engine.startStream(listOf(SCENE_RTMP_ONE_LIVE))
         verify(exactly = 1) { session.prepare(match { it.fps == 30 }, true, 4_500, 3) }
@@ -88,7 +135,11 @@ class StreamingEngineSceneOutputTest {
         assertFalse(engine.sceneNeedsCameraPermission())
         engine.startStream(listOf(SCENE_RTMP_ONE_LIVE, SCENE_RTMP_TWO_LIVE))
         assertEquals(1, created)
-        verify(exactly = 0) { camera.prepareVideo(); camera.prepareAudio(); camera.startStream(any(), any(), any()) }
+        verify(exactly = 0) {
+            camera.prepareVideo()
+            camera.prepareAudio()
+            camera.startStream(any(), any(), any())
+        }
         verify(exactly = 1) { session.prepare(any(), any(), any(), any()) }
         checkers[0].onConnectionSuccess()
         checkers[1].onConnectionSuccess()
@@ -100,6 +151,198 @@ class StreamingEngineSceneOutputTest {
         assertTrue(targets.isEmpty())
         assertEquals(StreamingState.Idle, engine.streamingState.value)
         assertNull(engine.streamStartedAtMs.value)
+    }
+
+    @Test fun `portrait scene preview keeps the composed output axes`() {
+        val engine = engine()
+        val surface = mockk<Surface>(relaxed = true)
+        engine.setSceneComposition(graph().copy(canvasWidth = 720, canvasHeight = 1280))
+
+        engine.attachPreview(surface, 1080, 2400)
+
+        verify { sceneGl.setPreviewIsPortrait(true) }
+        verify { sceneGl.setPreviewRotation(0) }
+        verify { sceneGl.setAspectRatioMode(com.pedro.encoder.utils.gl.AspectRatioMode.Adjust) }
+    }
+
+    @Test fun `landscape scene preview does not swap the composed axes`() {
+        val engine = engine()
+        val surface = mockk<Surface>(relaxed = true)
+        engine.setSceneComposition(graph().copy(canvasWidth = 1280, canvasHeight = 720))
+
+        engine.attachPreview(surface, 2400, 1080)
+
+        // The compositor output is already axis-aligned: landscape must not be reported as portrait.
+        verify { sceneGl.setPreviewIsPortrait(false) }
+        verify { sceneGl.setPreviewRotation(0) }
+        verify { sceneGl.setAspectRatioMode(com.pedro.encoder.utils.gl.AspectRatioMode.Adjust) }
+    }
+
+    /**
+     * Die Achsen der komponierten Vorschau kommen aus der Leinwand, nicht aus
+     * `gl.encoderSize`. Während der Stream läuft, meldet `encoderSize` das
+     * Ausgabeformat des Encoders; eine Portrait-Leinwand auf einem
+     * Landscape-Stream darf die Vorschau deshalb nicht als Landscape melden.
+     *
+     * Attach-Aufrufstelle: `attachPreview` bei laufender Szenen-Session
+     * (`sceneEncoding()` ⇒ direkt `attachPreviewIfRunning`, ohne `startScenePreview`).
+     *
+     * Mutationsnachweis: den Composed-Zweig wieder auf
+     * `gl.setPreviewIsPortrait(gl.encoderSize.y > gl.encoderSize.x)` stellen ⇒ dieser
+     * Fall wird rot (`false` statt `true`), [landscapeCompositionKeepsItsAxes] ebenfalls.
+     */
+    @Test fun `portrait composition keeps its axes on a landscape stream output`() {
+        val engine = engine()
+        val surface = mockk<Surface>(relaxed = true)
+        engine.setSceneComposition(graph().copy(canvasWidth = 720, canvasHeight = 1280))
+        engine.startStream(listOf(SCENE_RTMP_ONE_LIVE))
+
+        // Der Encoder hat sein eigenes Format: Landscape, obwohl die Leinwand Portrait ist.
+        sceneEncoderSize = testPoint(1920, 1080)
+        engine.attachPreview(surface, 1080, 2400)
+
+        verify(exactly = 1) { sceneGl.setPreviewIsPortrait(true) }
+        verify(exactly = 0) { sceneGl.setPreviewIsPortrait(false) }
+        verify(exactly = 1) { sceneGl.setPreviewRotation(0) }
+        verify(exactly = 1) { sceneGl.setAspectRatioMode(com.pedro.encoder.utils.gl.AspectRatioMode.Adjust) }
+    }
+
+    /** Gegenrichtung: eine Landscape-Leinwand bleibt Landscape, auch wenn der Encoder Portrait meldet. */
+    @Test fun `landscape composition keeps its axes on a portrait stream output`() {
+        val engine = engine()
+        val surface = mockk<Surface>(relaxed = true)
+        engine.setSceneComposition(graph().copy(canvasWidth = 1280, canvasHeight = 720))
+        engine.startStream(listOf(SCENE_RTMP_ONE_LIVE))
+
+        sceneEncoderSize = testPoint(720, 1280)
+        engine.attachPreview(surface, 2400, 1080)
+
+        verify(exactly = 1) { sceneGl.setPreviewIsPortrait(false) }
+        verify(exactly = 0) { sceneGl.setPreviewIsPortrait(true) }
+    }
+
+    /**
+     * Seitenverhältnis der Vorschau bei nicht-quadratischen Leinwänden.
+     *
+     * Ein vertauschtes `w`/`h` (gedrehtes Vorschaubild) oder ein quadratisch
+     * gerundeter Rahmen fällt hier auf: die Vorschau meldet die Leinwand-Größe,
+     * die Achsenmarke folgt der Leinwand, und die Surface-Größe geht unverändert
+     * an GL (RootEncoder skaliert sie selbst per `AspectRatioMode.Adjust`).
+     *
+     * Die Surface hat in jedem Fall ein anderes, aber gleich ausgerichtetes
+     * Format als die Leinwand — würde die Achsenmarke der Surface folgen statt
+     * der Leinwand, wären die Fälle mit abweichendem Format nicht mehr korrekt.
+     */
+    @Test fun `non-square compositions keep their preview aspect instead of a swapped frame`() {
+        val cases = listOf(
+            Triple(1080, 1920, 1080 to 2400), // 9:16 auf einem höheren Portrait-Surface
+            Triple(1920, 1080, 2400 to 1080), // 16:9 auf einem breiteren Landscape-Surface
+            Triple(1440, 1080, 1920 to 1200), // 4:3
+            Triple(540, 1260, 720 to 1680), // 3:7, deutlich schmaler als das Surface
+        )
+        for ((width, height, surfaceSize) in cases) {
+            running = false
+            val engine = engine()
+            clearMocks(sceneGl, answers = false)
+            val surface = mockk<Surface>(relaxed = true)
+            engine.setSceneComposition(graph().copy(canvasWidth = width, canvasHeight = height))
+
+            engine.attachPreview(surface, surfaceSize.first, surfaceSize.second)
+
+            val portrait = height > width
+            assertEquals(width to height, engine.scenePreviewSize(), "Leinwand $width×$height")
+            verify(exactly = 1) { sceneGl.setPreviewResolution(surfaceSize.first, surfaceSize.second) }
+            verify(exactly = 1) { sceneGl.setPreviewIsPortrait(portrait) }
+            verify(exactly = 0) { sceneGl.setPreviewIsPortrait(!portrait) }
+        }
+    }
+
+    /**
+     * `scenePreviewSize()` folgt derselben Regel wie die Achsen: Bei einer
+     * Szenen-Session liefert die Leinwand das Format.
+     *
+     * Während der Encoder läuft, meldet `encoderSize` das Stream-Format. Laufen
+     * Encoder-Format und Leinwand auseinander, muss die Vorschau der Leinwand
+     * folgen — sonst steht der Editor-Rahmen quer zum Bild.
+     *
+     * Mutationsnachweis: `scenePreviewSize()` wieder auf `gl.encoderSize` stellen
+     * ⇒ dieser Fall und die Gegenrichtung werden rot, die Legacy-Kontrolle bleibt grün.
+     */
+    @Test fun `portrait canvas wins over a landscape encoder output in the preview size`() {
+        val engine = engine()
+        engine.setSceneComposition(graph().copy(canvasWidth = 720, canvasHeight = 1280))
+        engine.startStream(listOf(SCENE_RTMP_ONE_LIVE))
+
+        sceneEncoderSize = testPoint(1920, 1080)
+
+        assertEquals(720 to 1280, engine.scenePreviewSize())
+    }
+
+    @Test fun `landscape canvas wins over a portrait encoder output in the preview size`() {
+        val engine = engine()
+        engine.setSceneComposition(graph().copy(canvasWidth = 1280, canvasHeight = 720))
+        engine.startStream(listOf(SCENE_RTMP_ONE_LIVE))
+
+        sceneEncoderSize = testPoint(720, 1280)
+
+        assertEquals(1280 to 720, engine.scenePreviewSize())
+    }
+
+    /** Negativkontrolle: ohne Szenen-Session bleibt das Encoder-Format die Quelle. */
+    @Test fun `without a scene session the preview size keeps the encoder format`() {
+        val engine = engine()
+        engine.initializeCamera()
+        every { camera.isStreaming } returns true
+        every { legacyGl.isRunning } returns true
+        every { legacyGl.encoderSize } returns testPoint(1080, 1920)
+
+        assertEquals(1080 to 1920, engine.scenePreviewSize())
+    }
+
+    /**
+     * Attach-Aufrufstelle: ein zweites `attachPreview` auf dieselbe Surface. Die
+     * Session läuft schon, `startScenePreview` kehrt früh zurück und die Achsen
+     * dürfen trotzdem nicht aus dem inzwischen gesetzten Encoder-Format kommen.
+     */
+    @Test fun `a second preview attach keeps the composition axes instead of the encoder output`() {
+        val engine = engine()
+        val surface = mockk<Surface>(relaxed = true)
+        engine.setSceneComposition(graph().copy(canvasWidth = 720, canvasHeight = 1280))
+        engine.attachPreview(surface, 1080, 2400)
+        assertTrue(running)
+
+        sceneEncoderSize = testPoint(1920, 1080)
+        clearMocks(sceneGl, answers = false)
+        engine.attachPreview(surface, 1080, 2400)
+
+        verify(exactly = 1) { sceneGl.setPreviewResolution(1080, 2400) }
+        verify(exactly = 1) { sceneGl.setPreviewIsPortrait(true) }
+        verify(exactly = 0) { sceneGl.setPreviewIsPortrait(false) }
+    }
+
+    /**
+     * Negativkontrolle: ohne Szenen-Session bleibt die Achsenwahl der Legacy-Pfad.
+     *
+     * Ein laufender Legacy-Stream mit gespeicherter Komposition zeichnet die Ebenen
+     * zwar über den Filter, seine Ausgabe behält aber die Achsen des Legacy-Encoders.
+     * Die Leinwand darf hier nicht durchschlagen: die Landscape-Leinwand würde sonst
+     * `setPreviewIsPortrait(false)` erzwingen, während der Legacy-Pfad aus der
+     * Encoder-Rotation (`encoderRotationDegrees` 90) `true` und eine
+     * Kamerarotation setzt.
+     */
+    @Test fun `a legacy stream with a saved composition keeps the legacy preview axes`() {
+        val engine = engine()
+        engine.initializeCamera()
+        every { camera.isStreaming } returns true
+        every { legacyGl.isRunning } returns true
+        engine.setSceneComposition(graph().copy(canvasWidth = 1280, canvasHeight = 720))
+
+        engine.attachPreview(mockk(relaxed = true), 1920, 1080)
+
+        assertEquals(0, created, "a legacy stream must not start a scene session")
+        verify(exactly = 1) { legacyGl.setCameraOrientation(any<Int>()) }
+        verify(exactly = 1) { legacyGl.setPreviewIsPortrait(true) }
+        verify(exactly = 0) { legacyGl.setPreviewIsPortrait(false) }
     }
 
     @Test fun `scene recording and two streams retain one prepared output until both consumers stop`() {
@@ -234,14 +477,23 @@ class StreamingEngineSceneOutputTest {
         assertTrue(engine.toggleTorch())
         assertTrue(engine.torchEnabled.value)
         verify(exactly = 1) { sceneCamera.enableLantern() }
-        verify(exactly = 0) { encoderCamera.enableLantern(); encoderCamera.disableLantern() }
+        verify(exactly = 0) {
+            encoderCamera.enableLantern()
+            encoderCamera.disableLantern()
+        }
 
         // Quelle wieder entfernt: neutrale Fassade, keine Kamera wird gesteuert.
         engine.setSceneComposition(graph())
         clearMocks(sceneCamera, answers = true)
         assertFalse(engine.toggleTorch())
-        verify(exactly = 0) { sceneCamera.enableLantern(); sceneCamera.disableLantern() }
-        verify(exactly = 0) { encoderCamera.enableLantern(); encoderCamera.disableLantern() }
+        verify(exactly = 0) {
+            sceneCamera.enableLantern()
+            sceneCamera.disableLantern()
+        }
+        verify(exactly = 0) {
+            encoderCamera.enableLantern()
+            encoderCamera.disableLantern()
+        }
     }
 
     @Test fun `one failed target preserves the remaining connection and retired callbacks are ignored`() {
@@ -268,6 +520,7 @@ class StreamingEngineSceneOutputTest {
         verify(exactly = 0) { session.close() }
         engine.stopReplay()
     }
+
     @Test fun `failed encoder preparation restores idle scene preview without starting transports`() {
         val engine = engine()
         val surface = mockk<Surface>(relaxed = true)
@@ -303,7 +556,10 @@ class StreamingEngineSceneOutputTest {
         engine.setSceneComposition(graph())
         tick.captured()
         verify { legacyGl.onFrameAvailable(null) }
-        verify(exactly = 0) { camera.prepareVideo(); camera.prepareAudio() }
+        verify(exactly = 0) {
+            camera.prepareVideo()
+            camera.prepareAudio()
+        }
         assertEquals(0, created)
         engine.setSceneComposition(graph().copy(canvasWidth = 1920))
         verify(exactly = 1) { driver.start(any()) }
@@ -417,7 +673,8 @@ class StreamingEngineSceneOutputTest {
         for (field in listOf("videoPlayerSource", "replaySource")) {
             assertNull(StreamingEngine::class.java.getDeclaredField(field).apply { isAccessible = true }.get(engine))
         }
-        assertTrue(recording); assertEquals(setOf(0), targets)
+        assertTrue(recording)
+        assertEquals(setOf(0), targets)
     }
 
     @Test fun `replay routes audio after the first video frame and follows only its current loop identity`() {
@@ -426,7 +683,10 @@ class StreamingEngineSceneOutputTest {
         engine.startStream(listOf(SCENE_RTMP_ONE_LIVE))
         val replay = File(files, SCENE_REPLAY_MP4).apply { writeBytes(byteArrayOf(1)) }
         val inputs = mutableListOf<com.vivid.feature.streaming.compositor.audio.SceneAudioInput?>()
-        every { session.setAudioInput(any(), any()) } answers { inputs.add(firstArg()); Unit }
+        every { session.setAudioInput(any(), any()) } answers {
+            inputs.add(firstArg())
+            Unit
+        }
         assertTrue(engine.useReplayAsSource(replay))
         assertTrue(inputs.last()!!.create() is com.pedro.encoder.input.sources.audio.SilenceAudioSource)
         val source = engine.sceneComposition.value!!.sources.single { it.type == SceneSourceType.VIDEO }
@@ -438,8 +698,11 @@ class StreamingEngineSceneOutputTest {
         StreamingEngine::class.java.getDeclaredMethod("sceneSourceReady", String::class.java).apply { isAccessible = true }
             .invoke(engine, source.id)
         assertTrue(inputs.last()!!.create() is com.vivid.feature.streaming.compositor.audio.SceneFileAudioSource)
-        val loop = StreamingEngine::class.java.getDeclaredMethod("sceneVideoLooped", String::class.java,
-            com.vivid.feature.streaming.compositor.capture.SceneVideoPlayback::class.java).apply { isAccessible = true }
+        val loop = StreamingEngine::class.java.getDeclaredMethod(
+            "sceneVideoLooped",
+            String::class.java,
+            com.vivid.feature.streaming.compositor.capture.SceneVideoPlayback::class.java,
+        ).apply { isAccessible = true }
         every { textures.videoPlayback(source.id) } returns playback.copy(positionSeconds = 0.0, cycle = 1)
         loop.invoke(engine, source.id, playback.copy(positionSeconds = 0.0, cycle = 1))
         verify(exactly = 1) { session.seekFileAudio(0.0) }
@@ -528,15 +791,24 @@ class StreamingEngineSceneOutputTest {
         if (kind == VideoSourceKind.VIDEO_PLAYER) {
             assertTrue(engine.setVideoPlayerUri(uri))
             assertTrue(engine.switchSource(kind))
-        } else assertTrue(engine.useReplayAsSource(replay))
+        } else {
+            assertTrue(engine.useReplayAsSource(replay))
+        }
         engine.setSceneComposition(graph())
         engine.startStream(listOf(SCENE_RTMP_ONE_LIVE))
-        verifyOrder { old.stopStream(); session.prepare(any(), any(), any(), any()) }
+        verifyOrder {
+            old.stopStream()
+            session.prepare(any(), any(), any(), any())
+        }
         assertEquals(1, allocated)
         checkers[0].onConnectionSuccess()
         retiredCallbacks.first()[0].apply {
-            onConnectionStarted("rtmp://retired/live"); onConnectionFailed("retired")
-            onDisconnect(); onAuthError(); onNewBitrate(1234); onConnectionSuccess()
+            onConnectionStarted("rtmp://retired/live")
+            onConnectionFailed("retired")
+            onDisconnect()
+            onAuthError()
+            onNewBitrate(1234)
+            onConnectionSuccess()
         }
         assertEquals(StreamingState.Streaming, engine.streamingState.value)
         assertNull(engine.targetStates.value.first().bitrateKbps)
@@ -546,9 +818,16 @@ class StreamingEngineSceneOutputTest {
         engine.startStream(listOf("rtmp://restored/live"))
         assertEquals(2, allocated)
         if (kind == VideoSourceKind.VIDEO_PLAYER) {
-            verify(exactly = 1) { fresh.prepareVideo(context, uri); fresh.prepareAudio(context, uri) }
+            verify(exactly = 1) {
+                fresh.prepareVideo(context, uri)
+                fresh.prepareAudio(context, uri)
+            }
         } else {
-            verify(exactly = 1) { fresh.setLoopMode(true); fresh.prepareVideo(replay.absolutePath); fresh.prepareAudio(replay.absolutePath) }
+            verify(exactly = 1) {
+                fresh.setLoopMode(true)
+                fresh.prepareVideo(replay.absolutePath)
+                fresh.prepareAudio(replay.absolutePath)
+            }
         }
         verify(exactly = 1) { fresh.startStream(com.pedro.library.multiple.MultiType.RTMP, 0, "rtmp://restored/live") }
         retiredCallbacks.last()[0].onConnectionSuccess()
@@ -594,8 +873,11 @@ class StreamingEngineSceneOutputTest {
         val movie = SceneSource(SCENE_MOVIE, SceneSourceType.VIDEO, SCENE_CONTENT_MOVIE, videoLoop = false)
         val camera = SceneSource("rear", SceneSourceType.CAMERA, "rear-device")
         val independent = SceneLayer("rear-view", camera.id, SceneTransform(width = .3f, height = .3f))
-        val input = SceneComposition(sources = listOf(movie, camera), primaryInputConfigured = true,
-            layers = listOf(SceneLayer("main", movie.id, followsPrimaryInput = true), independent))
+        val input = SceneComposition(
+            sources = listOf(movie, camera),
+            primaryInputConfigured = true,
+            layers = listOf(SceneLayer("main", movie.id, followsPrimaryInput = true), independent),
+        )
         engine.setSceneComposition(input)
         assertTrue(engine.setVideoPlayerUri(movieUri(SCENE_MOVIE)))
         assertTrue(engine.switchSource(VideoSourceKind.VIDEO_PLAYER))
@@ -630,8 +912,10 @@ class StreamingEngineSceneOutputTest {
         val manager = mockk<android.hardware.camera2.CameraManager>()
         every { context.getSystemService(Context.CAMERA_SERVICE) } returns manager
         every { manager.cameraIdList } returns arrayOf("rear", SCENE_FRONT)
-        for ((id, facing) in listOf("rear" to android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK,
-            SCENE_FRONT to android.hardware.camera2.CameraCharacteristics.LENS_FACING_FRONT)) {
+        for ((id, facing) in listOf(
+            "rear" to android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK,
+            SCENE_FRONT to android.hardware.camera2.CameraCharacteristics.LENS_FACING_FRONT,
+        )) {
             val metadata = mockk<android.hardware.camera2.CameraCharacteristics>()
             every { metadata.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING) } returns facing
             every { manager.getCameraCharacteristics(id) } returns metadata
@@ -641,8 +925,11 @@ class StreamingEngineSceneOutputTest {
         val front = SceneSource(SCENE_FRONT, SceneSourceType.CAMERA, SCENE_FRONT)
         val main = SceneLayer("main", movie.id, followsPrimaryInput = true)
         val frontView = SceneLayer("front-view", front.id)
-        val input = SceneComposition(sources = listOf(movie, rear, front), primaryInputConfigured = true,
-            layers = listOf(main, SceneLayer("rear-view", rear.id), frontView))
+        val input = SceneComposition(
+            sources = listOf(movie, rear, front),
+            primaryInputConfigured = true,
+            layers = listOf(main, SceneLayer("rear-view", rear.id), frontView),
+        )
         engine.setSceneComposition(input)
         assertTrue(engine.setVideoPlayerUri(movieUri(SCENE_MOVIE)))
         assertTrue(engine.switchSource(VideoSourceKind.VIDEO_PLAYER))
@@ -655,7 +942,10 @@ class StreamingEngineSceneOutputTest {
         every { textures.captureReady(front.id) } returns true
         StreamingEngine::class.java.getDeclaredField("sceneTextures").apply { isAccessible = true }.set(engine, textures)
         val attached = mutableListOf<com.pedro.encoder.input.video.Camera2ApiManager>()
-        engine.idleFaceDetectableFactory = { attached.add(it); mockk(relaxed = true) }
+        engine.idleFaceDetectableFactory = {
+            attached.add(it)
+            mockk(relaxed = true)
+        }
         assertTrue(engine.selectLens(SCENE_FRONT))
         assertEquals(listOf(frontManager), attached)
         assertTrue(engine.isFrontCamera())
@@ -690,8 +980,13 @@ class StreamingEngineSceneOutputTest {
         val engine = engine()
         val old = SceneSource("old-screen", SceneSourceType.SCREEN_CAPTURE)
         val selected = old.copy(id = "selected-screen")
-        engine.setSceneComposition(SceneComposition(sources = listOf(old, selected), primaryInputConfigured = true,
-            layers = listOf(SceneLayer("main", selected.id, followsPrimaryInput = true))))
+        engine.setSceneComposition(
+            SceneComposition(
+                sources = listOf(old, selected),
+                primaryInputConfigured = true,
+                layers = listOf(SceneLayer("main", selected.id, followsPrimaryInput = true)),
+            ),
+        )
         val manager = mockk<android.media.projection.MediaProjectionManager>()
         val intent = mockk<android.content.Intent>()
         every { context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) } returns manager
@@ -700,7 +995,6 @@ class StreamingEngineSceneOutputTest {
         val requested = StreamingEngine::class.java.getDeclaredField("requestedSceneProjectionId").apply { isAccessible = true }.get(engine)
         assertEquals(selected.id, requested)
     }
-
 }
 
 private const val SCENE_CAMERA = "camera"

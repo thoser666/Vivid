@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicReference
 class SceneFilterChainRender(private val retired: () -> Unit = {}) : BaseFilterRender() {
     private data class Slot(val render: BaseFilterRender, var hasFramebuffer: Boolean = false)
     private val desired = AtomicReference<List<BaseFilterRender>>(emptyList())
+    private var drawn: List<BaseFilterRender>? = null
     private val slots = IdentityHashMap<BaseFilterRender, Slot>()
     private var context: Context? = null
     private var attachedContext: EGLContext? = null
@@ -30,6 +31,11 @@ class SceneFilterChainRender(private val retired: () -> Unit = {}) : BaseFilterR
     }
 
     internal fun requestedChain(): List<BaseFilterRender> = desired.get()
+
+    /** Queried on the rendering thread before handing out a frame. */
+    internal fun rendered(filter: BaseFilterRender): Boolean = drawn?.let { chain ->
+        chain === desired.get() && chain.any { it === filter }
+    } ?: false
 
     @Synchronized
     override fun initGlFilter(context: Context) {
@@ -67,6 +73,7 @@ class SceneFilterChainRender(private val retired: () -> Unit = {}) : BaseFilterR
                 input = filter.texId
             }
         }
+        drawn = requested
     }
 
     private fun releaseSlot(slot: Slot) {
@@ -96,6 +103,7 @@ class SceneFilterChainRender(private val retired: () -> Unit = {}) : BaseFilterR
         cleanup(retired)
         slots.values.toList().forEach { slot -> cleanup { releaseSlot(slot) } }
         slots.clear()
+        drawn = null
         desired.set(emptyList())
         passthrough = null
         context = null

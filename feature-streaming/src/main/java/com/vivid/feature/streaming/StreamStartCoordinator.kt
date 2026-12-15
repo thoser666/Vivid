@@ -34,11 +34,11 @@ class StreamStartCoordinator @Inject constructor(
 
     suspend fun start(onPrepared: () -> Unit = {}) = startMutex.withLock {
         val state = engine.streamingState.value
-        if (state is StreamingState.Preparing || state is StreamingState.Streaming) return@withLock
+        if (state is StreamingState.Preparing || state is StreamingState.Streaming) return@withLock false
         val settings = settingsRepository.appSettingsFlow.first()
         val issues = validate(settings)
         _configIssues.value = issues
-        if (issues.any { it.severity == ConfigIssueSeverity.ERROR }) return@withLock
+        if (issues.any { it.severity == ConfigIssueSeverity.ERROR }) return@withLock false
 
         val urls = buildList {
             buildStreamUrl(settings.streamUrl, settings.streamKey, settings.streamUseTls)?.let(::add)
@@ -46,7 +46,7 @@ class StreamStartCoordinator @Inject constructor(
         }
         if (urls.isEmpty()) {
             _configIssues.value = issues + StreamConfigIssue(ConfigIssueSeverity.ERROR, R.string.stream_error_no_url)
-            return@withLock
+            return@withLock false
         }
         val resolved = if (settings.encoderAutoFallback && settings.cameraMode == CameraMode.STANDARD) {
             resolveEncoderConfig(settings.videoCodecPreference, settings.encoderPreset, orientedEncoderCapabilities(encoderCapabilities, settings.appOrientation == AppOrientation.PORTRAIT), settings.videoFps ?: settings.encoderPreset.fps)
@@ -59,6 +59,7 @@ class StreamStartCoordinator @Inject constructor(
         engine.configureAdaptiveBitrate(settings.adaptiveBitrateEnabled)
         onPrepared()
         launcher.startStreaming(urls)
+        true
     }
 
     private fun validate(settings: AppSettings): List<StreamConfigIssue> = StreamConfigValidator.validate(

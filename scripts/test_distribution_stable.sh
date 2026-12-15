@@ -22,6 +22,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR/.." || exit 1
+source "$SCRIPT_DIR/sandbox_lib.sh"
 # Interpreter über die Library: bar `python` trägt auf Windows kein PyYAML
 # (nur der `py -3`-Launcher), sonst wären D11/D15/D20 lokal rot ohne Fehler.
 source scripts/lib_workflow_yaml.sh
@@ -155,9 +156,9 @@ check "D12.2 hardening-Test deckt den incompleteness-Pfad ab" \
 # Build-Artefakt), damit die Signatur exakt die veröffentlichten Bytes deckt.
 check "D13.1 id-token: write (OIDC für cosign keyless)" \
   "$DIST" 'id-token: write'
-check "D13.2 cosign-installer SHA-gepinnt (v4.1.2)" \
-  "$DIST" 'sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6' 
-check "D13.3 cosign-installer-Versionskommentar" "$DIST" '# v4.1.2'
+check "D13.2 cosign-installer SHA-gepinnt (v4.1.4)" \
+  "$DIST" 'sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab'
+check "D13.3 cosign-installer-Versionskommentar" "$DIST" '# v4.1.4'
 check "D13.4 sign-blob erzeugt Sigstore-Bundle (v3-Default)" "$DIST" 'cosign sign-blob SHA256SUMS.txt --bundle'
 check "D13.5 Bundle-Pfad deterministisch" "$DIST" '--bundle SHA256SUMS.txt.bundle'
 check "D13.6 Bundle-Upload in dasselbe Release (idempotent)" "$DIST" 'gh release upload "\$TAG" SHA256SUMS.txt.bundle --clobber'
@@ -303,7 +304,10 @@ fi
 #   $3 D16_INCOMPLETE — davon Release da, aber ohne .bundle
 # Ergebnis: D16_GOT (gewählter TAG) bzw. D16_NOTICE=1 (NO_TARGET), D16_LOG.
 d16_select() {
-  local sandbox; sandbox="$(mktemp -d)"
+  # Fail-closed: ein leerer Pfad würde `mkdir -p "$sandbox/bin"` auf /bin
+  # legen (Vorfall 12.12.2026: Sandbox-Proben schrieben ins Haupt-Repo).
+  local sandbox
+  sandbox_root sandbox
   mkdir -p "$sandbox/bin"
   cat > "$sandbox/bin/git" <<'STUB'
 #!/usr/bin/env bash

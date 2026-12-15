@@ -49,6 +49,9 @@ patch: {}'
 
 setup_repo() {
     local dir="$1"
+    # Fail-closed: ein leeres Verzeichnis würde `git -C ""` im aufrufenden
+    # Repo ausführen (Vorfall 12.12.2026).
+    sandbox_require "$dir" setup_repo
     mkdir -p "$dir/scripts" "$dir/docs" "$dir/.github"
     cp "$GUARD" "$dir/scripts/"
     # Register mit Block-Marker:
@@ -87,7 +90,9 @@ check() { # $1=T-Nummer  $2=Beschreibung  $3=erwartet-RC  $4=Pattern  $5..=Optio
     fi
 }
 
-TMP="$(mktemp -d)"
+# Library liegt neben diesem Skript (das Skript cd't nicht ins Repo).
+source "$(dirname "$GUARD")/sandbox_lib.sh"
+sandbox_root TMP
 trap 'rm -rf "$TMP"' EXIT
 
 # --- Fixtures -----------------------------------------------------------------

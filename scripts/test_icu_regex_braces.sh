@@ -21,7 +21,11 @@ pass() { echo "✅ [test-icu-regex] $1"; }
 [[ -f "$GUARD" ]] || fail "$GUARD existiert nicht."
 
 # ── F1: Originaler Sentry-Crash-Pattern → rot ────────────────────────────────
-TMP=$(mktemp -d)
+# Sandbox fail-closed: ein leeres mktemp-Ergebnis darf nie zu `git -C ""` im
+# aufrufenden Repo werden (Vorfall 12.12.2026).
+source scripts/sandbox_lib.sh
+TMP=""
+sandbox_root TMP
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/repo/feature-widgets/src/main/java/x"
 git -C "$TMP/repo" init -q

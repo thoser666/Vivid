@@ -45,6 +45,22 @@ bash scripts/check_freebuff_untracked.sh
 echo "▶ [pre-push] Freebuff-Sandbox-Guard-Selbsttest (scripts/test_freebuff_untracked.sh)"
 bash scripts/test_freebuff_untracked.sh
 
+# Konfliktmarker-Guard (offline, Sekunden): prüft den Index auf <<<<<<</>>>>>>>/
+# |||||||-Marken. In Kotlin fällt ein steckengebliebener Merge im Build auf, in
+# Markdown/YAML nicht — dort wandert er grün in den Branch (#473: PARITY.md).
+echo "▶ [pre-push] Konfliktmarker-Guard (scripts/check_conflict_markers.sh)"
+bash scripts/check_conflict_markers.sh
+echo "▶ [pre-push] Konfliktmarker-Guard-Selbsttest (scripts/test_conflict_markers.sh)"
+bash scripts/test_conflict_markers.sh
+
+# Sandbox-Isolation (offline): kein Selbsttest darf bei kaputtem `mktemp` im
+# aufrufenden Repo arbeiten. Am 12.12.2026 schrieben zwei Sandbox-Proben ihre
+# Testidentitaet und `core.bare` in .git/config und dazu `base`-Commits in den
+# Worktree — `set -e` ist in `if`-Bedingungen aus, das leere mktemp-Ergebnis
+# lief als `git -C ""` weiter.
+echo "▶ [pre-push] Sandbox-Isolation (scripts/test_sandbox_isolation.sh)"
+bash scripts/test_sandbox_isolation.sh
+
 echo "▶ [pre-push] Play-Checklisten-Selbsttest (scripts/test_play_checklist.sh)"
 bash scripts/test_play_checklist.sh
 
@@ -352,6 +368,13 @@ run bash scripts/check_security_loop.sh
 # ungültige Hashes rot gemeldet werden und saubere Logs grün bleiben.
 echo "▶ [pre-push] PARITY-Log-Guard-Selbsttest (scripts/test_parity_log.sh)"
 run bash scripts/test_parity_log.sh
+
+# Squash-Repoint-Selbsttest (Sandbox-Repos): beweist offline, dass der
+# Repoint WAISEN-Zeilen (Branch-Hashes nach Squash-Merge) auf den Commit
+# umschreibt, der sie einbrachte — Log und Zuordnungstabelle, Beleg-Zellen
+# unberührt. Läuft als Automatik in automation-parity-repoint.yml.
+echo "▶ [pre-push] Squash-Repoint-Selbsttest (scripts/test_repoint_parity_log.sh)"
+run bash scripts/test_repoint_parity_log.sh
 
 # Version-Catalog-Consistency: prüft, dass alle Artefakte desselben Maven-Groups
 # denselben version.ref verwenden (keine vergessenen Version-Keys).
