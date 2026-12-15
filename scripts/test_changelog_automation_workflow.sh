@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Vertrags-Selbsttest für .github/workflows/automation-changelog.yml.
+# Vertrags-Selbsttest für die Changelog-Mirror-Workflows:
+#   .github/workflows/automation-changelog.yml
+#   .github/workflows/release-pipeline.yml
+#   .github/workflows/distribution-stable.yml
 #
 # Warum: der Changelog-Spiegel legte pro Release einen neuen Branch + PR an
-# (`chore/changelog-update-<zeitstempel>`). Blieb der PR rot liegen, erzeugte
-# der nächste Release einen zweiten PR für denselben generierten Block —
-# belegt an #459 (22.11.2026, grün, nie gemergt) und #487 (30.11.2026, rot am
+# (`chore/changelog-<zeitstempel>`). Blieb der PR rot liegen, erzeugte der
+# nächste Release einen zweiten PR für denselben generierten Block — belegt an
+# #459 (22.11.2026, grün, nie gemergt) und #487 (30.11.2026, rot am
 # Parity-Guard, weil die Basis den Hash-Fix nicht kannte). Beide PRs fügten
 # oben im Block `nightly.753` bzw. `nightly.800` ein; `nightly.753` stand nach
 # dem Merge eines späteren Laufs bereits in `develop`.
@@ -13,31 +16,45 @@
 # `develop`-Stand neu aufgebaut und aktualisiert (der Generator ist idempotent,
 # also derselbe Block plus neue Releases) — PR-Nummer, Review-Thread und
 # Check-Historie bleiben. Nur ohne offenen PR entsteht ein neuer Branch + PR.
+# Der Reuse-Pfad lebte seit 01.12.2026 nur in automation-changelog.yml; die
+# Inline-Mirror in release-pipeline.yml und distribution-stable.yml waren
+# Kopien ohne ihn. Dort entstanden die offenen Altlasten #496, #518, #524,
+# #534, #542 und #550 (je ein neuer Zeitstempel-PR pro Nightly). Am 15.12.2026
+# ist die Reuse-Logik in alle drei Mirrors nachgezogen und der Vertrag hier auf
+# alle drei ausgeweitet.
 #
-# Geprüft wird beides:
+# Geprüft wird für jeden Mirror:
 #   1. Struktur über scripts/lib_workflow_yaml.sh (fensterfrei): Reuse-Pfad,
 #      genau EIN PR-Create, unveränderte Permissions/Actor-Guard/Auto-Merge.
 #   2. Verhalten: der run-Block des Commit-Steps läuft in einer echten
 #      Git-Sandbox (echtes `git`, gestubbter `gh`) in drei Zuständen —
 #      offener PR, kein offener PR, CHANGELOG bereits aktuell.
-#   3. Mutationsproben: Reuse-Pfad entfernt bzw. Branch-Präfix verändert muss
-#      das Reuse-Szenario rot machen.
+#   3. Mutationsproben je Mirror: Reuse-Pfad entfernt bzw. Branch-Präfix
+#      verändert muss das Reuse-Szenario rot machen.
 #
 # Aufruf: bash scripts/test_changelog_automation_workflow.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/lib_workflow_yaml.sh
 
-WF=.github/workflows/automation-changelog.yml
-JOB=update
-STEP='Commit to PR if changed'
+# workflow|job|step|label
+WORKFLOWS=(
+  ".github/workflows/automation-changelog.yml|update|Commit to PR if changed|automation-changelog"
+  ".github/workflows/release-pipeline.yml|publish-release|Update CHANGELOG.md from GitHub releases|release-pipeline"
+  ".github/workflows/distribution-stable.yml|publish-stable|Update CHANGELOG.md from GitHub releases|distribution-stable"
+)
+AUTO_WF=.github/workflows/automation-changelog.yml
+AUTO_JOB=update
 
 PASS=0
 FAIL=0
 ok()  { PASS=$((PASS + 1)); }
 bad() { printf '❌ FAIL: %s\n' "$1" >&2; FAIL=$((FAIL + 1)); }
 
-[[ -f "$WF" ]] || { echo "❌ [changelog-wf] $WF fehlt." >&2; exit 1; }
+for entry in "${WORKFLOWS[@]}"; do
+  IFS='|' read -r wf _job _step _label <<< "$entry"
+  [[ -f "$wf" ]] || { echo "❌ [changelog-wf] $wf fehlt." >&2; exit 1; }
+done
 command -v git >/dev/null 2>&1 || { echo "❌ [changelog-wf] git fehlt." >&2; exit 1; }
 
 # Sandbox fail-closed: ein leeres mktemp-Ergebnis darf nie zu `git -C ""` im
@@ -52,20 +69,16 @@ trap 'rm -rf "$TMP"' EXIT
 command -v jq >/dev/null 2>&1 \
   || { echo "❌ [changelog-wf] jq fehlt — der gh-Stub braucht es fuer --jq." >&2; exit 1; }
 
-# ── 1) Snippet ziehen (CRLF entfernen, sonst bricht bash) ───────────────────
-SNIPPET="$(wf_step_run "$WF" "$JOB" "$STEP")"
-if [[ "$SNIPPET" == "-" || -z "$SNIPPET" ]]; then
-  echo "❌ [changelog-wf] run-Snippet des Steps '$STEP' nicht lesbar." >&2
-  exit 1
-fi
-SNIPPET="${SNIPPET//$'\r'/}"
+snippet_for() { # $1=wf $2=job $3=step -> run-Snippet ohne CR
+  local snippet
+  snippet="$(wf_step_run "$1" "$2" "$3")"
+  if [[ "$snippet" == "-" || -z "$snippet" ]]; then
+    return 1
+  fi
+  printf '%s' "${snippet//$'\r'/}"
+}
 
-# Kommentarzeilen fliegen für die Struktur-Prüfung raus: der Block zitiert
-# bewusst den alten Zustand („pro Release einen neuen Branch"), das ist die
-# Begründung und keine Verletzung.
-SNIPPET_CODE="$(printf '%s\n' "$SNIPPET" | grep -vE '^[[:space:]]*#' || true)"
-
-# ── 2) Fixtures + gh-Stub ───────────────────────────────────────────────────
+# ── Fixtures + gh-Stub ───────────────────────────────────────────────────────
 FIX="$TMP/fixtures"
 mkdir -p "$FIX" "$TMP/bin"
 
@@ -94,7 +107,7 @@ printf '[]\n' > "$FIX/pull-none.json"
 cat > "$TMP/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 # gh-Stub: protokolliert jeden Aufruf und beantwortet die vier Aufrufarten des
-# Commit-Steps. `--jq` wird ignoriert, die Fixtures sind schon gefiltert.
+# Commit-Steps. `--jq` wird gegen die Fixture ausgewertet (wie echtes gh).
 printf '%s\n' "$*" >> "$GH_LOG"
 case "${1:-}" in
   api)
@@ -124,7 +137,7 @@ esac
 STUB
 chmod +x "$TMP/bin/gh"
 
-# ── 3) Git-Sandbox: Bare-Origin + Arbeitsklon mit offenem Bot-Branch ───────
+# ── Git-Sandbox: Bare-Origin + Arbeitsklon mit offenem Bot-Branch ───────────
 # Aufbau: develop trägt den generierten Block mit dem Release `nightly.800`;
 # der Bot-Branch ist der Kopf des offenen PRs und einen Commit hinter develop.
 make_sandbox() { # $1 = Verzeichnis
@@ -136,6 +149,12 @@ make_sandbox() { # $1 = Verzeichnis
   git init -q "$d/repo"
   git -C "$d/repo" checkout -q -b develop
   git -C "$d/repo" remote add origin "$d/origin.git"
+  # Der Push-Step setzt für release-pipeline/distribution-stable die Remote-URL
+  # auf das User-Credential. In der Sandbox zeigt exact diese URL per insteadOf
+  # auf das lokale Bare-Repo — der echte `git remote set-url`-Befehl bleibt im
+  # Snippet unverändert und wird mit ausgeführt.
+  git -C "$d/repo" config "url.$d/origin.git.insteadOf" \
+    "https://x-access-token:stub-token@github.com/test/vivid.git"
   git -C "$d/repo" config user.name test
   git -C "$d/repo" config user.email test@example.invalid
   # Kein autocrlf: sonst würde das Umschreiben der Datei als "geänderter"
@@ -190,7 +209,7 @@ branches() { git --git-dir="$1/origin.git" for-each-ref --format='%(refname:shor
 new_bot_branches() { branches "$1" | grep -vxF "$BOT_BRANCH" || true; }
 created_pr() { grep -q '^api repos/test/vivid/pulls -f title=' "$1/gh.log"; }
 
-# ── 4) Szenarien (Rückgabe 0 = Erwartung erfüllt) ──────────────────────────
+# ── Szenarien (Rückgabe 0 = Erwartung erfüllt) ──────────────────────────────
 # S1: offener PR → derselbe Branch/Branch-Name wird weitergeführt, kein Create.
 sc_reuse() { # $1 = Snippet
   local d="$TMP/reuse"
@@ -218,10 +237,12 @@ sc_create() { # $1 = Snippet
   run_snippet "$1" "$d" "$FIX/pull-none.json" "$FIX/list-new.json" || return 1
   [ "$(cat "$d/repo/.pr_number" 2>/dev/null)" = "999" ] || return 1
   created_pr "$d" || return 1
-  [ "$(new_bot_branches "$d" | grep -c 'chore/changelog-update-[0-9]\{14\}$' || true)" -eq 1 ] || return 1
+  # automation-changelog nennt neue Branches chore/changelog-update-<ts>,
+  # release-pipeline/distribution-stable chore/changelog-<ts> — beide zählen.
+  [ "$(new_bot_branches "$d" | grep -c 'chore/changelog\(-update\)\?-[0-9]\{14\}$' || true)" -eq 1 ] || return 1
   [ "$(new_bot_branches "$d" | grep -c "$NEW_TAG" || true)" -eq 0 ] || return 1
   local new_branch
-  new_branch="$(new_bot_branches "$d" | grep 'chore/changelog-update-[0-9]\{14\}$' || true)"
+  new_branch="$(new_bot_branches "$d" | grep 'chore/changelog\(-update\)\?-[0-9]\{14\}$' || true)"
   git --git-dir="$d/origin.git" show "refs/heads/$new_branch:CHANGELOG.md" | grep -qF "$NEW_TAG" || return 1
 }
 
@@ -232,7 +253,7 @@ sc_unchanged() { # $1 = Snippet
   run_snippet "$1" "$d" "$FIX/pull-none.json" "$FIX/list-current.json" || return 1
   created_pr "$d" && return 1
   [ ! -f "$d/repo/.pr_number" ] || return 1
-  [ "$(new_bot_branches "$d" | grep -c 'chore/changelog-update-[0-9]\{14\}$' || true)" -eq 0 ] || return 1
+  [ "$(new_bot_branches "$d" | grep -c 'chore/changelog\(-update\)\?-[0-9]\{14\}$' || true)" -eq 0 ] || return 1
 }
 
 expect() { # $1=Name $2=Szenario $3=Snippet $4=pass|fail
@@ -241,11 +262,6 @@ expect() { # $1=Name $2=Szenario $3=Snippet $4=pass|fail
   if [ "$res" = "$4" ]; then ok; else bad "$1: erwartet '$4', erhalten '$res'"; fi
 }
 
-expect "S1 offener PR wird weitergeführt (kein neuer Branch/PR)" sc_reuse "$SNIPPET" pass
-expect "S2 ohne offenen PR entsteht genau ein neuer Branch/PR" sc_create "$SNIPPET" pass
-expect "S3 unverändertes CHANGELOG erzeugt nichts" sc_unchanged "$SNIPPET" pass
-
-# ── 5) Mutationsproben: die Assertions müssen bei gebrochenem Code greifen ──
 # mutate: ersetzt genau eine Textstelle des Snippets ("$2" als gequotetes
 # Muster = literal, kein Globbing). Bricht ab, wenn das Muster fehlt.
 mutate() { # $1=Snippet $2=alt $3=neu
@@ -255,37 +271,63 @@ mutate() { # $1=Snippet $2=alt $3=neu
   esac
   printf '%s' "${1/"$2"/"$3"}"
 }
-M1="$(mutate "$SNIPPET" 'if [ -n "$EXISTING" ]; then' 'if false; then')" \
-  || { echo "❌ [changelog-wf] Mutation M1 nicht anwendbar." >&2; exit 1; }
-expect "M1 ohne Reuse-Pfad legt wieder einen PR an" sc_reuse "$M1" fail
-M2="$(mutate "$SNIPPET" 'startswith("chore/changelog")' 'startswith("chore/changelog-nope")')" \
-  || { echo "❌ [changelog-wf] Mutation M2 nicht anwendbar." >&2; exit 1; }
-expect "M2 falsches Branch-Präfix findet den PR nicht mehr" sc_reuse "$M2" fail
 
-# ── 6) Struktur (fensterfrei: Werte aus dem YAML-Baum) ─────────────────────
+# ── Verhalten + Mutationen für jeden Mirror ────────────────────────────────
+for entry in "${WORKFLOWS[@]}"; do
+  IFS='|' read -r WF JOB STEP LABEL <<< "$entry"
+  if ! SNIPPET="$(snippet_for "$WF" "$JOB" "$STEP")"; then
+    echo "❌ [changelog-wf] $LABEL: run-Snippet des Steps '$STEP' nicht lesbar." >&2
+    exit 1
+  fi
+  expect "$LABEL S1 offener PR wird weitergeführt (kein neuer Branch/PR)" sc_reuse "$SNIPPET" pass
+  expect "$LABEL S2 ohne offenen PR entsteht genau ein neuer Branch/PR" sc_create "$SNIPPET" pass
+  expect "$LABEL S3 unverändertes CHANGELOG erzeugt nichts" sc_unchanged "$SNIPPET" pass
+
+  if ! M1="$(mutate "$SNIPPET" 'if [ -n "$EXISTING" ]; then' 'if false; then')"; then
+    echo "❌ [changelog-wf] $LABEL: Mutation M1 nicht anwendbar." >&2
+    exit 1
+  fi
+  expect "$LABEL M1 ohne Reuse-Pfad legt wieder einen PR an" sc_reuse "$M1" fail
+  if ! M2="$(mutate "$SNIPPET" 'startswith("chore/changelog")' 'startswith("chore/changelog-nope")')"; then
+    echo "❌ [changelog-wf] $LABEL: Mutation M2 nicht anwendbar." >&2
+    exit 1
+  fi
+  expect "$LABEL M2 falsches Branch-Präfix findet den PR nicht mehr" sc_reuse "$M2" fail
+done
+
+# ── Struktur (fensterfrei: Werte aus dem YAML-Baum) ─────────────────────────
 SCEN_PASS=$PASS
 STRUCT_FROM=$PASS
-perms="$(wf_job_permissions "$WF" "$JOB")"
+for entry in "${WORKFLOWS[@]}"; do
+  IFS='|' read -r WF JOB STEP LABEL <<< "$entry"
+  SNIPPET="$(snippet_for "$WF" "$JOB" "$STEP" || true)"
+  # Kommentarzeilen fliegen für die Struktur-Prüfung raus: die Blöcke zitieren
+  # bewusst den alten Zustand („pro Release einen neuen Branch"), das ist die
+  # Begründung und keine Verletzung.
+  SNIPPET_CODE="$(printf '%s\n' "$SNIPPET" | grep -vE '^[[:space:]]*#' || true)"
+
+  grep -qF 'pulls?state=open' <<<"$SNIPPET_CODE" \
+    && ok || bad "$LABEL: Step fragt offene PRs nicht ab (pulls?state=open fehlt)"
+  grep -qF 'startswith("chore/changelog")' <<<"$SNIPPET_CODE" \
+    && ok || bad "$LABEL: Step filtert den Bot-Branch nicht über das Präfix"
+  grep -qF 'git checkout -B "$BRANCH" origin/develop' <<<"$SNIPPET_CODE" \
+    && ok || bad "$LABEL: Reuse-Pfad baut den Bot-Branch nicht auf develop neu auf"
+  grep -qF -- '--force-with-lease' <<<"$SNIPPET_CODE" \
+    && ok || bad "$LABEL: Reuse-Pfad pusht ohne --force-with-lease (nach dem Neuaufbau nie fast-forward)"
+  creates="$(grep -c 'pulls -f title=' <<<"$SNIPPET_CODE" || true)"
+  [[ "$creates" -eq 1 ]] \
+    && ok || bad "$LABEL: Erwartet genau EIN PR-Create im Step (gefunden: $creates)"
+done
+
+perms="$(wf_job_permissions "$AUTO_WF" "$AUTO_JOB")"
 [[ "$perms" == "checks=read;contents=write;pull-requests=write" ]] \
   && ok || bad "Job-Permissions verändert (ist: $perms)"
 
-actor_guard="$(wf_job_if "$WF" "$JOB")"
+actor_guard="$(wf_job_if "$AUTO_WF" "$AUTO_JOB")"
 [[ "$actor_guard" == "github.actor != 'dependabot[bot]'" ]] \
   && ok || bad "Actor-Guard verändert (ist: $actor_guard)"
 
-grep -qF 'pulls?state=open' <<<"$SNIPPET_CODE" \
-  && ok || bad "Step fragt offene PRs nicht ab (pulls?state=open fehlt)"
-grep -qF 'startswith("chore/changelog")' <<<"$SNIPPET_CODE" \
-  && ok || bad "Step filtert den Bot-Branch nicht über das Präfix"
-grep -qF 'git checkout -B "$BRANCH" origin/develop' <<<"$SNIPPET_CODE" \
-  && ok || bad "Reuse-Pfad baut den Bot-Branch nicht auf develop neu auf"
-grep -qF -- '--force-with-lease' <<<"$SNIPPET_CODE" \
-  && ok || bad "Reuse-Pfad pusht ohne --force-with-lease (nach dem Neuaufbau nie fast-forward)"
-creates="$(grep -c 'pulls -f title=' <<<"$SNIPPET_CODE" || true)"
-[[ "$creates" -eq 1 ]] \
-  && ok || bad "Erwartet genau EIN PR-Create im Step (gefunden: $creates)"
-
-auto_merge="$(wf_step_run "$WF" "$JOB" 'Auto-merge')"
+auto_merge="$(wf_step_run "$AUTO_WF" "$AUTO_JOB" 'Auto-merge')"
 [[ "$auto_merge" != "-" ]] \
   && ok || bad "Auto-merge-Step fehlt"
 grep -qF 'Build & Test' <<<"$auto_merge" && grep -qF 'Secret Guard' <<<"$auto_merge" \

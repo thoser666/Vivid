@@ -168,8 +168,8 @@ deshalb gibt es pro Kadenz einen eigenen Workflow. Alles zusätzlich manuell per
 6. **Keystore-Härtung:** Der foss-Build signiert mit demselben Release-Key; ohne `KEYSTORE_PATH`
    fällt Gradle auf einen Debug-Build zurück → der Workflow prüft die Keystore-Secrets vor dem Build.
 7. **CHANGELOG-Mirror:** Die Release-Notes werden nach dem Publish per automatischem PR in
-   `CHANGELOG.md` gespiegelt (AUTOMATION_TOKEN oder GitHub-Token, Rebase-Automation; bei Konflikt
-   Rollback auf manuelle Erstellung).
+   `CHANGELOG.md` gespiegelt (AUTOMATION_TOKEN oder GitHub-Token, Rebase-Automation; ein offener
+   Changelog-PR wird weitergeführt statt einen neuen anzulegen).
 
 ## SHA256SUMS.txt
 
