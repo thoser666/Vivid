@@ -20,7 +20,7 @@ for marker in \
   '33.7.2-jre' \
   'resolutionStrategy.force("com.sun.xml.fastinfoset:FastInfoset:2.1.2")' \
   'CVE-2026-148633' \
-  'org.glassfish.jaxb:jaxb-runtime:4.0.9' \
+  'org.glassfish.jaxb:jaxb-runtime:3.0.2' \
   'CVE-2026-12603'; do
   grep -Fq "$marker" "$file" || fail "Constraint fehlt: $marker"
 done
@@ -66,7 +66,7 @@ lint_tool_block=$(awk '/if \(name == "androidLintTool"\) \{/,/^        \}/' "$fi
 [ -n "$lint_tool_block" ] || fail "androidLintTool-Block fehlt in $file"
 for marker in \
   'resolutionStrategy.force("com.sun.xml.fastinfoset:FastInfoset:2.1.2")' \
-  'resolutionStrategy.force("org.glassfish.jaxb:jaxb-runtime:4.0.9")'; do
+  'resolutionStrategy.force("org.glassfish.jaxb:jaxb-runtime:3.0.2")'; do
   grep -Fq "$marker" <<<"$lint_tool_block" || \
     fail "Lint-Classpath-Pin fehlt im androidLintTool-Block: $marker"
 done
