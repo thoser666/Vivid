@@ -54,11 +54,12 @@ documented in the [suppressions register](docs/security-suppressions.md) with a 
 ```bash
 bash scripts/pre-push.sh                 # tests + lint + all guards
 bash scripts/pre-push.sh --dry-run       # show what would run
+bash scripts/pre-push.sh --quick         # all offline guards, without Gradle and emulator checks
 PRE_PUSH_SKIP_LINT=1 bash scripts/pre-push.sh   # skip lint (faster iteration)
 PRE_PUSH_RELEASE=1 bash scripts/pre-push.sh     # additionally build release (R8/ProGuard)
 ```
 
-The gate runs: unit tests for all modules, Lint (`warningsAsErrors`), secret guard, i18n guard, markdown anchor check, PARITY log check, workflow security tests, pip pinning check, release-safety checks. Install it as a Git hook once with:
+The gate runs: unit tests for all modules, Lint (`warningsAsErrors`), secret guard, i18n guard, markdown anchor check, PARITY log check, workflow security tests, pip pinning check, release-safety checks. `--quick` runs all offline guards and self-tests but skips everything that needs Gradle (unit tests, Lint, release builds, the two Gradle probe guards) and the emulator self-tests. Install it as a Git hook once with:
 
 ```bash
 bash scripts/install-git-hooks.sh
@@ -218,11 +219,12 @@ Die Repoint-Automatik ist Eigenarbeit; externe Beiträge werden über [CONTRIBUT
 ```bash
 bash scripts/pre-push.sh                 # Tests + Lint + alle Guards
 bash scripts/pre-push.sh --dry-run       # zeigt nur, was laufen würde
+bash scripts/pre-push.sh --quick         # alle Offline-Guards, ohne Gradle und Emulator
 PRE_PUSH_SKIP_LINT=1 bash scripts/pre-push.sh   # Lint überspringen (schneller iterieren)
 PRE_PUSH_RELEASE=1 bash scripts/pre-push.sh     # zusätzlich Release-Build (R8/ProGuard)
 ```
 
-Das Gate läuft: Unit-Tests aller Module, Lint (`warningsAsErrors`), Secret-Guard, I18n-Guard, Markdown-Anker-Check, PARITY-Log-Check, Workflow-Security-Tests, pip-Pinning-Check, Release-Safety-Checks. Einmalig als Git-Hook installieren:
+Das Gate läuft: Unit-Tests aller Module, Lint (`warningsAsErrors`), Secret-Guard, I18n-Guard, Markdown-Anker-Check, PARITY-Log-Check, Workflow-Security-Tests, pip-Pinning-Check, Release-Safety-Checks. `--quick` führt alle Offline-Guards und -Selbsttests aus, überspringt aber alles, was Gradle braucht (Unit-Tests, Lint, Release-Builds, die beiden Gradle-Probe-Guards) und die Emulator-Selbsttests. Einmalig als Git-Hook installieren:
 
 ```bash
 bash scripts/install-git-hooks.sh
