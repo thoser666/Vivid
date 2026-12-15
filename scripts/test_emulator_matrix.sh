@@ -44,6 +44,21 @@
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+# Windows (Git Bash/MSYS/Cygwin): der Guard startet sehr viele Kind-Prozesse
+# (Python/YAML-Parser, /bin/sh-Szenen, Subshells). Unter der Windows-
+# Prozessemulation sterben diese Laeufe an `fork: retry: Resource temporarily
+# unavailable` — ein Abbruch ohne jede Aussage ueber den Workflow. Der Guard
+# ist ein Offline-Check der ubuntu-Workflow-Matrix und laeuft in CI auf
+# ubuntu-latest; unter Windows wird er deshalb sauber uebersprungen.
+sys="$(uname -s 2>/dev/null || echo unknown)"
+case "$sys" in
+  MINGW*|MSYS*|CYGWIN*)
+    echo "⏭️  [test_emulator_matrix] Windows erkannt ($sys) — Guard braucht die POSIX-Testumgebung, uebersprungen (CI: ubuntu-latest)."
+    exit 0
+    ;;
+esac
+
 source scripts/lib_workflow_yaml.sh
 
 FAIL=0
