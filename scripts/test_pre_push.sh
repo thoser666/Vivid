@@ -78,6 +78,38 @@ rm -f "$gate_log2"
 grep -q "assembleRelease" <<< "$out_release" || fail "assembleRelease fehlt im Dry-Run mit PRE_PUSH_RELEASE=1"
 grep -q "bundleStandardPlayRelease" <<< "$out_release" || fail "bundleStandardPlayRelease fehlt im Dry-Run mit PRE_PUSH_RELEASE=1"
 
+# --quick: alle Offline-Guards, aber kein Gradle (auch nicht mit PRE_PUSH_RELEASE=1)
+# und keine Emulator-Selbsttests. Dieselbe Erwartung gilt fuer --dry-run, damit
+# der Test ohne Gradle-/Emulator-Laeufe auskommt.
+quick_log="$(mktemp)"
+if ! out_quick="$(PRE_PUSH_RELEASE=1 bash scripts/pre-push.sh --quick --dry-run 2>"$quick_log")"; then
+  echo "❌ FAIL: Gate-Dry-Run (--quick) scheiterte — Gate-stdout/stderr:"
+  echo "--- stdout ---"
+  printf '%s\n' "$out_quick"
+  echo "--- stderr ---"
+  cat "$quick_log"
+  rm -f "$quick_log"
+  exit 1
+fi
+rm -f "$quick_log"
+
+for forbidden in \
+  "[dry-run] ./gradlew" \
+  "[dry-run] ruby scripts/test_version_fallback.rb" \
+  "[dry-run] ruby scripts/test_compose_mapping_canonical.rb" \
+  "[dry-run] bash scripts/test_emulator_gate_retry.sh" \
+  "[dry-run] bash scripts/test_emulator_matrix.sh"; do
+  if grep -qF -- "$forbidden" <<< "$out_quick"; then
+    fail "--quick darf '$forbidden' nicht ausführen"
+  fi
+done
+grep -qF -- "[dry-run] bash scripts/check_parity_log.sh --check-exists" <<< "$out_quick" || fail "check_parity_log.sh fehlt im --quick-Dry-Run"
+grep -qF -- "[snyk-policy-guard] Policy, Expiry und Workflow-Verdrahtung sind konsistent" <<< "$out_quick" || fail "check_snyk_policy.sh fehlt im --quick-Dry-Run"
+grep -qF -- "--quick: braucht Gradle, übersprungen" <<< "$out_quick" || fail "Gradle-Skip-Hinweis fehlt im --quick-Dry-Run"
+grep -qF -- "--quick: übersprungen" <<< "$out_quick" || fail "Gradle-Schritte-Skip-Hinweis fehlt im --quick-Dry-Run"
+grep -qF -- "--quick: Emulator-Checks übersprungen" <<< "$out_quick" || fail "Emulator-Skip-Hinweis fehlt im --quick-Dry-Run"
+grep -q "Alle Checks grün" <<< "$out_quick" || fail "Abschlussmeldung fehlt im --quick-Dry-Run"
+
 [[ -f scripts/install-git-hooks.sh ]] || fail "scripts/install-git-hooks.sh fehlt"
 
-echo "✅ Pre-Push-Gate: Dry-Run listet alle Checks (Release-Build nur optional), Installer vorhanden."
+echo "✅ Pre-Push-Gate: Dry-Run listet alle Checks (Release-Build nur optional), --quick ohne Gradle/Emulator, Installer vorhanden."
