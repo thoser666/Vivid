@@ -112,11 +112,14 @@ internal fun classifyExperimentalCaptureFailure(error: Throwable): CameraFailure
 @StringRes
 internal fun CameraFailure.messageRes(): Int = when (kind) {
     CameraFailureKind.SESSION_CONFIGURATION_FAILED,
-    CameraFailureKind.SESSION_CREATION_FAILED -> R.string.streaming_error_camera_configuration
+    CameraFailureKind.SESSION_CREATION_FAILED,
+    -> R.string.streaming_error_camera_configuration
     CameraFailureKind.CAMERA_OPEN_FAILED,
     CameraFailureKind.CAMERA_MISSING,
-    CameraFailureKind.CAMERA_RECOVERY_EXHAUSTED -> R.string.streaming_error_camera_busy
+    CameraFailureKind.CAMERA_RECOVERY_EXHAUSTED,
+    -> R.string.streaming_error_camera_busy
     CameraFailureKind.CAMERA_DISCONNECTED -> R.string.streaming_error_camera_disconnected
     CameraFailureKind.HIGH_SPEED_CAPTURE_FAILED,
-    CameraFailureKind.UNKNOWN -> R.string.streaming_error_camera_failed
+    CameraFailureKind.UNKNOWN,
+    -> R.string.streaming_error_camera_failed
 }

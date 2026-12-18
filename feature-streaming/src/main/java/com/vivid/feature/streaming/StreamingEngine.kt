@@ -485,6 +485,7 @@ class StreamingEngine @Inject constructor(
     // Geräte-Fallback für den Stream-Pfad (#500/#499/#350/#336): einmal pro
     // Nutzer-Start, mit sicherem Standardprofil (720p/30/H.264).
     private val cameraDeviceFallbackUsed = java.util.concurrent.atomic.AtomicBoolean(false)
+
     @Volatile private var activeCameraStreamUrls: List<String> = emptyList()
 
     /**
