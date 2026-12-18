@@ -11,9 +11,10 @@ Details stehen in den am Ende verlinkten Repo-Dokus.
 |---|---|---|---|
 | 📊 **Stats** | Event-Statistiken (30 Tage) abfragen, Quota-Drops sichtbar machen | `scripts/check_sentry_stats.sh` (lokal/CI), wöchentlich im Ops-Workflow | S1–S9 |
 | 🩺 **Health** | Probe-Event an den echten Ingest senden — lebt der Endpunkt, wird gedrosselt? | `scripts/check_sentry_health.sh --live` (opt-in; wöchentlich im Ops-Workflow als sanktionierter Cron-Nutzer) | HP1–HP9 |
-| 🔒 **Opt-out** | Nutzer-Toggle „Fehlerberichte senden“ steuert Events **und** Error-Replay | App: `VividApplication` + `SentryOptOut.kt` + `SentryReplayPolicy` | Unit-Tests (pure Policy) |
+| 🔒 **Opt-out** | Nutzer-Toggle „Fehlerberichte senden“ steuert Events, Error-Replay **und** Session-Envelopes | App: `VividApplication` + `SentryOptOut.kt` + `SentrySessionOptOut.kt` + `SentryReplayPolicy` | Unit-Tests (pure Policy + echte Envelopes) |
 | 🗺️ **Mapping-Upload** | ProGuard-Mappings hochladen, damit Crash-Reports symbolisiert im Dashboard landen | Release-Build: Gradle-Plugin `autoUploadProguardMapping` | Verify-Job der Release-Pipeline |
 | 🔁 **Watchdog** | Neue/unresolved Sentry-Reports → automatisches GitHub-Issue (bug_report-Struktur + Sentry-Zusammenfassung, Dedup-Marker) | `scripts/check_sentry_issues.sh`, stündlich im `automation-sentry-issues.yml` (Failover zur nativen Integration) | I1–I16 |
+| 🩺 **Release Health** | Nach jedem Release Crash-freie Rate, offene Crash-Gruppen und ANR-Trends gegen Baseline prüfen; WARN bei Verschlechterung, Pilot read-only | `scripts/check_release_health.sh`, `automation-release-health.yml` (6h-Cron + release/dispatch) | H1–H18, W1–W10 |
 
 ### 📊 Stats
 
@@ -43,6 +44,12 @@ Details stehen in den am Ende verlinkten Repo-Dokus.
 - `sendDefaultPii = false`; der Toggle wirkt **live pro Event** (`beforeSend`)
   und filtert separat auch **Replay-Envelopes** (`beforeSendReplay`), weil
   Replays keine Sentry-Events sind und der normale Callback sie nicht sieht.
+- **Session-Zähler folgen demselben Toggle:** Sessions sind ebenfalls eigene
+  Envelopes und laufen weder durch `beforeSend` noch durch `beforeSendReplay`.
+  Ein Transport-Wrapper (`SentryOptOutTransportFactory` in
+  `SentrySessionOptOut.kt`, registriert in `VividApplication`) verwirft
+  Session-Envelopes bei deaktivierten Fehlerberichten **live pro Envelope**,
+  bevor sie den SDK-Transport erreichen.
 - **Error-Replay statt Dauer-Recording**: `onErrorSampleRate 1.0`,
   `sessionSampleRate 0.0` — ohne Fehler wird nichts aufgezeichnet oder
   hochgeladen; drei Verteidigungslinien (Rates, Buffering-Start/Stop,
@@ -88,6 +95,21 @@ Details stehen in den am Ende verlinkten Repo-Dokus.
   stammt nur aus dem Play-`dry_run`-Selbsttest; der Auslieferungsjob
   `Publish GitHub Release` führte
   `uploadSentryProguardMappingsStandardRelease` aus.
+
+### 🩺 Release Health (Gate nach jedem Release)
+
+- Prüft nach jedem Release die **Crash-freie Rate** (Sessions), **offene
+  Crash-Gruppen** (neu/fatal, aktive Gruppen) und den **ANR-Trend** gegen
+  eine Baseline. Fenster: nightly nur 24h, alpha/beta/rc/stable 24h und 72h
+  ab `published_at`; der 6h-Cron (`automation-release-health.yml`) findet
+  fällige Releases, ohne im Release-Job zu warten.
+- **Kein Blocker:** WARN ist exit 0, nur API-Format-Brüche (FEHLER) sind rot.
+- **Pilotmodus ist Default** (read-only, keine GitHub-Issues): freischalten
+  mit `gh variable set RELEASE_HEALTH_PILOT --body false`. Danach gilt: WARN
+  öffnet genau ein Issue pro Release (`<!-- release-health:<tag> -->`, Label
+  `ops`); ein späteres OK für dasselbe Release schließt es.
+- Details, Schwellenwerte, Token-Scopes und offene Punkte:
+  [docs/sentry-stats.md §7](https://github.com/thoser666/Vivid/blob/develop/docs/sentry-stats.md#7-release-gesundheitsgate-nach-jedem-release).
 
 ### 🔁 Watchdog (Crash → GitHub-Issue)
 
