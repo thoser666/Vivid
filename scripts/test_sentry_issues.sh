@@ -79,6 +79,17 @@
 #       fehlendes Issue/unlesbarer Stack/fehlender Token → SKIP (exit 0),
 #       fehlende SID-Liste → FEHLER, Token erscheint nie; Workflow-Input
 #       event_stack_attach verdrahtet
+#   I31 Auto-Close: offene GitHub-Issues mit Marker werden geschlossen, wenn
+#       die Sentry-Gruppe resolved oder ignored ist (Payload state=closed,
+#       state_reason=completed); unresolved/ohne Marker/bereits geschlossen/PR
+#       bleiben unberuehrt; Rollup schliesst nur, wenn alle Body- UND
+#       Kommentar-Marker erledigt sind und die Kommentarliste lesbar war;
+#       neue Kandidaten werden im selben Lauf weiter angelegt
+#   I32 --dry-run zeigt Auto-Close nur an und sendet kein PATCH
+#   I33 Close-Fehler: 403 → SKIP mit Token-Hinweis, 500 → CLOSE_SKIP ohne
+#       Abbruch (exit 0), kein falsches CLOSED
+#   I34 Live-Pfad mit curl-Stub: is:resolved- und is:ignored-Abfragen,
+#       PATCH state=closed/state_reason=completed, Token nie im Output
 set -euo pipefail
 cd "$(dirname "$0")/.."
 fail() { echo "❌ [sentry-issues-test] $1"; exit 1; }
@@ -734,4 +745,191 @@ grep -qF 'EVENT_STACK_ATTACH_INPUT: ${{ inputs.event_stack_attach }}' "$WF" || \
 grep -qF 'bash scripts/check_sentry_issues.sh --attach-event-stack "$EVENT_STACK_ATTACH_INPUT"' "$WF" || \
   fail "I30: Guard-Aufruf mit --attach-event-stack im Workflow fehlt"
 
-echo "✅ [sentry-issues-test] Sentry-Issues-Guard vertragstreu (I1–I30)."
+# I31 Auto-Close: resolved/ignored schliessen, Rollup nur bei allen Markern
+mkdir -p "$tmp/i31"
+cat > "$tmp/i31/issues.json" <<'JSON'
+[
+ {"id": "810", "shortId": "VIVID-81", "title": "Behoben", "status": "resolved", "level": "error", "count": 2, "userCount": 1, "metadata": {}, "tags": []},
+ {"id": "811", "shortId": "VIVID-82", "title": "Ignoriert", "status": "ignored", "level": "warning", "count": 1, "userCount": 1, "metadata": {}, "tags": []},
+ {"id": "812", "shortId": "VIVID-83", "title": "Weiter offen", "status": "unresolved", "level": "error", "count": 1, "userCount": 1, "lastSeen": "2026-12-18T09:00:00Z", "metadata": {}, "tags": []},
+ {"id": "813", "shortId": "VIVID-84", "title": "Offen mit Issue", "status": "unresolved", "level": "error", "count": 1, "userCount": 1, "lastSeen": "2026-12-18T09:30:00Z", "metadata": {}, "tags": []},
+ {"id": "814", "shortId": "VIVID-85", "title": "Neu und offen", "status": "unresolved", "level": "error", "count": 1, "userCount": 1, "lastSeen": "2026-12-18T10:00:00Z", "metadata": {}, "tags": []}
+]
+JSON
+cat > "$tmp/i31/ghissues.json" <<'JSON'
+[
+ {"number": 101, "state": "open", "pull_request": false, "body": "<!-- vivid-sentry-issue: 810 -->"},
+ {"number": 102, "state": "open", "pull_request": false, "body": "<!-- vivid-sentry-issue: 811 -->"},
+ {"number": 103, "state": "open", "pull_request": false, "body": "<!-- vivid-sentry-issue: 812 -->"},
+ {"number": 104, "state": "open", "pull_request": false, "body": "kein Marker"},
+ {"number": 105, "state": "closed", "pull_request": false, "body": "<!-- vivid-sentry-issue: 810 -->"},
+ {"number": 106, "state": "open", "pull_request": true, "body": "<!-- vivid-sentry-issue: 810 -->"},
+ {"number": 107, "state": "open", "pull_request": false, "body": "<!-- vivid-sentry-camera-rollup -->\n<!-- vivid-sentry-issue: 810 -->\n<!-- vivid-sentry-issue: 811 -->"},
+ {"number": 110, "state": "open", "pull_request": false, "body": "<!-- vivid-sentry-issue: 813 -->"}
+]
+JSON
+echo '[]' > "$tmp/i31/comments_107.json"
+echo 201 > "$tmp/i31/ghstatus"
+echo 200 > "$tmp/i31/gh_closestatus"
+d31="$tmp/payloads31"; mkdir -p "$d31"
+out_r31=$(SENTRY_ISSUES_FIXTURE="$tmp/i31" SENTRY_ISSUES_WORKDIR="$d31" \
+  SENTRY_ISSUES_KEEP=1 SENTRY_ISSUES_TOKEN=sntrys_FAKE_CLOSE \
+  bash "$guard") || fail "I31: Auto-Close-Lauf darf nicht scheitern"
+grep -q "^OK: 1 Issue(s) neu als GitHub-Issue erstellt" <<<"$out_r31" || \
+  fail "I31: neuer Kandidat 814 muss weiter angelegt werden"
+grep -qF "CLOSE: #101 | sentry=810 | status=resolved | linked_resolved_or_ignored" <<<"$out_r31" || \
+  fail "I31: resolved-Gruppe muss #101 schliessen"
+grep -qF "CLOSE: #102 | sentry=811 | status=ignored | linked_resolved_or_ignored" <<<"$out_r31" || \
+  fail "I31: ignored-Gruppe muss #102 schliessen"
+grep -qF "CLOSE: #107 | sentry=810,811 | status=ignored+resolved | rollup_all_resolved_or_ignored" <<<"$out_r31" || \
+  fail "I31: Rollup mit allen erledigten Markern muss schliessen"
+grep -q "^CLOSE: #103" <<<"$out_r31" && fail "I31: unresolved-Gruppe darf #103 nicht schliessen"
+grep -q "^CLOSE: #104" <<<"$out_r31" && fail "I31: Issue ohne Marker darf nicht schliessen"
+grep -q "^CLOSE: #105" <<<"$out_r31" && fail "I31: bereits geschlossenes Issue darf nicht erneut schliessen"
+grep -q "^CLOSE: #106" <<<"$out_r31" && fail "I31: PR darf nicht schliessen"
+grep -q "^CLOSE: #110" <<<"$out_r31" && fail "I31: unresolved-Gruppe darf #110 nicht schliessen"
+grep -qF "CLOSED: #101 | sentry=810 | status=resolved | single" <<<"$out_r31" || \
+  fail "I31: CLOSED-Zeile fuer #101 fehlt"
+grep -qF "CLOSED: #102 | sentry=811 | status=ignored | single" <<<"$out_r31" || \
+  fail "I31: CLOSED-Zeile fuer #102 fehlt"
+grep -qF "CLOSED: #107 | sentry=810,811 | status=ignored+resolved | rollup" <<<"$out_r31" || \
+  fail "I31: CLOSED-Zeile fuer Rollup #107 fehlt"
+grep -qF "Auto-Close: 3 GitHub-Issue(s) geschlossen (Sentry-Gruppe resolved/ignored)." <<<"$out_r31" || \
+  fail "I31: Auto-Close-Summary 3 erwartet"
+grep -q "sntrys_FAKE_CLOSE" <<<"$out_r31" && fail "I31: Token-Leak im Auto-Close-Lauf"
+for n in 103 104 105 106 110; do
+  [ ! -f "$d31/gh_close_$n.json" ] || fail "I31: Issue #$n darf kein Close-PATCH erhalten"
+done
+for n in 101 102 107; do
+  [ -f "$d31/gh_close_$n.json" ] || fail "I31: Close-Payload fuer #$n fehlt"
+done
+cp31=$(cat "$d31/gh_close_payload.json")
+grep -q '"state":"closed"' <<<"$cp31" || fail "I31: Close-Payload state=closed fehlt"
+grep -q '"state_reason":"completed"' <<<"$cp31" || fail "I31: Close-Payload state_reason=completed fehlt"
+
+# I31b Rollup mit offenem Kommentar-Marker bleibt offen
+mkdir -p "$tmp/i31b"
+cp "$tmp/i31/issues.json" "$tmp/i31b/issues.json"
+printf '%s' '[{"number":108,"state":"open","pull_request":false,"body":"<!-- vivid-sentry-camera-rollup -->\n<!-- vivid-sentry-issue: 810 -->\n<!-- vivid-sentry-issue: 811 -->"}]' > "$tmp/i31b/ghissues.json"
+printf '%s' '[{"body":"Neue Variante\n<!-- vivid-sentry-issue: 812 -->"}]' > "$tmp/i31b/comments_108.json"
+echo 201 > "$tmp/i31b/ghstatus"
+echo 200 > "$tmp/i31b/gh_closestatus"
+out_r31b=$(SENTRY_ISSUES_FIXTURE="$tmp/i31b" bash "$guard") || \
+  fail "I31b: Rollup-Lauf darf nicht scheitern"
+grep -q "^CLOSE: #108" <<<"$out_r31b" && fail "I31b: Rollup mit offenem Kommentar-Marker darf nicht schliessen"
+grep -qF "CLOSE_SKIP: #108 | rollup kept open (2/3 linked Sentry group(s) resolved/ignored)" <<<"$out_r31b" || \
+  fail "I31b: Rollup-Skip mit Kommentar-Marker muss sichtbar sein"
+grep -q "^CLOSED:" <<<"$out_r31b" && fail "I31b: kein CLOSED erwartet"
+
+# I31c Rollup ohne lesbare Kommentarliste bleibt offen
+mkdir -p "$tmp/i31c"
+cp "$tmp/i31/issues.json" "$tmp/i31c/issues.json"
+printf '%s' '[{"number":109,"state":"open","pull_request":false,"body":"<!-- vivid-sentry-camera-rollup -->\n<!-- vivid-sentry-issue: 810 -->"}]' > "$tmp/i31c/ghissues.json"
+echo 201 > "$tmp/i31c/ghstatus"
+echo 200 > "$tmp/i31c/gh_closestatus"
+out_r31c=$(SENTRY_ISSUES_FIXTURE="$tmp/i31c" bash "$guard") || \
+  fail "I31c: Rollup-Lauf darf nicht scheitern"
+grep -q "^CLOSE: #109" <<<"$out_r31c" && fail "I31c: Rollup ohne Kommentarliste darf nicht schliessen"
+grep -qF "CLOSE_SKIP: #109 | rollup kept open (comments unavailable)" <<<"$out_r31c" || \
+  fail "I31c: Rollup-Skip ohne Kommentarliste muss sichtbar sein"
+grep -q "^CLOSED:" <<<"$out_r31c" && fail "I31c: kein CLOSED erwartet"
+
+# I32 dry-run: Auto-Close nur anzeigen, kein PATCH
+mkdir -p "$tmp/i32"
+printf '%s' '[{"id":"820","title":"Behoben","status":"resolved","level":"error","metadata":{},"tags":[]}]' > "$tmp/i32/issues.json"
+printf '%s' '[{"number":201,"state":"open","pull_request":false,"body":"<!-- vivid-sentry-issue: 820 -->"}]' > "$tmp/i32/ghissues.json"
+echo 422 > "$tmp/i32/ghstatus"
+echo 422 > "$tmp/i32/gh_closestatus"
+out_r32=$(SENTRY_ISSUES_FIXTURE="$tmp/i32" bash "$guard" --dry-run) || \
+  fail "I32: dry-run darf nicht scheitern"
+grep -q "^OK (dry-run): 1 GitHub-Issue(s) würden wegen resolved/ignored Sentry-Gruppen geschlossen" <<<"$out_r32" || \
+  fail "I32: Auto-Close-Vorschau im dry-run erwartet"
+grep -q "^CLOSED:" <<<"$out_r32" && fail "I32: dry-run darf nicht schliessen"
+grep -q "422" <<<"$out_r32" && fail "I32: dry-run darf gh_closestatus nicht auswerten"
+
+# I33 Close-Fehler: 403 → SKIP, 500 → CLOSE_SKIP (kein falsches CLOSED)
+mkdir -p "$tmp/i33"
+cp "$tmp/i32/issues.json" "$tmp/i33/issues.json"
+cp "$tmp/i32/ghissues.json" "$tmp/i33/ghissues.json"
+echo 403 > "$tmp/i33/gh_closestatus"
+out_r33=$(SENTRY_ISSUES_FIXTURE="$tmp/i33" bash "$guard") || \
+  fail "I33: Close-403 darf nicht scheitern (SKIP-Vertrag)"
+grep -q "GitHub-Token ohne issues:write" <<<"$out_r33" || fail "I33: 403 muss Token-Hinweis liefern"
+grep -q "^CLOSED:" <<<"$out_r33" && fail "I33: 403 darf kein CLOSED melden"
+mkdir -p "$tmp/i33b"
+cp "$tmp/i32/issues.json" "$tmp/i33b/issues.json"
+cp "$tmp/i32/ghissues.json" "$tmp/i33b/ghissues.json"
+echo 500 > "$tmp/i33b/gh_closestatus"
+out_r33b=$(SENTRY_ISSUES_FIXTURE="$tmp/i33b" bash "$guard") || \
+  fail "I33b: Close-500 darf nicht scheitern"
+grep -qF "CLOSE_SKIP: #201 (HTTP 500) — nicht geschlossen" <<<"$out_r33b" || \
+  fail "I33b: 500 muss CLOSE_SKIP melden"
+grep -q "^CLOSED:" <<<"$out_r33b" && fail "I33b: 500 darf kein CLOSED melden"
+
+# I34 Live-Pfad mit curl-Stub: resolved/ignored-Abfragen + PATCH-Payload
+mkdir -p "$tmp/i34/bin"
+cat > "$tmp/i34/bin/curl" <<'SH'
+#!/usr/bin/env bash
+out=""; hdr=""; method="GET"; data=""; url=""; fmt=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -sS|-s|-L) shift ;;
+    -o) out="$2"; shift 2 ;;
+    -D) hdr="$2"; shift 2 ;;
+    -w) fmt="$2"; shift 2 ;;
+    -H) shift 2 ;;
+    -X) method="$2"; shift 2 ;;
+    -d) data="$2"; shift 2 ;;
+    http*) url="$1"; shift ;;
+    *) shift ;;
+  esac
+done
+[ -n "$hdr" ] && : > "$hdr"
+status=200
+body='[]'
+case "$url" in
+  *"/issues/?query=is:unresolved"*) body='[]' ;;
+  *"/issues/?query=is:resolved"*) body='[{"id":"900","status":"resolved"}]' ;;
+  *"/issues/?query=is:ignored"*) body='[{"id":"901","status":"ignored"}]' ;;
+  *"/repos/"*"/issues?state=all"*) body='[{"number":401,"state":"open","body":"<!-- vivid-sentry-issue: 900 -->"},{"number":402,"state":"open","body":"<!-- vivid-sentry-issue: 901 -->"}]' ;;
+  *"/repos/"*"/issues/"*)
+    if [ "$method" = "PATCH" ]; then
+      case "$data" in @*) data=$(cat "${data#@}") ;; esac
+      printf '%s %s %s\n' "$method" "$url" "$data" >> "$CURL_LOG"
+      body='{"number":401,"state":"closed"}'
+    else
+      status=404
+    fi ;;
+  *) status=404 ;;
+esac
+printf '%s %s\n' "$method" "$url" >> "$CURL_LOG"
+printf '%s' "$body" > "$out"
+[ -n "$fmt" ] && printf '%s' "$status"
+exit 0
+SH
+chmod +x "$tmp/i34/bin/curl"
+# Git Bash stellt mingw64 vor selbst gesetzte PATH-Einträge; BASH_ENV setzt
+# den Stub-Pfad erst im Kind-bash an die erste Stelle.
+printf 'PATH="%s/bin:$PATH"\n' "$tmp/i34" > "$tmp/i34/bashenv"
+export CURL_LOG="$tmp/i34/curl.log"
+: > "$CURL_LOG"
+out_r34=$(BASH_ENV="$tmp/i34/bashenv" SENTRY_ISSUES_TOKEN=sntrys_FAKE_LIVE \
+  GITHUB_ISSUES_TOKEN=ghp_fake_live SENTRY_PROPERTIES_FILE="$tmp/i34/keine.properties" \
+  bash "$guard") || fail "I34: Live-Pfad mit curl-Stub darf nicht scheitern"
+grep -qF "CLOSED: #401 | sentry=900 | status=resolved | single" <<<"$out_r34" || \
+  fail "I34: Live-Close fuer resolved #401 fehlt"
+grep -qF "CLOSED: #402 | sentry=901 | status=ignored | single" <<<"$out_r34" || \
+  fail "I34: Live-Close fuer ignored #402 fehlt"
+grep -qF "Auto-Close: 2 GitHub-Issue(s) geschlossen" <<<"$out_r34" || \
+  fail "I34: Live-Auto-Close-Summary 2 erwartet"
+grep -q "GET .*query=is:resolved" "$CURL_LOG" || fail "I34: is:resolved-Abfrage fehlt"
+grep -q "GET .*query=is:ignored" "$CURL_LOG" || fail "I34: is:ignored-Abfrage fehlt"
+grep -q "PATCH .*/issues/401 .*\"state\":\"closed\"" "$CURL_LOG" || \
+  fail "I34: PATCH fuer #401 mit state=closed fehlt"
+grep -q "PATCH .*/issues/402 .*\"state_reason\":\"completed\"" "$CURL_LOG" || \
+  fail "I34: PATCH fuer #402 mit state_reason=completed fehlt"
+grep -q "sntrys_FAKE_LIVE" <<<"$out_r34" && fail "I34: Sentry-Token-Leak im Live-Pfad"
+grep -q "ghp_fake_live" <<<"$out_r34" && fail "I34: GitHub-Token-Leak im Live-Pfad"
+unset CURL_LOG
+
+echo "✅ [sentry-issues-test] Sentry-Issues-Guard vertragstreu (I1–I34)."

@@ -18,6 +18,15 @@
 # Alert-Regel fehlt/defekt), fängt dieser stündliche Cron die Lücke und macht
 # die Erstellung von außen überprüfbar. KEIN Ersatz für die Echtzeit-Route.
 #
+# Auto-Close (docs/sentry-issues.md §3/§5): Offene GitHub-Issues mit
+# Dedup-Marker werden geschlossen, sobald ALLE verknüpften Sentry-Gruppen
+# `resolved` oder `ignored` sind. Dafür zieht der Lauf zusätzlich die
+# Sentry-Listen `is:resolved` und `is:ignored`; nur ein Marker-Treffer mit
+# bekanntem geschlossenem Status schließt (nie raten, nie wieder öffnen).
+# Das Kamera-Sammel-Issue trägt mehrere Marker im Body und weitere in seinen
+# Kommentaren — es schließt erst, wenn alle dort verknüpften Gruppen erledigt
+# sind und die Kommentarliste lesbar war.
+#
 # Verdicts (bewusst KEIN Gate-Blocker — fehlender Token/Netz ist neutral):
 #   OK     — N Issue(s) neu als GitHub-Issue erstellt / alle bereits erfasst
 #            Vor der Summary steht je bereits erfasster Gruppe eine Zeile
@@ -52,6 +61,9 @@
 #   event_<sid>.json  — Latest-Event-Antwort (200 → Release-Spur im Body)
 #   eventstatus_<sid> — simulierter HTTP-Code für den Event-Call (z.B. 403)
 #   gh_commentstatus  — simulierter HTTP-Code für den Rollup-Kommentar (Default 201)
+#   gh_closestatus    — simulierter HTTP-Code für das Auto-Close-PATCH (Default 200)
+#   comments_<num>.json — Kommentare eines bestehenden Sammel-Issues (Marker-Erkennung)
+#   ghissues.json enthält offene/geschlossene Issues mit .state/.number/.body/.pull_request
 #
 # Kamera-Klasse (docs/sentry-issues.md §5.10): die Varianten dieser Klasse
 # (idlePreview-Flag, Kamera-Id, obfuskierter Namens-Prefix, „recover exhausted“)
@@ -574,7 +586,10 @@ skip_gh_status() {
 
 # ── Phase A-Vorbereitung: Quellen (Sentry + GitHub-Bestand) ─────────────
 frag_files=""
+closed_frag_files=""
 gh_files=""
+rollup_num=""
+rollup_comments_file=""
 rc=0
 if [ -n "$FIXTURE" ]; then
   if [ ! -d "$FIXTURE" ]; then echo "SKIP: Fixture-Verzeichnis fehlt: $FIXTURE"; exit 0; fi
@@ -618,6 +633,32 @@ PY
     [ -z "$cursor" ] && break
   done
 
+  # Sentry-Issues (resolved/ignored) für den Auto-Close-Abgleich, je Status
+  # mit eigener Pagination. Ein Fehler hier ist ein neutraler SKIP (vor jeder
+  # GitHub-Schreibaktion), damit nie ohne vollständige Sicht geschlossen wird.
+  : > "$tmp/closed_frags"
+  for closed_q in resolved ignored; do
+    cursor=""
+    for page in $(seq 1 25); do
+      url="$API/projects/$ORG/$PROJECT_SLUG/issues/?query=is:$closed_q&sort=new&limit=100"
+      if [ -n "$cursor" ]; then url="$url&cursor=$cursor"; fi
+      getstatus=$(curl -sS -D "$tmp/hdr_${closed_q}.$page" -o "$tmp/page_${closed_q}.$page" -w '%{http_code}' \
+        -H "Authorization: Bearer $token" "$url" 2>/dev/null) || getstatus=000
+      [ -n "$getstatus" ] || getstatus=000
+      if [ "$getstatus" != "200" ]; then skip_sentry_status "$getstatus"; fi
+      echo "$tmp/page_${closed_q}.$page" >> "$tmp/closed_frags"
+      cursor=$(CURLHDR="$tmp/hdr_${closed_q}.$page" python -X utf8 - <<'PY'
+import os, re
+h = open(os.environ["CURLHDR"], encoding="utf-8", errors="replace").read()
+m = re.search(r'<([^>]*cursor=[^>]*)>\s*;\s*rel="next"', h)
+print(m.group(1) if m else "")
+PY
+)
+      [ -z "$cursor" ] && break
+    done
+  done
+  closed_frag_files=$(cat "$tmp/closed_frags")
+
   # GitHub-Bestand (state=all → auch geschlossene Issues deduplizieren Markern).
   : > "$tmp/ghfrags"
   gh_next="$GH_API/repos/$GH_REPO/issues?state=all&per_page=100&page=1"
@@ -639,15 +680,61 @@ PY
   done
 fi
 
+# Offenes Kamera-Sammel-Issue finden und seine Kommentarliste laden: dort
+# stehen die Dedup-Marker späterer Varianten, die im Body fehlen. Ohne lesbare
+# Kommentare wird das Sammel-Issue nie automatisch geschlossen (fail-safe).
+if [ -n "$gh_files" ]; then
+  rollup_num=$(SENTRY_ISSUES_GH_FILES="$gh_files" python -X utf8 - 2>/dev/null <<'PYROLLUP' || true
+import json, os
+ROLLUP = "<!-- vivid-sentry-camera-rollup -->"
+for f in os.environ["SENTRY_ISSUES_GH_FILES"].split():
+    try:
+        data = json.load(open(f, encoding="utf-8"))
+    except Exception:
+        continue
+    if not isinstance(data, list):
+        continue
+    for it in data:
+        if not isinstance(it, dict) or it.get("pull_request"):
+            continue
+        body = str(it.get("body") or "")
+        state = str(it.get("state") or "open").lower()
+        if ROLLUP in body and state == "open" and it.get("number"):
+            print(it["number"])
+            raise SystemExit(0)
+PYROLLUP
+)
+  if [ -n "$rollup_num" ]; then
+    if [ -n "$FIXTURE" ]; then
+      if [ -f "$FIXTURE/comments_$rollup_num.json" ]; then
+        rollup_comments_file="$FIXTURE/comments_$rollup_num.json"
+      fi
+    else
+      cst=$(curl -sS -D "$tmp/rollup_comments.hdr" -o "$tmp/rollup_comments.json" -w '%{http_code}' \
+        -H "Authorization: Bearer ${GITHUB_ISSUES_TOKEN:-}" \
+        -H "Accept: application/vnd.github+json" \
+        "$GH_API/repos/$GH_REPO/issues/$rollup_num/comments?per_page=100" 2>/dev/null) || cst=000
+      [ -n "$cst" ] || cst=000
+      # Mehr als 100 Kommentare (Link rel=next): nicht nur die erste Seite
+      # lesen, sonst koennte ein spaeter Marker fehlen -> Rollup bleibt offen.
+      if [ "$cst" = "200" ] && ! grep -q 'rel="next"' "$tmp/rollup_comments.hdr" 2>/dev/null; then
+        rollup_comments_file="$tmp/rollup_comments.json"
+      fi
+    fi
+  fi
+fi
+
 # ── Phase A: Kandidaten offline berechnen (kein Netz). Bei Kandidaten
 # werden GitHub-Payloads als Dateien geschrieben + Marker WOULD_ISSUE=N;
 # bei 0 Kandidaten druckt sie das OK-Urteil selbst.
 out_a=$(SENTRY_ISSUES_FRAG_FILES="$frag_files" \
   SENTRY_ISSUES_GH_FILES="$gh_files" \
+  SENTRY_ISSUES_ROLLUP_NUMBER="$rollup_num" \
+  SENTRY_ISSUES_ROLLUP_COMMENTS="$rollup_comments_file" \
   SENTRY_ISSUES_API="$API" \
   SENTRY_ISSUES_ORG="$ORG" \
   SENTRY_ISSUES_PROJECT="$PROJECT_SLUG" \
-  SENTRY_ISSUES_TMP="$tmp" python -X utf8 - 2>/dev/null <<'PY' || rc=$?
+  SENTRY_ISSUES_TMP="$tmp" python -X utf8 - $closed_frag_files 2>/dev/null <<'PY' || rc=$?
 import json, os, re, sys
 
 # Kamera-Klasse (§5.10): gebündelt statt ein Issue pro Variante. Die
@@ -663,7 +750,12 @@ CAMERA_RE = re.compile(
 CAMERA_EXCEPTION_RE = re.compile(r"(CAMERA_DISCONNECTED|Configuration failed)")
 
 frag_files = [f for f in os.environ["SENTRY_ISSUES_FRAG_FILES"].split() if f]
+# Geschlossene Fragmente als Kommandozeilen-Argumente: MSYS konvertiert jeden
+# Pfad einzeln (eine env-Liste wuerde nur den ersten Pfad auf Windows mappen).
+closed_frag_files = [f for f in sys.argv[1:] if f]
 gh_files = [f for f in os.environ["SENTRY_ISSUES_GH_FILES"].split() if f]
+rollup_num = os.environ.get("SENTRY_ISSUES_ROLLUP_NUMBER", "")
+rollup_comments_file = os.environ.get("SENTRY_ISSUES_ROLLUP_COMMENTS", "")
 
 def load_json(f, what):
     try:
@@ -679,8 +771,37 @@ def load_json(f, what):
 issues = []
 for f in frag_files:
     issues.extend(load_json(f, "Sentry-Issues"))
+closed_issues = []
+for f in closed_frag_files:
+    closed_issues.extend(load_json(f, "Sentry-resolved/ignored"))
+
+# Status der verknüpften Sentry-Gruppen für den Auto-Close-Abgleich. In
+# Fixture-Läufen stehen resolved/ignored ebenfalls in issues.json; live kommen
+# sie aus den separaten is:resolved-/is:ignored-Abfragen.
+closed_status = {}
+for it in issues + closed_issues:
+    if not isinstance(it, dict):
+        continue
+    status = str(it.get("status") or "").lower()
+    if status in ("resolved", "ignored"):
+        closed_status[str(it.get("id", "?"))] = status
+
+rollup_comment_markers = []
+rollup_comments_known = False
+if rollup_comments_file:
+    try:
+        comments = json.load(open(rollup_comments_file, encoding="utf-8"))
+    except Exception:
+        comments = []
+    if isinstance(comments, list):
+        rollup_comments_known = True
+        for c in comments:
+            if isinstance(c, dict):
+                for m in re.finditer(r"vivid-sentry-issue:\s*(\d+)", str(c.get("body") or "")):
+                    rollup_comment_markers.append(m.group(1))
 
 existing_markers = set()
+open_gh_issues = []
 rollup_number = ""
 for f in gh_files:
     for it in load_json(f, "GitHub-Issues"):
@@ -689,10 +810,30 @@ for f in gh_files:
         if it.get("pull_request"):
             continue
         body = str(it.get("body") or "")
+        markers = []
         for m in re.finditer(r"vivid-sentry-issue:\s*(\d+)", body):
             existing_markers.add(m.group(1))
-        if ROLLUP_MARKER in body and it.get("number"):
+            markers.append(m.group(1))
+        is_rollup = ROLLUP_MARKER in body
+        if is_rollup and it.get("number"):
             rollup_number = it.get("number")
+        state = str(it.get("state") or "open").lower()
+        if state == "open" and it.get("number") and markers:
+            markers = sorted(set(markers))
+            comments_known = True
+            if is_rollup:
+                if str(it.get("number")) == str(rollup_num or ""):
+                    comments_known = rollup_comments_known
+                    markers = sorted(set(markers + rollup_comment_markers))
+                else:
+                    # Keine Kommentarliste für dieses Rollup geladen: nie raten.
+                    comments_known = False
+            open_gh_issues.append({
+                "number": str(it.get("number")),
+                "markers": markers,
+                "rollup": is_rollup,
+                "comments_known": comments_known,
+            })
 
 MARKER_TEMPLATE = "<!-- vivid-sentry-issue: %s -->"
 def norm_head(s):
@@ -705,7 +846,7 @@ recorded_rows = []
 for it in issues:
     if not isinstance(it, dict):
         continue
-    if it.get("status") == "resolved":
+    if str(it.get("status") or "").lower() in ("resolved", "ignored"):
         continue
     sid = str(it.get("id", "?"))
     if sid in existing_markers:
@@ -860,6 +1001,34 @@ if rollup_rows:
     for r in rollup_rows:
         print("ROLLUP_ROW: %s → %s" % (r["sid"], r["title"]))
 
+close_list = []
+close_skips = []
+for g in open_gh_issues:
+    markers = g["markers"]
+    states = {sid: closed_status.get(sid) for sid in markers}
+    all_closed = bool(markers) and all(states.values())
+    if all_closed and (not g["rollup"] or g["comments_known"]):
+        reasons = "+".join(sorted(set(states.values())))
+        close_list.append((g["number"], markers, reasons, g["rollup"]))
+    elif g["rollup"]:
+        closed_n = sum(1 for st in states.values() if st)
+        if closed_n or all_closed:
+            why = ("comments unavailable" if all_closed and not g["comments_known"]
+                   else "%d/%d linked Sentry group(s) resolved/ignored" % (closed_n, len(markers)))
+            close_skips.append((g["number"], why))
+
+close_list.sort(key=lambda c: c[0])
+with open(os.path.join(out, "close_list.tsv"), "w", encoding="utf-8", newline="\n") as fh:
+    for number, markers, reasons, is_rollup in close_list:
+        fh.write("%s\t%s\t%s\t%s\n" % (
+            number, ",".join(markers), reasons, "rollup" if is_rollup else "single"))
+for number, markers, reasons, is_rollup in close_list:
+    print("CLOSE: #%s | sentry=%s | status=%s | %s" % (
+        number, ",".join(markers), reasons,
+        "rollup_all_resolved_or_ignored" if is_rollup else "linked_resolved_or_ignored"))
+for number, why in close_skips:
+    print("CLOSE_SKIP: #%s | rollup kept open (%s)" % (number, why))
+print("WOULD_CLOSE=%d" % len(close_list))
 print("CAMERA_ROLLUP=%d" % len(rollup_rows))
 print("ROLLUP_ISSUE=%s" % rollup_number)
 if recorded_rows:
@@ -905,6 +1074,11 @@ if [ -z "$rollup_count" ]; then
   exit 1
 fi
 rollup_issue=$(printf '%s\n' "$out_a" | grep -o 'ROLLUP_ISSUE=[0-9]*' | cut -d= -f2 || true)
+close_count=$(printf '%s\n' "$out_a" | grep -o 'WOULD_CLOSE=[0-9]*' | cut -d= -f2 || true)
+if [ -z "$close_count" ]; then
+  echo "FEHLER: Phase-A-Output ohne WOULD_CLOSE-Marker — Script-Formatbruch?"
+  exit 1
+fi
 
 # ── Release-Alter je erfasster Gruppe (read-only, §5.19/§5.20) ────────────
 # lastSeen sagt nur, DASS ein Report feuert. Der versionCode des Latest-Events
@@ -977,7 +1151,7 @@ PYAGE
   fi
 fi
 
-if [ "$count" = "0" ] && [ "$rollup_count" = "0" ]; then
+if [ "$count" = "0" ] && [ "$rollup_count" = "0" ] && [ "$close_count" = "0" ]; then
   echo "OK: 0 neue Sentry-Issues — alle unresolved Reports sind bereits als GitHub-Issue erfasst (Watchdog: nichts zu tun)"
   exit 0
 fi
@@ -987,7 +1161,44 @@ if [ "$dryrun" = "1" ]; then
   if [ "$rollup_count" != "0" ]; then
     echo "OK (dry-run): $rollup_count Kamera-Gruppe(n) würden im Sammel-Issue erfasst — nichts angelegt/kommentiert"
   fi
+  if [ "$close_count" != "0" ]; then
+    echo "OK (dry-run): $close_count GitHub-Issue(s) würden wegen resolved/ignored Sentry-Gruppen geschlossen — keine Änderung ausgeführt"
+  fi
   exit 0
+fi
+
+# ── Auto-Close: offene GitHub-Issues mit erledigter Sentry-Gruppe schließen ──
+# Payload-Vertrag: state=closed + state_reason=completed. Nur offene Issues aus
+# dem Bestand oben werden angefasst; bereits geschlossene und PRs nie.
+close_payload="$tmp/gh_close_payload.json"
+printf '{"state":"closed","state_reason":"completed"}\n' > "$close_payload"
+closed=0
+if [ "$close_count" != "0" ] && [ -s "$tmp/close_list.tsv" ]; then
+  while IFS=$'\t' read -r cnum cmarkers creason ckind; do
+    [ -n "$cnum" ] || continue
+    if [ -n "$FIXTURE" ]; then
+      cstatus=$(cat "$FIXTURE/gh_closestatus" 2>/dev/null || echo 200)
+      cp "$close_payload" "$tmp/gh_close_$cnum.json" 2>/dev/null || true
+    else
+      cstatus=$(curl -sS -o "$tmp/gh_close_$cnum.json" -w '%{http_code}' \
+        -X PATCH -H "Authorization: Bearer ${GITHUB_ISSUES_TOKEN:-}" \
+        -H "Accept: application/vnd.github+json" -H "Content-Type: application/json" \
+        -d @"$close_payload" \
+        "$GH_API/repos/$GH_REPO/issues/$cnum" 2>/dev/null) || cstatus=000
+      [ -n "$cstatus" ] || cstatus=000
+    fi
+    case "$cstatus" in
+      200)
+        echo "CLOSED: #$cnum | sentry=$cmarkers | status=$creason | $ckind"
+        closed=$((closed + 1)) ;;
+      404|410)
+        echo "CLOSE_SKIP: #$cnum (HTTP $cstatus) — Issue nicht mehr vorhanden" ;;
+      401|403)
+        skip_gh_status "$cstatus" ;;
+      *)
+        echo "CLOSE_SKIP: #$cnum (HTTP $cstatus) — nicht geschlossen" ;;
+    esac
+  done < "$tmp/close_list.tsv"
 fi
 
 # ── Phase B: GitHub-Issues erstellen (live) bzw. Status simulieren (Fixture) ──
@@ -1216,5 +1427,8 @@ if [ "$rollup_count" != "0" ]; then
 fi
 
 echo "Event-Tags: $enriched Issue(s) mit Release-Spur angereichert, $degraded ohne Lesbarkeit (Fallback-Zeile im Body)."
+if [ "$closed" != "0" ]; then
+  echo "Auto-Close: $closed GitHub-Issue(s) geschlossen (Sentry-Gruppe resolved/ignored)."
+fi
 echo "OK: $created Issue(s) neu als GitHub-Issue erstellt (Watchdog) — Sentry-Triage labelt automatisch nach (severity/crash)."
 exit 0

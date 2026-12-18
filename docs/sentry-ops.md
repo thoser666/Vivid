@@ -13,7 +13,7 @@ Details stehen in den am Ende verlinkten Repo-Dokus.
 | 🩺 **Health** | Probe-Event an den echten Ingest senden — lebt der Endpunkt, wird gedrosselt? | `scripts/check_sentry_health.sh --live` (opt-in; wöchentlich im Ops-Workflow als sanktionierter Cron-Nutzer) | HP1–HP9 |
 | 🔒 **Opt-out** | Nutzer-Toggle „Fehlerberichte senden“ steuert Events **und** Error-Replay | App: `VividApplication` + `SentryOptOut.kt` + `SentryReplayPolicy` | Unit-Tests (pure Policy) |
 | 🗺️ **Mapping-Upload** | ProGuard-Mappings hochladen, damit Crash-Reports symbolisiert im Dashboard landen | Release-Build: Gradle-Plugin `autoUploadProguardMapping` | Verify-Job der Release-Pipeline |
-| 🔁 **Watchdog** | Neue/unresolved Sentry-Reports → automatisches GitHub-Issue (bug_report-Struktur + Sentry-Zusammenfassung, Dedup-Marker) | `scripts/check_sentry_issues.sh`, stündlich im `automation-sentry-issues.yml` (Failover zur nativen Integration) | I1–I16 |
+| 🔁 **Watchdog** | Neue/unresolved Sentry-Reports → automatisches GitHub-Issue (bug_report-Struktur + Sentry-Zusammenfassung, Dedup-Marker); offene Issues schließen, wenn die verknüpfte Sentry-Gruppe `resolved`/`ignored` ist | `scripts/check_sentry_issues.sh`, stündlich im `automation-sentry-issues.yml` (Failover zur nativen Integration) | I1–I34 |
 
 ### 📊 Stats
 
@@ -99,6 +99,11 @@ Details stehen in den am Ende verlinkten Repo-Dokus.
 - **Failover zur nativen Integration** (docs/sentry-alerts.md §2): läuft jene,
   findet der Watchdog nichts Neues; bricht sie weg, fängt er die Lücke — und
   macht die Erstellung verifizierbar.
+- **Auto-Close:** Offene GitHub-Issues mit Dedup-Marker schließt derselbe
+  Lauf, sobald alle verknüpften Sentry-Gruppen `resolved` oder `ignored`
+  sind. Das Kamera-Sammel-Issue schließt nur, wenn alle Body- und
+  Kommentar-Marker erledigt sind; sonst bleibt es mit `CLOSE_SKIP` offen.
+  Details: [docs/sentry-issues.md §3](https://github.com/thoser666/Vivid/blob/develop/docs/sentry-issues.md#3-crawling--dedup-vertrag).
 
 ## Wöchentliche Issue-Automation
 
