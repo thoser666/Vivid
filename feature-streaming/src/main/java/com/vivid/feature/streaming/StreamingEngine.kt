@@ -838,7 +838,9 @@ class StreamingEngine @Inject constructor(
                     if (!privacyComposer.protectsFrame(gl)) {
                         bitmap.recycle()
                         result.resume(null) { _, _, _ -> }
-                    } else result.resume(bitmap) { _, discarded, _ -> discarded?.recycle() }
+                    } else {
+                        result.resume(bitmap) { _, discarded, _ -> discarded?.recycle() }
+                    }
                 }
             }
         } ?: return@withLock null
@@ -994,7 +996,6 @@ class StreamingEngine @Inject constructor(
      */
     private fun applyPrivacyZones() {
         val gl = activeGlInterface() ?: return
-        gl.setForceRender(desiredSceneRender != null && sceneSession != null, _activeEncoder.value?.fps ?: 30)
         publishPrivacyEllipses()
         // Der Toggle-Zustand liegt im Composer; ein Rebuild stellt sicher,
         // dass die Kette den Soll-Zustand (inkl. neuer Zonen) trägt.
@@ -2019,8 +2020,9 @@ class StreamingEngine @Inject constructor(
         val controls = cameraControls ?: return false
         val current = controls.isTorchEnabled()
         val target = enabled ?: !current
-        val changed = if (target == current) controls.hasTorch()
-            else if (target) controls.enableTorch() else controls.disableTorch()
+        val changed = if (target == current) {
+            controls.hasTorch()
+        } else if (target) controls.enableTorch() else controls.disableTorch()
         if (changed) {
             _torchEnabled.value = controls.isTorchEnabled()
         }
@@ -3628,7 +3630,6 @@ class StreamingEngine @Inject constructor(
             return
         }
         if (glPreviewOwner === session.gl && glPreviewSurface === request.surface && session.gl.isRunning) {
-            session.gl.setForceRender(true, 30)
             attachPreviewIfRunning()
             return
         }
@@ -3636,7 +3637,6 @@ class StreamingEngine @Inject constructor(
         session.gl.setEncoderSize(graph.canvasWidth, graph.canvasHeight)
         session.gl.setIsPortrait(false)
         session.gl.setRotation(0)
-        session.gl.setForceRender(true, 30)
         consumeSceneProjectionConsent()
         session.startPreview(request.surface, request.width, request.height)
         glPreviewOwner = session.gl

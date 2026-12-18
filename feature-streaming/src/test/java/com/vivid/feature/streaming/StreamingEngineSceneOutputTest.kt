@@ -127,6 +127,18 @@ class StreamingEngineSceneOutputTest {
         verify(exactly = 1) { session.prepare(any(), any(), any(), any()) }
     }
 
+    @Test fun `scene preview and streaming never enable RootEncoder's internal force render`() {
+        val engine = engine()
+        val surface = mockk<Surface>(relaxed = true)
+        engine.setSceneComposition(graph())
+        engine.attachPreview(surface, 640, 360)
+        engine.startStream(listOf(SCENE_RTMP_ONE_LIVE))
+        engine.stopStream()
+        verify(exactly = 0) { sceneGl.setForceRender(any(), any()) }
+        verify(atLeast = 1) { session.startPreview(any(), any(), any()) }
+        verify(atLeast = 1) { session.prepare(any(), any(), any(), any()) }
+    }
+
     @Test fun `image scene starts without camera permission and uses only the scene transport`() {
         val engine = engine()
         val fallbackDriver = mockk<com.pedro.library.view.ForceRenderer>(relaxed = true)
