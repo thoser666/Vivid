@@ -1519,6 +1519,96 @@ während der Fehlertext schon die neue Id nennt; sichtbar wird das jetzt am Paar
 `cameraId=`/`facing=` — der Breadcrumb behauptet keine Auflösung mehr für eine
 Kamera, deren Größen er gar nicht gelesen hat.
 
+### 5.26 Mapping-Upload geklärt; GL-Teardown-Crash #453/#445 behoben (18.12.2026)
+
+**Mapping-Upload der Release-Builds — geklärt und belegt.** Die Verdrahtung ist
+vollständig (Guard `check_sentry_mapping_upload.sh` M1–M5 grün: Nightly-APK,
+Play-Kanal, Release-APK, Stable-Kanal). Der Nachweis am ausgelieferten Artefakt:
+
+- Nightly `nightly-20261217-123221` (`com.vivid@0.5.51-nightly.869+869`): Die
+  `assets/sentry-debug-meta.properties` im APK nennt
+  `io.sentry.ProguardUuids=1d14b5bd-dc22-382a-a54c-c69a60956227`. Dazu liegt in
+  Sentry die ProGuard-Debug-Datei `1301185021` mit derselben UUID
+  (`symbolType=proguard`, Größe `104878447` = Größe des Release-Assets
+  `mapping.txt`, `dateCreated` 2026-12-17T12:32:23Z).
+- Beta `v0.5.51-beta`: APK-UUID `1b659f62-74b3-3138-bd0c-255ceee21b36` ist in
+  Sentry vorhanden (170 ProGuard-Debug-Dateien insgesamt).
+- **Kein Widerspruch, wenn `/releases/<version>/files/` `[]` liefert:** Das
+  Gradle-Plugin lädt das Mapping als Debug-Datei hoch und verknüpft es über die
+  UUID aus `sentry-debug-meta.properties`; es hängt keine Datei an den
+  Release-Datensatz. `skipping upload.` im Log stammt ausschließlich aus dem
+  Play-`dry_run`-Selbsttest; im Auslieferungsjob `Publish GitHub Release` lief
+  `uploadSentryProguardMappingsStandardRelease` durch (Run 50049717421,
+  `BUILD SUCCESSFUL`).
+
+**Sentry-Stacks (18.12.2026, CI-Dispatch Run 50230273170, `event_stack`).**
+
+- **#489** (SID `7876482333`): `SIGABRT: Abort`, `EVENT_DEOBFUSCATION mapped`
+  (0 `r8-map-id`, 8 `com.vivid`, 16 Frames), sichtbare Kette
+  `abort ← … ← _uvc_stream_callback ← … ←
+  libusb_handle_events_timeout_completed ← _uvc_handle_events` (native Frames
+  weiter `?:?`). Das ist ein nativer Abort im UVC-/USB-Callback, nicht der
+  GL-Teardown.
+- **#453** (SID `7856326808`): Latest-Event lesbar, zwei Einträge
+  (`DiagnosticCoroutineContextException` + `RejectedExecutionException … [Shutting
+  down, pool size = 1, active threads = 0, completed tasks = 70]`)
+  mit der Kette `ThreadPoolExecutor.rejectedExecution ← reject ← execute ←
+  GlStreamInterface.start$lambda$0$1 ← ForceRenderer.invokeSuspend` auf einem
+  `DefaultDispatcher`-Worker; keine App-Frames.
+- **#445** (SID `7849844885`): Latest-Event `404` (älter als die
+  30-Tage-Aufbewahrung); der gespeicherte Stack aus dem Issue-Kommentar zeigt
+  dieselbe Kette `GlStreamInterface.start$lambda$0$1 ←
+  ForceRenderer.invokeSuspend`, Pool-Zustand `[Terminated, pool size = 0,
+  completed tasks = 53]`.
+- **#374** (SID `7821630074`): Latest-Event `404` (älter als die Aufbewahrung);
+  der gespeicherte Stack aus §5.12 zeigt den `main`-Thread geparkt in
+  `Semaphore.acquireUninterruptibly` aus `openCameraId` (ANR). Dieser Pfad ist
+  seit §5.13 asynchron; der Geräte-Nachweis auf der V2454A fehlt weiterhin. Kein
+  GL-Teardown.
+
+**Gemeinsamer Befund #453/#445.** Beide fatals kommen aus RootEncoders internem
+`ForceRenderer` in RootEncoder 2.7.5: Der Callback aus
+`GlStreamInterface.start()` ruft `executor?.execute` ungeschützt auf; `stop()`
+setzt `running=false` und stoppt den Renderer, eine bereits fortgesetzte
+Coroutine kann aber nach `shutdownNow()` noch submitten. Upstream ist das als
+#2233 gemeldet und in `master` mit #2238 (`a9d97bf`) behoben, aber nicht in
+2.7.5/2.8.2 enthalten.
+
+**Fix.** Die App aktiviert RootEncoders interne Force-Render-Schleife auf dem
+Szenenpfad nicht mehr; `SceneEncoderSession` besitzt den app-eigenen
+`SceneRenderClock`:
+
+- `gl.setForceRender(true, …)` entfernt aus `SceneEncoderSession.prepare`,
+  `StreamingEngine.startScenePreview` (beide Zweige) und `applyPrivacyZones`.
+- `SceneRenderClock.update(…, retireWhenStopped = false)` für die Szenenausgabe:
+  Der Takt wartet auf `gl.isRunning` (GL startet asynchron), statt vorher zu
+  retirement; beendet wird nur explizit.
+- `SceneEncoderSession` startet den Takt mit dem vorbereiteten fps (Vorschau
+  30), stoppt ihn vor dem GL-Teardown und in `close()`; der Fänger um
+  `gl.onFrameAvailable(null)` schluckt nur `RejectedExecutionException` (Frame
+  verworfen), andere Fehler laufen weiter. Der Legacy-Takt behält den Default
+  `retireWhenStopped = true`; `openIdleCameraPreview` setzt weiterhin explizit
+  `setForceRender(false, IDLE_PREVIEW_FPS)`.
+
+**Belege.** `SceneRenderClockTest` +1 (nicht-retirement Takt wartet auf
+asynchrones GL), `SceneEncoderSessionTest` (fps-Test nutzt app-eigenen Takt und
+nie Bibliotheks-Force-Render; Vorschau schluckt `RejectedExecutionException`;
+`close()` stoppt den Takt vor `gl.stop()`),
+`StreamingEngineSceneOutputTest` +1 (Szenen-Vorschau/-Stream ruft nie
+`setForceRender`). `:feature-streaming:testDebugUnitTest`: 1078 Tests, 0
+Fehler, 1 übersprungen. **Mutationsproben:** M1 `prepare` zurück auf
+`gl.setForceRender(true, …)` → 2 Tests rot; M2 Fänger auf
+`IllegalStateException` → 2 rot; M3 `retireWhenStopped` ignoriert → 1 rot;
+M4 Engine setzt wieder `setForceRender(true, 30)` → 1 rot; danach per sha256
+identisch restauriert.
+
+**Grenze.** Der gemessene Wurfpfad ist entfernt; ein RootEncoder-Release mit
+#2238 macht den lokalen Takt überflüssig. Der kamera-interne
+`onFrameAvailable`-Listener hat in 2.7.5 weiterhin ein ungeschütztes `execute`
+(nicht in den beobachteten Stacks). #453/#445 bleiben offen, bis ein Feld-Event
+sie nicht mehr füllt; #489 bleibt ohne Kandidaten, #374 wartet auf den
+Geräte-Nachweis.
+
 ## 6. Sicherheit
 
 - Token getrennt vom CI-Mapping-Token (`auth.token`) — getrennte Scopes,

@@ -3,6 +3,7 @@ package com.vivid.feature.streaming.compositor
 import com.pedro.library.base.recording.RecordController
 import com.pedro.library.multiple.MultiStream
 import com.pedro.library.multiple.MultiType
+import com.pedro.library.view.ForceRenderer
 import com.pedro.library.view.GlStreamInterface
 import com.vivid.core.data.*
 import com.vivid.feature.streaming.compositor.encoding.SceneEncoderSession
@@ -14,6 +15,7 @@ import com.vivid.feature.streaming.compositor.audio.SceneAudioInputKind
 import com.vivid.feature.streaming.compositor.audio.SceneAudioRouterSource
 import io.mockk.*
 import java.io.File
+import java.util.concurrent.RejectedExecutionException
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -55,10 +57,55 @@ class SceneEncoderSessionTest {
 
     @Test fun `explicit frame rate controls native pacing independently of the preset name`() {
         val session = SceneEncoderSession(stream, 2)
+        val driver = mockk<ForceRenderer>(relaxed = true)
+        val tick = slot<() -> Unit>()
+        every { driver.start(capture(tick)) } just Runs
+        session.frameClock = SceneRenderClock(driver)
         val config = ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.FHD60, false, fps = 30)
         assertTrue(session.prepare(config))
-        verify { gl.setForceRender(true, 30) }
+        every { gl.isRunning } returns true
+        verify { driver.setEnabled(true, 30) }
         verify { stream.prepareVideo(1920, 1080, any(), 30, any(), any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { gl.setForceRender(any(), any()) }
+        tick.captured()
+        verify { gl.onFrameAvailable(null) }
+    }
+
+    @Test fun `scene preview keeps library force render off and absorbs a stopped GL executor`() {
+        val session = SceneEncoderSession(stream, 2)
+        val driver = mockk<ForceRenderer>(relaxed = true)
+        val tick = slot<() -> Unit>()
+        every { driver.start(capture(tick)) } just Runs
+        session.frameClock = SceneRenderClock(driver)
+        every { gl.isRunning } returns true
+        val surface = mockk<android.view.Surface>(relaxed = true)
+        session.startPreview(surface, 640, 360)
+        verify { driver.setEnabled(true, 30) }
+        verify(exactly = 0) { gl.setForceRender(any(), any()) }
+        every { gl.onFrameAvailable(null) } throws RejectedExecutionException("GL stopped")
+        tick.captured()
+        every { gl.onFrameAvailable(null) } just Runs
+        tick.captured()
+        verify(exactly = 2) { gl.onFrameAvailable(null) }
+        verify(exactly = 0) { driver.frameAvailable() }
+    }
+
+    @Test fun `closing scene output stops the frame clock before GL teardown`() {
+        val session = SceneEncoderSession(stream, 2)
+        val driver = mockk<ForceRenderer>(relaxed = true)
+        val tick = slot<() -> Unit>()
+        val events = mutableListOf<String>()
+        every { driver.start(capture(tick)) } just Runs
+        every { driver.stop() } answers { events.add("clock-stop") }
+        session.frameClock = SceneRenderClock(driver)
+        every { gl.stop() } answers { events.add("gl-stop") }
+        assertTrue(session.prepare(ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.HD30, false)))
+        every { gl.isRunning } returns true
+        events.clear()
+        session.close()
+        assertEquals(listOf("clock-stop", "gl-stop"), events.filter { it.endsWith("-stop") })
+        tick.captured()
+        verify(exactly = 0) { gl.onFrameAvailable(any()) }
     }
 
     @Test fun `targets and recording share one preparation and last disconnect preserves recording`() {

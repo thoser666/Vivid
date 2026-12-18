@@ -67,6 +67,25 @@ class SceneRenderClockTest {
         assertThrows(IllegalArgumentException::class.java) { clock.update(other, 0) }
     }
 
+    @Test fun `a non-retiring clock waits for asynchronously started GL and keeps its tick`() {
+        clock.update(gl, 30, retireWhenStopped = false)
+        every { gl.isRunning } returns false
+        ticks.single()()
+        verify(exactly = 0) { gl.onFrameAvailable(any()) }
+        clearMocks(renderer, answers = false, recordedCalls = true, childMocks = false)
+        ticks.single()()
+        verify(exactly = 0) { gl.onFrameAvailable(any()) }
+        verify(exactly = 0) { renderer.stop() }
+        every { gl.isRunning } returns true
+        ticks.single()()
+        verify(exactly = 1) { gl.onFrameAvailable(null) }
+        clock.update(null)
+        every { gl.isRunning } returns true
+        ticks.single()()
+        verify(exactly = 1) { gl.onFrameAvailable(null) }
+        verify(exactly = 1) { renderer.stop() }
+    }
+
     @Test fun `shutdown during submission is harmless and a later running tick can retry`() {
         clock.update(gl)
         every { gl.onFrameAvailable(null) } throws RejectedExecutionException("GL stopped")

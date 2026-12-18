@@ -13,13 +13,20 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class SceneRenderClock(private val renderer: ForceRenderer = ForceRenderer()) {
     @Volatile private var owner: GlStreamInterface? = null
     @Volatile private var generation = 0L
+    @Volatile private var retireWhenStopped = true
     private var fps = 0
     private val requestedFrame = AtomicBoolean(false)
 
+    /**
+     * Starts or retires the ticker. [retireWhenStopped] is false for the scene
+     * output whose GL starts asynchronously: its tick waits for `isRunning`
+     * instead of retiring before RootEncoder's executor initializes the pipeline.
+     */
     @Synchronized
-    fun update(gl: GlStreamInterface?, framesPerSecond: Int = 30) {
+    fun update(gl: GlStreamInterface?, framesPerSecond: Int = 30, retireWhenStopped: Boolean = true) {
         require(framesPerSecond in 1..120)
-        if (owner === gl && (gl == null || fps == framesPerSecond)) return
+        if (owner === gl && (gl == null || (fps == framesPerSecond && this.retireWhenStopped == retireWhenStopped))) return
+        this.retireWhenStopped = retireWhenStopped
         owner = null
         val currentGeneration = ++generation
         renderer.stop()
@@ -31,7 +38,7 @@ internal class SceneRenderClock(private val renderer: ForceRenderer = ForceRende
         renderer.start {
             if (generation == currentGeneration && owner === gl) {
                 if (!gl.isRunning) {
-                    retire(gl, currentGeneration)
+                    if (retireWhenStopped) retire(gl, currentGeneration)
                     return@start
                 }
                 try {
