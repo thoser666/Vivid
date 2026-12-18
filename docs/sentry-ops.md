@@ -11,7 +11,7 @@ Details stehen in den am Ende verlinkten Repo-Dokus.
 |---|---|---|---|
 | 📊 **Stats** | Event-Statistiken (30 Tage) abfragen, Quota-Drops sichtbar machen | `scripts/check_sentry_stats.sh` (lokal/CI), wöchentlich im Ops-Workflow | S1–S9 |
 | 🩺 **Health** | Probe-Event an den echten Ingest senden — lebt der Endpunkt, wird gedrosselt? | `scripts/check_sentry_health.sh --live` (opt-in; wöchentlich im Ops-Workflow als sanktionierter Cron-Nutzer) | HP1–HP9 |
-| 🔒 **Opt-out** | Nutzer-Toggle „Fehlerberichte senden“ steuert Events, Error-Replay **und** Session-Envelopes | App: `VividApplication` + `SentryOptOut.kt` + `SentrySessionOptOut.kt` + `SentryReplayPolicy` | Unit-Tests (pure Policy + echte Envelopes) |
+| 🔒 **Opt-out** | Nutzer-Toggle „Fehlerberichte senden“ steuert Events, Error-Replay **und** Session-Envelopes | App: `VividApplication` + `SentryOptOut.kt` + `SentrySessionOptOut.kt` + `SentryReplayPolicy` | Unit-Tests + P1–P5 |
 | 🗺️ **Mapping- & Native-Symbol-Upload** | ProGuard-Mappings und native ELF-Symbole/Unwind-Info der `.so` hochladen, damit Crash-Reports symbolisiert im Dashboard landen | Release-Build: Gradle-Plugin `autoUploadProguardMapping` + `uploadNativeSymbols`/`autoUploadNativeSymbols` | Verify-Job der Release-Pipeline |
 | 🔁 **Watchdog** | Neue/unresolved Sentry-Reports → automatisches GitHub-Issue (bug_report-Struktur + Sentry-Zusammenfassung, Dedup-Marker) | `scripts/check_sentry_issues.sh`, stündlich im `automation-sentry-issues.yml` (Failover zur nativen Integration) | I1–I16 |
 | 🩺 **Release Health** | Nach jedem Release Crash-freie Rate, offene Crash-Gruppen und ANR-Trends gegen Baseline prüfen; WARN bei Verschlechterung, Pilot read-only | `scripts/check_release_health.sh`, `automation-release-health.yml` (6h-Cron + release/dispatch) | H1–H18, W1–W10 |
@@ -54,6 +54,13 @@ Details stehen in den am Ende verlinkten Repo-Dokus.
   `sessionSampleRate 0.0` — ohne Fehler wird nichts aufgezeichnet oder
   hochgeladen; drei Verteidigungslinien (Rates, Buffering-Start/Stop,
   separater Callback).
+- **CI-Guard:** `scripts/check_sentry_privacy.sh` pinnt die
+  Datenschutz-Einstellungen (P1–P5): Manifest `auto-init=false` und
+  `attach-screenshot=false`, `isSendDefaultPii=false`, Replay-Raten
+  (`ERROR_SAMPLE_RATE 1.0`, `SESSION_SAMPLE_RATE 0.0`) samt Verdrahtung in
+  `VividApplication` und den live gelesenen Session-Opt-out-Wrapper. Der
+  Offline-Selbsttest `scripts/test_sentry_privacy.sh` (T1–T20) mutiert die
+  echten Quellen; beides läuft im Pre-Push-Gate und im CI-Job `Build & Test`.
 - Der Toggle entscheidet nur, **was die App sendet** — nicht, was die
   Ops-Seite abfragt. Beide Welten teilen sich lediglich das Dashboard.
 - **Der `environment`-Tag trägt die Build-Identität**: `io.sentry.environment`

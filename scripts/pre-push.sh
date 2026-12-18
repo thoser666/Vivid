@@ -346,6 +346,12 @@ run bash scripts/guard_secrets.sh
 # Manifest-Security-Guard: allowBackup muss explizit false sein (attributfrei ==
 # true == Backup inkl. OAuth-Tokens) und gestrichene Template-Attribute
 # (fullBackupContent/dataExtractionRules) dürfen nicht zurückkommen (Finding #471).
+echo "▶ [pre-push] Sentry-Datenschutz-Guard (scripts/check_sentry_privacy.sh)"
+run bash scripts/check_sentry_privacy.sh
+
+echo "▶ [pre-push] Sentry-Datenschutz-Guard-Selbsttest (scripts/test_sentry_privacy.sh)"
+run bash scripts/test_sentry_privacy.sh
+
 echo "▶ [pre-push] Manifest-Security-Guard (scripts/check_manifest_security.sh)"
 run bash scripts/check_manifest_security.sh
 
