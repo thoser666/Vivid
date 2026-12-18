@@ -482,6 +482,11 @@ class StreamingEngine @Inject constructor(
     // und baut sie nicht neu auf. Genau ein Wiederaufbau pro erzeugter Vorschau.
     private val idlePreviewRetryUsed = java.util.concurrent.atomic.AtomicBoolean(false)
 
+    // Geräte-Fallback für den Stream-Pfad (#500/#499/#350/#336): einmal pro
+    // Nutzer-Start, mit sicherem Standardprofil (720p/30/H.264).
+    private val cameraDeviceFallbackUsed = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var activeCameraStreamUrls: List<String> = emptyList()
+
     /**
      * Ein Vorschau-Wiederaufbau pro fehlgeschlagenem Start (§5.12): der frühere
      * Sofort-Aufruf öffnete die Kamera im selben Aufrufzug erneut, ohne dass dem
@@ -1286,6 +1291,20 @@ class StreamingEngine @Inject constructor(
         @StringRes
         private val CAMERA_UNAVAILABLE_ERROR = R.string.streaming_error_camera_unavailable
 
+        /** Session-Konfiguration auf dem Gerät fehlgeschlagen, auch nach Geräte-Fallback. */
+        @StringRes
+        private val CAMERA_CONFIGURATION_ERROR = R.string.streaming_error_camera_configuration
+
+        /**
+         * Sicherer Geräte-Fallback (#500/#499/#350/#336): 720p/30 als H.264,
+         * unabhängig vom angeforderten Preset und von der Experimental-Bridge.
+         */
+        private val DEVICE_FALLBACK_PROFILE = ResolvedEncoderConfig(
+            codec = VideoCodecPreference.H264,
+            preset = EncoderPreset.HD30,
+            fallbackApplied = true,
+        )
+
         /** Startfehler außerhalb der Engine (Foreground-Service, #327). */
         @StringRes
         private val SERVICE_START_ERROR = R.string.streaming_error_service_start
@@ -1817,10 +1836,13 @@ class StreamingEngine @Inject constructor(
                 override fun onCameraError(error: String) {
                     sceneCameraAvailable.set(false)
                     reportCameraError(CameraErrorPath.STREAM, error, camera?.currentCameraId)
+                    handleStreamCameraFailure(classifyRootEncoderCameraError(error))
                 }
+
                 override fun onCameraDisconnected() {
                     sceneCameraAvailable.set(false)
-                    reportCameraError(CameraErrorPath.STREAM, "disconnected", camera?.currentCameraId)
+                    reportCameraError(CameraErrorPath.STREAM, CAMERA_DISCONNECTED_TEXT, camera?.currentCameraId)
+                    handleStreamCameraFailure(classifyRootEncoderCameraError(CAMERA_DISCONNECTED_TEXT))
                 }
             })
             camera!!.setRecordController(monitorKeyframes(cameraRecordingTracks))
@@ -2359,20 +2381,6 @@ class StreamingEngine @Inject constructor(
         cameraInputPermissionGranted()
 
     /**
-     * Ist der Fehler ein gescheiterter Session-Aufbau?
-     *
-     * Beide Texte kommen aus `Camera2ApiManager.startPreview` (RootEncoder 2.7.5):
-     * `Configuration failed` aus `onConfigureFailed`, `Create capture session
-     * failed: …` aus dem `catch` um `setRepeatingRequest`/`drawSurface`. Der
-     * zweite Text ist die Signatur aus #336 (VIVID-43, 20 Events,
-     * `CAMERA_DISCONNECTED (2)`) und bekam bis 06.11.2026 **keine**
-     * Wiederholung, obwohl das Einmal-Budget längst existierte — es hing am
-     * falschen Text (`docs/sentry-issues.md` §5.16).
-     */
-    private fun isIdleSessionFailure(error: String): Boolean =
-        error.startsWith(CONFIGURE_FAILED) || error.startsWith(CREATE_SESSION_FAILED)
-
-    /**
      * Loggt einen Fehler der Idle-Vorschau mit Pfad-Angabe und Kontext.
      *
      * Fehlerzeile und Breadcrumb sind für [idlePreviewCallbacks.onCameraError]
@@ -2420,7 +2428,24 @@ class StreamingEngine @Inject constructor(
                 }
                 sceneCameraAvailable.set(false)
                 logIdleCameraError(preview, error)
-                if (isIdleSessionFailure(error)) retryIdlePreviewOnce(preview)
+                val failure = classifyRootEncoderCameraError(error)
+                when {
+                    failure.isSessionSetupFailure -> {
+                        val retried = retryIdlePreviewOnce(preview)
+                        _cameraModeStatus.value = _cameraModeStatus.value.copy(
+                            notice = if (retried) {
+                                CameraModeNotice.DEVICE_FALLBACK
+                            } else {
+                                CameraModeNotice.DEVICE_FAILED
+                            },
+                        )
+                    }
+                    failure.kind != CameraFailureKind.UNKNOWN -> {
+                        _cameraModeStatus.value = _cameraModeStatus.value.copy(
+                            notice = CameraModeNotice.DEVICE_FAILED,
+                        )
+                    }
+                }
             }
 
             override fun onCameraDisconnected() {
@@ -2434,7 +2459,10 @@ class StreamingEngine @Inject constructor(
                 // nur einen weiteren Fehler (§5.16).
                 if (idlePreviewCamera !== preview) return
                 sceneCameraAvailable.set(false)
-                logIdleCameraError(preview, IDLE_DISCONNECTED)
+                logIdleCameraError(preview, CAMERA_DISCONNECTED_TEXT)
+                _cameraModeStatus.value = _cameraModeStatus.value.copy(
+                    notice = CameraModeNotice.DEVICE_FAILED,
+                )
             }
         }
 
@@ -2701,8 +2729,8 @@ class StreamingEngine @Inject constructor(
      * Ein zweiter Fehlversuch bleibt sichtbar (kein Loop), und ein neuer Aufbau
      * von außen setzt das Budget in [startIdlePreviewIfReady] zurück.
      */
-    private fun retryIdlePreviewOnce(preview: Camera2ApiManager) {
-        if (!idlePreviewRetryUsed.compareAndSet(false, true)) return
+    private fun retryIdlePreviewOnce(preview: Camera2ApiManager): Boolean {
+        if (!idlePreviewRetryUsed.compareAndSet(false, true)) return false
         // Nicht im Camera-Callback-Thread: reOpenCamera schließt das Gerät.
         // Und nicht auf Main: der Aufruf endet wieder in RootEncoders
         // Semaphor-Warte (§5.12/§5.13).
@@ -2712,6 +2740,7 @@ class StreamingEngine @Inject constructor(
                     .onFailure { Timber.w(it, "Idle camera reopen failed") }
             }
         }
+        return true
     }
 
     private fun stopIdlePreview() {
@@ -2885,9 +2914,12 @@ class StreamingEngine @Inject constructor(
                 "Stream start refused: no camera for %s",
                 cam.currentCameraId ?: "back facing",
             )
+            activeCameraStreamUrls = emptyList()
             failStream(CAMERA_UNAVAILABLE_ERROR)
             return
         }
+        cameraDeviceFallbackUsed.set(false)
+        activeCameraStreamUrls = activeUrls
         if (!cam.isRecording) resetKeyframeMonitoring()
         transferSelectedCamera(cam)
 
@@ -2915,6 +2947,7 @@ class StreamingEngine @Inject constructor(
         cam: MultiCamera2,
         activeUrls: List<String>,
         prepared: Boolean,
+        deviceFallback: Boolean = false,
     ) {
         // Während des Hintergrund-Opens kann der Nutzer gestoppt haben; dann
         // darf der Abschluss keinen Stream mehr starten (vorher blockierte der
@@ -2951,11 +2984,74 @@ class StreamingEngine @Inject constructor(
                 _streamingState.value = StreamingState.Idle
                 return
             }
-            failStream(ENCODER_PREPARATION_ERROR)
+            if (deviceFallback) {
+                _cameraModeStatus.value = _cameraModeStatus.value.copy(notice = null)
+            }
+            failStream(if (deviceFallback) CAMERA_CONFIGURATION_ERROR else ENCODER_PREPARATION_ERROR)
+            activeCameraStreamUrls = emptyList()
             // Kein Sofort-Aufruf: der zweite `openCamera`-Versuch im selben
             // Aufrufzug war selbst eine Fehlerquelle (§5.12). Verzögert und mit
             // Budget, damit der Kamera-Server das Gerät freigeben kann.
             schedulePreviewRecovery()
+        }
+    }
+
+    /**
+     * Behandelt einen RootEncoder-Kamerafehler auf dem Stream-Pfad
+     * (#500/#499/#350/#336/#412).
+     *
+     * Nur während `Preparing`/`Streaming`: im Leerlauf bleibt es beim Loggen.
+     * Ein gescheiterter Session-Aufbau während des Starts bekommt genau einen
+     * Geräte-Fallback mit [DEVICE_FALLBACK_PROFILE]; jeder andere Fehler oder der
+     * zweite Fehlschlag beendet den Start sauber mit klarer Meldung. Während des
+     * Sendens wird ein Kamerafehler genauso beendet, statt einen Stream ohne
+     * Bilder weiterlaufen zu lassen.
+     */
+    private fun handleStreamCameraFailure(failure: CameraFailure) {
+        if (_cameraModeStatus.value.preparing) return
+        val cam = camera ?: return
+        val state = _streamingState.value
+        if (state !is StreamingState.Preparing && state !is StreamingState.Streaming) return
+        if (state is StreamingState.Preparing && failure.isSessionSetupFailure &&
+            activeCameraStreamUrls.isNotEmpty() &&
+            cameraDeviceFallbackUsed.compareAndSet(false, true)
+        ) {
+            retryStreamWithDeviceFallback(cam, activeCameraStreamUrls)
+            return
+        }
+        stopCameraStreamAfterFailure(cam, failure)
+    }
+
+    private fun retryStreamWithDeviceFallback(cam: MultiCamera2, urls: List<String>) {
+        _cameraModeStatus.value = _cameraModeStatus.value.copy(notice = CameraModeNotice.DEVICE_FALLBACK)
+        launchCameraOpen {
+            if (camera !== cam || _streamingState.value !is StreamingState.Preparing) return@launchCameraOpen
+            runCatching { cam.stopStream() }
+                .onFailure { Timber.w(it, "Device fallback close failed") }
+            val prepared = runCatching { prepareStreamEncoders(cam, deviceFallback = true) }.getOrElse { error ->
+                Timber.w(error, "Device fallback camera preparation failed")
+                false
+            }
+            runOnMain { completeCameraStart(cam, urls, prepared, deviceFallback = true) }
+        }
+    }
+
+    private fun stopCameraStreamAfterFailure(cam: MultiCamera2, failure: CameraFailure) {
+        val reasonRes = failure.messageRes()
+        activeCameraStreamUrls = emptyList()
+        launchCameraOpen {
+            runCatching { cam.stopStream() }
+                .onFailure { Timber.w(it, "Camera stream teardown after failure failed") }
+            runOnMain {
+                if (camera !== cam || _cameraModeStatus.value.preparing) return@runOnMain
+                val state = _streamingState.value
+                if (state !is StreamingState.Preparing && state !is StreamingState.Streaming) return@runOnMain
+                _streamStartedAtMs.value = null
+                releaseStreamTargets()
+                _cameraModeStatus.value = _cameraModeStatus.value.copy(notice = null)
+                failStream(reasonRes)
+                schedulePreviewRecovery()
+            }
         }
     }
 
@@ -2980,12 +3076,19 @@ class StreamingEngine @Inject constructor(
         }
     }
 
-    private fun prepareCameraVideo(cam: MultiCamera2): Boolean {
+    private fun prepareCameraVideo(cam: MultiCamera2, deviceFallback: Boolean = false): Boolean {
         _measuredEncoderFps.value = null
         _activeEncoder.value = null
         val generation = if (_cameraModeStatus.value.preparing) preparationGeneration else captureGeneration.get()
         if (generation != captureGeneration.get()) return false
-        _cameraModeStatus.value = _cameraModeStatus.value.copy(applied = CameraMode.STANDARD, notice = null)
+        _cameraModeStatus.value = _cameraModeStatus.value.copy(
+            applied = CameraMode.STANDARD,
+            notice = if (deviceFallback) CameraModeNotice.DEVICE_FALLBACK else null,
+        )
+        if (deviceFallback) {
+            privacyComposer.preserveExternalFilters = false
+            return prepareResolvedVideo(cam, DEVICE_FALLBACK_PROFILE, VideoCodec.H264)
+        }
         return if (requestedCameraMode == CameraMode.EXPERIMENTAL_60_FPS) {
             prepareExperimentalOrFallback(cam, generation)
         } else {
@@ -3035,6 +3138,7 @@ class StreamingEngine @Inject constructor(
         }
 
     private fun handleExperimentalCaptureFailure(error: Throwable, generation: Int) {
+        val failure = classifyExperimentalCaptureFailure(error)
         Timber.w(error, "Experimental camera capture failed")
         captureScope.launch {
             if (experimentalCapture != null && generation == captureGeneration.get() &&
@@ -3042,12 +3146,20 @@ class StreamingEngine @Inject constructor(
             ) {
                 stopReplay()
                 stopStream()
-                _cameraModeStatus.value = CameraModeStatus(notice = CameraModeNotice.CAPTURE_FAILED)
+                requestedCameraMode = CameraMode.STANDARD
+                _cameraModeStatus.value = CameraModeStatus(
+                    applied = CameraMode.STANDARD,
+                    notice = if (failure.isSessionSetupFailure) {
+                        CameraModeNotice.PREPARATION_FAILED
+                    } else {
+                        CameraModeNotice.CAPTURE_FAILED
+                    },
+                )
             }
         }
     }
 
-    private fun prepareStreamEncoders(cam: MultiCamera2): Boolean {
+    private fun prepareStreamEncoders(cam: MultiCamera2, deviceFallback: Boolean = false): Boolean {
         // An ongoing local recording already owns the running encoders.
         val recording = cam.isRecording
         if (!recording) _bitrateDiagnostics.value = null
@@ -3058,7 +3170,7 @@ class StreamingEngine @Inject constructor(
         val videoReady = if (recording) {
             true
         } else {
-            prepareCameraVideo(cam)
+            prepareCameraVideo(cam, deviceFallback)
         }
         if (!audioReady || !videoReady) return false
         if (!recording) updateBitrateDiagnostics(cam)
@@ -3333,12 +3445,19 @@ class StreamingEngine @Inject constructor(
     /** Stoppt alle laufenden/startenden Ziele und setzt den Zustand auf Idle. */
     fun stopStream() {
         _streamStartedAtMs.value = null
+        activeCameraStreamUrls = emptyList()
         if (_cameraModeStatus.value.preparing) {
             captureGeneration.incrementAndGet()
             _streamingState.value = StreamingState.Idle
             return
         }
         if (_streamingState.value is StreamingState.Idle && camera?.isStreaming != true && sceneSession?.isStreaming != true) return
+        releaseStreamTargets()
+        startIdlePreviewIfReady()
+    }
+
+    /** Ziele und Encoder freigeben, ohne die Vorschau neu aufzubauen (Wiederherstellung plant der Aufrufer). */
+    private fun releaseStreamTargets() {
         stoppingStreams = true
         try {
             _targetStates.value.indices.forEach(::stopTargetStream)
@@ -3351,7 +3470,6 @@ class StreamingEngine @Inject constructor(
         } finally {
             stoppingStreams = false
         }
-        startIdlePreviewIfReady()
     }
 
     /**
@@ -3887,22 +4005,6 @@ class StreamingEngine @Inject constructor(
         grantSceneProjection(pending.first, projection)
     }
 }
-
-/** Fehlertext von `Camera2ApiManager.onConfiguredFailed` (RootEncoder 2.7.5, #350). */
-private const val CONFIGURE_FAILED = "Configuration failed"
-
-/**
- * Fehlertext von `Camera2ApiManager.startPreview`, wenn `setRepeatingRequest`
- * oder `drawSurface`/`createCaptureSession` werfen (RootEncoder 2.7.5, #336).
- *
- * Der Text trägt die Ursache als Suffix, typisch
- * `CAMERA_DISCONNECTED (2): checkPidStatus:2802: …`. Verglichen wird deshalb
- * nur der stabile Präfix.
- */
-private const val CREATE_SESSION_FAILED = "Create capture session failed"
-
-/** Meldung für `CameraCallbacks.onCameraDisconnected()` im Vorschau-Pfad. */
-private const val IDLE_DISCONNECTED = "disconnected"
 
 /**
  * Angeforderte Parameter der Idle-Vorschau. Eine einzige Quelle für Aufbau,

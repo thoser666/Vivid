@@ -20,6 +20,10 @@
     <!-- Fehlerursachen der Engine (StreamingState.Failed.reasonRes) -->
     <string name="streaming_error_encoder_preparation">Audio/Video konnte nicht vorbereitet werden</string>
     <string name="streaming_error_camera_unavailable">Keine Kamera für die gewählte Blickrichtung verfügbar</string>
+    <string name="streaming_error_camera_configuration">Kamera konnte auf diesem Gerät nicht konfiguriert werden. Prüfe, ob eine andere App die Kamera belegt, und starte den Stream erneut.</string>
+    <string name="streaming_error_camera_busy">Die Kamera ist gerade nicht verfügbar. Schließe andere Kamera-Apps und starte den Stream erneut.</string>
+    <string name="streaming_error_camera_disconnected">Die Kamera wurde getrennt oder ist nicht verfügbar. Prüfe andere Kamera-Apps und starte den Stream erneut.</string>
+    <string name="streaming_error_camera_failed">Kamerafehler. Schließe andere Kamera-Apps und starte den Stream erneut.</string>
     <string name="streaming_error_screen_capture_consent">Bildschirmübertragung nicht freigegeben — bitte erneut starten und im Systemdialog zustimmen</string>
     <string name="streaming_error_service_start">Der Stream-Dienst konnte nicht gestartet werden</string>
     <string name="streaming_error_unknown">Unbekannter Fehler</string>
@@ -237,7 +241,9 @@
     <string name="camera_mode_measured_fps">Gemessene FPS: %1$d</string>
     <string name="camera_mode_fallback_unsupported">60-FPS-Pfad nicht unterstützt. Standardmodus wird verwendet.</string>
     <string name="camera_mode_fallback_preparation">60-FPS-Vorbereitung fehlgeschlagen. Standardmodus wird verwendet.</string>
-    <string name="camera_mode_capture_failed">Experimentelle Kamera ausgefallen. Aufnahme und Stream gestoppt.</string>
+    <string name="camera_mode_capture_failed">Experimentelle 60-FPS-Kamera ausgefallen. Aufnahme und Stream gestoppt; Standardmodus wird verwendet.</string>
+    <string name="camera_device_fallback">Kamera-Konfiguration fehlgeschlagen. Kamera wird mit Standardprofil (720p, 30 FPS) neu gestartet.</string>
+    <string name="camera_device_failed">Kamera nicht verfügbar. Prüfe, ob eine andere App die Kamera belegt.</string>
     <string name="camera_mode_recording_failed">Aufnahme konnte nicht gestartet werden.</string>
     <string name="camera_mode_preparing">60-FPS-Kamera wird vorbereitet…</string>
     <string name="streaming_mode_fps">%1$d FPS</string>

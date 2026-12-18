@@ -9,4 +9,11 @@ data class CameraModeStatus(
     val notice: CameraModeNotice? = null,
 )
 
-enum class CameraModeNotice { UNSUPPORTED, PREPARATION_FAILED, CAPTURE_FAILED, RECORDING_FAILED }
+enum class CameraModeNotice {
+    UNSUPPORTED,
+    PREPARATION_FAILED,
+    CAPTURE_FAILED,
+    RECORDING_FAILED,
+    DEVICE_FALLBACK,
+    DEVICE_FAILED,
+}

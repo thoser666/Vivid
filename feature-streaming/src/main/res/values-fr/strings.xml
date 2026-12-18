@@ -20,6 +20,10 @@
     <!-- Causes d'échec du moteur (StreamingState.Failed.reasonRes) -->
     <string name="streaming_error_encoder_preparation">Préparation audio/vidéo impossible</string>
     <string name="streaming_error_camera_unavailable">Aucune caméra disponible pour la direction choisie</string>
+    <string name="streaming_error_camera_configuration">La caméra n\'a pas pu être configurée sur cet appareil. Vérifiez qu\'une autre application n\'utilise pas la caméra et relancez le stream.</string>
+    <string name="streaming_error_camera_busy">La caméra est actuellement indisponible. Fermez les autres applications de caméra et relancez le stream.</string>
+    <string name="streaming_error_camera_disconnected">La caméra a été déconnectée ou est indisponible. Vérifiez les autres applications de caméra et relancez le stream.</string>
+    <string name="streaming_error_camera_failed">Erreur de caméra. Fermez les autres applications de caméra et relancez le stream.</string>
     <string name="streaming_error_screen_capture_consent">Capture d\'écran non autorisée — relancez le stream et confirmez dans la boîte de dialogue système</string>
     <string name="streaming_error_service_start">Le service de streaming n\'a pas pu démarrer</string>
     <string name="streaming_error_unknown">Erreur inconnue</string>
@@ -238,7 +242,9 @@
     <string name="camera_mode_measured_fps">FPS mesurés : %1$d</string>
     <string name="camera_mode_fallback_unsupported">Capture à 60 FPS non prise en charge. Mode standard utilisé.</string>
     <string name="camera_mode_fallback_preparation">Échec de préparation à 60 FPS. Mode standard utilisé.</string>
-    <string name="camera_mode_capture_failed">Caméra expérimentale en panne. Enregistrement et diffusion arrêtés.</string>
+    <string name="camera_mode_capture_failed">Caméra expérimentale 60 FPS en panne. Enregistrement et diffusion arrêtés ; le mode standard est utilisé.</string>
+    <string name="camera_device_fallback">Échec de la configuration de la caméra. Redémarrage avec le profil standard (720p, 30 FPS).</string>
+    <string name="camera_device_failed">Caméra indisponible. Vérifiez si une autre application utilise la caméra.</string>
     <string name="camera_mode_recording_failed">Impossible de démarrer l’enregistrement.</string>
     <string name="camera_mode_preparing">Préparation de la caméra à 60 FPS…</string>
     <string name="streaming_mode_fps">%1$d FPS</string>
