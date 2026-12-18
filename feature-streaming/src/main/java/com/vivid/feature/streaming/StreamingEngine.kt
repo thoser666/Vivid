@@ -838,7 +838,9 @@ class StreamingEngine @Inject constructor(
                     if (!privacyComposer.protectsFrame(gl)) {
                         bitmap.recycle()
                         result.resume(null) { _, _, _ -> }
-                    } else result.resume(bitmap) { _, discarded, _ -> discarded?.recycle() }
+                    } else {
+                        result.resume(bitmap) { _, discarded, _ -> discarded?.recycle() }
+                    }
                 }
             }
         } ?: return@withLock null
@@ -2019,8 +2021,9 @@ class StreamingEngine @Inject constructor(
         val controls = cameraControls ?: return false
         val current = controls.isTorchEnabled()
         val target = enabled ?: !current
-        val changed = if (target == current) controls.hasTorch()
-            else if (target) controls.enableTorch() else controls.disableTorch()
+        val changed = if (target == current) {
+            controls.hasTorch()
+        } else if (target) controls.enableTorch() else controls.disableTorch()
         if (changed) {
             _torchEnabled.value = controls.isTorchEnabled()
         }

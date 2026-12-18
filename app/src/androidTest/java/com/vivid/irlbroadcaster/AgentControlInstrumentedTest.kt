@@ -15,8 +15,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.vivid.core.data.UiMode
 import com.vivid.core.network.KtorClientFactory
-import com.vivid.feature.settings.R as SettingsR
-import com.vivid.feature.streaming.R as StreamingR
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.request.header
@@ -46,6 +44,8 @@ import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import java.util.UUID
+import com.vivid.feature.settings.R as SettingsR
+import com.vivid.feature.streaming.R as StreamingR
 
 /** Opt-in smoke test for pairing, permissions and persistence on a dedicated installation. */
 @RunWith(AndroidJUnit4::class)
@@ -95,8 +95,10 @@ class AgentControlInstrumentedTest {
         } finally {
             click(SettingsR.string.agent_stop)
         }
-        assertTrue("The revoked token cannot open a new session",
-            runCatching { rpcSession(readOnly) { rpc("capabilities.get") } }.isFailure)
+        assertTrue(
+            "The revoked token cannot open a new session",
+            runCatching { rpcSession(readOnly) { rpc("capabilities.get") } }.isFailure,
+        )
 
         click(SettingsR.string.agent_scope_configure)
         click(SettingsR.string.agent_start)
@@ -108,8 +110,11 @@ class AgentControlInstrumentedTest {
                 val original = before.getValue("values").jsonObject.getValue(key).jsonPrimitive.boolean
                 try {
                     val changed = update(key, !original, before.getValue(REVISION))
-                    assertEquals(JsonPrimitive(!original), changed.getValue(RESULT).jsonObject
-                        .getValue("values").jsonObject[key])
+                    assertEquals(
+                        JsonPrimitive(!original),
+                        changed.getValue(RESULT).jsonObject
+                            .getValue("values").jsonObject[key],
+                    )
                     val stored = composeRule.activity.settingsRepository.appSettingsFlow.first()
                     assertEquals(!original, stored.localOverlays.showFps)
                     val stale = update(key, original, before.getValue(REVISION))
@@ -148,21 +153,27 @@ class AgentControlInstrumentedTest {
                 assertEquals(JsonPrimitive("IDLE"), result(STREAM_GET).jsonObject[STREAM_STATE])
                 val before = result(PROFILES_LIST).jsonObject
                 savedProfile = before.getValue("activeId")
-                val profile = result("profiles.create", buildJsonObject {
-                    put(EXPECTED_REVISION, before.getValue(REVISION))
-                    put(CHANGES, buildJsonObject {
-                        put("name", "Agent loopback fixture")
-                        put("streamUrl", "rtmp://127.0.0.1:$primaryPort/live")
-                        put("secondaryStreamUrl", "rtmp://127.0.0.1:$secondaryPort/live")
-                        put("streamKey", "agent-fixture")
-                        put("secondaryStreamKey", "agent-fixture")
-                        put("encoderPreset", "HD30")
-                        put("videoCodecPreference", "H264")
-                        put("videoBitrateKbps", 1_000)
-                        put("keyframeIntervalSeconds", 1)
-                        put("replayAudioMode", "VIDEO_ONLY")
-                    })
-                }).jsonObject
+                val profile = result(
+                    "profiles.create",
+                    buildJsonObject {
+                        put(EXPECTED_REVISION, before.getValue(REVISION))
+                        put(
+                            CHANGES,
+                            buildJsonObject {
+                                put("name", "Agent loopback fixture")
+                                put("streamUrl", "rtmp://127.0.0.1:$primaryPort/live")
+                                put("secondaryStreamUrl", "rtmp://127.0.0.1:$secondaryPort/live")
+                                put("streamKey", "agent-fixture")
+                                put("secondaryStreamKey", "agent-fixture")
+                                put("encoderPreset", "HD30")
+                                put("videoCodecPreference", "H264")
+                                put("videoBitrateKbps", 1_000)
+                                put("keyframeIntervalSeconds", 1)
+                                put("replayAudioMode", "VIDEO_ONLY")
+                            },
+                        )
+                    },
+                ).jsonObject
                 profileId = profile.newId("profiles")
                 val saved = profile.getValue("profiles").jsonArray.last().jsonObject
                 assertEquals(JsonPrimitive(true), saved["streamKeySet"])
@@ -170,23 +181,38 @@ class AgentControlInstrumentedTest {
                 result("profiles.select", edit(profile, requireNotNull(profileId)))
 
                 val library = result(SCENES_LIST).jsonObject
-                val widgetLibrary = result("widgets.save", buildJsonObject {
-                    put(EXPECTED_REVISION, library.getValue(REVISION))
-                    put(CHANGES, buildJsonObject {
-                        put("name", "Agent overlay fixture")
-                        put("type", "TEXT")
-                    })
-                }).jsonObject
+                val widgetLibrary = result(
+                    "widgets.save",
+                    buildJsonObject {
+                        put(EXPECTED_REVISION, library.getValue(REVISION))
+                        put(
+                            CHANGES,
+                            buildJsonObject {
+                                put("name", "Agent overlay fixture")
+                                put("type", "TEXT")
+                            },
+                        )
+                    },
+                ).jsonObject
                 widgetId = widgetLibrary.newId("widgets")
-                val sceneLibrary = result("scenes.save", buildJsonObject {
-                    put(EXPECTED_REVISION, widgetLibrary.getValue(REVISION))
-                    put(CHANGES, buildJsonObject {
-                        put("name", "Agent scene fixture")
-                        put("widgets", buildJsonArray {
-                            add(buildJsonObject { put("widgetId", requireNotNull(widgetId)) })
-                        })
-                    })
-                }).jsonObject
+                val sceneLibrary = result(
+                    "scenes.save",
+                    buildJsonObject {
+                        put(EXPECTED_REVISION, widgetLibrary.getValue(REVISION))
+                        put(
+                            CHANGES,
+                            buildJsonObject {
+                                put("name", "Agent scene fixture")
+                                put(
+                                    "widgets",
+                                    buildJsonArray {
+                                        add(buildJsonObject { put("widgetId", requireNotNull(widgetId)) })
+                                    },
+                                )
+                            },
+                        )
+                    },
+                ).jsonObject
                 sceneId = sceneLibrary.newId("scenes")
             }
 
@@ -205,22 +231,29 @@ class AgentControlInstrumentedTest {
                 val preflight = result("stream.preflight").jsonObject
                 assertEquals(JsonPrimitive(true), preflight["foreground"])
                 assertTrue(preflight.getValue("permissions").jsonArray.isEmpty())
-                assertTrue(preflight.getValue("issues").jsonArray.none {
-                    it.jsonObject["severity"] == JsonPrimitive("ERROR")
-                })
+                assertTrue(
+                    preflight.getValue("issues").jsonArray.none {
+                        it.jsonObject["severity"] == JsonPrimitive("ERROR")
+                    },
+                )
                 val before = result(REPLAYS_LIST).jsonArray.mapTo(mutableSetOf()) {
                     it.jsonObject.getValue("id")
                 }
                 replaysBefore = before
                 result("stream.start", operation())
                 val streaming = waitForStream(STREAMING, targetCount = 2)
-                assertTrue(streaming.getValue("targets").jsonArray.all {
-                    it.jsonObject["status"] == JsonPrimitive(STREAMING)
-                })
+                assertTrue(
+                    streaming.getValue("targets").jsonArray.all {
+                        it.jsonObject["status"] == JsonPrimitive(STREAMING)
+                    },
+                )
                 val filter = result("camera.setFilter", buildJsonObject { put("value", "GRAYSCALE") })
                 assertEquals(JsonPrimitive("GRAYSCALE"), filter.jsonObject["filter"])
-                assertEquals(JsonPrimitive(true), result(REPLAYS_SET_RECORDING, operation(enabled = true))
-                    .jsonObject["recording"])
+                assertEquals(
+                    JsonPrimitive(true),
+                    result(REPLAYS_SET_RECORDING, operation(enabled = true))
+                        .jsonObject["recording"],
+                )
                 val clip = waitForReplayData(before)
                 result(REPLAYS_SET_RECORDING, operation(enabled = false))
                 result("replays.delete", buildJsonObject { put("id", clip.getValue("id")) })
@@ -360,21 +393,31 @@ class AgentControlInstrumentedTest {
     }
 
     private suspend fun DefaultClientWebSocketSession.update(
-        key: String, value: Boolean, revision: kotlinx.serialization.json.JsonElement,
-    ): JsonObject = rpc("settings.update", buildJsonObject {
-        put(EXPECTED_REVISION, revision)
-        put(CHANGES, buildJsonObject { put(key, value) })
-    })
+        key: String,
+        value: Boolean,
+        revision: kotlinx.serialization.json.JsonElement,
+    ): JsonObject = rpc(
+        "settings.update",
+        buildJsonObject {
+            put(EXPECTED_REVISION, revision)
+            put(CHANGES, buildJsonObject { put(key, value) })
+        },
+    )
 
     private suspend fun DefaultClientWebSocketSession.rpc(
-        method: String, params: JsonObject = JsonObject(emptyMap()),
+        method: String,
+        params: JsonObject = JsonObject(emptyMap()),
     ): JsonObject {
-        send(Frame.Text(buildJsonObject {
-            put("jsonrpc", "2.0")
-            put("id", 1)
-            put("method", method)
-            put("params", params)
-        }.toString()))
+        send(
+            Frame.Text(
+                buildJsonObject {
+                    put("jsonrpc", "2.0")
+                    put("id", 1)
+                    put("method", method)
+                    put("params", params)
+                }.toString(),
+            ),
+        )
         return Json.parseToJsonElement((incoming.receive() as Frame.Text).readText()).jsonObject
     }
 }

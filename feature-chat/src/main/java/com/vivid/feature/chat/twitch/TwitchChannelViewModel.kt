@@ -7,12 +7,12 @@ import com.vivid.core.data.AppSettings
 import com.vivid.core.data.SettingsRepository
 import com.vivid.feature.chat.R
 import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 /** UI-Zustand der Twitch-Kanalintegration. */
 data class TwitchChannelUiState(
@@ -109,12 +109,14 @@ class TwitchChannelViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(saving = true, error = null)
             runCatching { channelClient.updateChannelInfo(config, title, category) }
                 .onSuccess {
-                    if (override == null) settingsRepository.updateTwitchChannelSettings(
-                        channel = settings.chatChannel,
-                        oauthToken = settings.twitchChannelOauthToken,
-                        title = title.trim(),
-                        category = category.trim(),
-                    )
+                    if (override == null) {
+                        settingsRepository.updateTwitchChannelSettings(
+                            channel = settings.chatChannel,
+                            oauthToken = settings.twitchChannelOauthToken,
+                            title = title.trim(),
+                            category = category.trim(),
+                        )
+                    }
                     _uiState.value = _uiState.value.copy(
                         saving = false,
                         streamInfo = _uiState.value.streamInfo?.copy(
@@ -154,7 +156,6 @@ class TwitchChannelViewModel @Inject constructor(
             else -> copy(error = null, errorRes = fallbackRes, formatArgs = emptyList())
         }
     }
-
 }
 
 /** Prefer the encrypted OAuth session, with support for previously saved manual tokens. */

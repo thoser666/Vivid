@@ -1,6 +1,5 @@
 package com.vivid.feature.settings.ui
 
-import com.vivid.feature.settings.R
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -20,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import com.vivid.core.data.AppSettings
+import com.vivid.feature.settings.R
 
 /**
  * Kategorie „Remote & Datenschutz“: Web-Remote-Control (LAN-Server, Token,

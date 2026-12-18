@@ -67,7 +67,9 @@ internal fun CameraPreviewHost(
                             height: Int,
                         ) {
                             streamingEngine.attachPreview(
-                                holder.surface, width, height,
+                                holder.surface,
+                                width,
+                                height,
                                 (view.display?.rotation ?: Surface.ROTATION_0) * 90,
                             )
                         }
@@ -101,7 +103,9 @@ internal fun CameraPreviewHost(
             val surface = view.holder.surface
             if (surface?.isValid == true) {
                 streamingEngine.attachPreview(
-                    surface, previewSize.width, previewSize.height,
+                    surface,
+                    previewSize.width,
+                    previewSize.height,
                     displayRotationDegrees,
                 )
             }

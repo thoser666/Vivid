@@ -4,7 +4,6 @@ import com.pedro.library.base.recording.RecordController
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -13,6 +12,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.io.File
 
 class ReplayRecordingTest {
 
@@ -74,9 +74,18 @@ class ReplayRecordingTest {
     @Test
     fun `prune keeps only the newest maxFiles mp4 recordings`() {
         val storage = ReplayStorage(tempDir, maxFiles = 2)
-        val old = File(tempDir, "replay-old.mp4").apply { createNewFile(); setLastModified(1_000) }
-        val mid = File(tempDir, "replay-mid.mp4").apply { createNewFile(); setLastModified(2_000) }
-        val new = File(tempDir, "replay-new.mp4").apply { createNewFile(); setLastModified(3_000) }
+        val old = File(tempDir, "replay-old.mp4").apply {
+            createNewFile()
+            setLastModified(1_000)
+        }
+        val mid = File(tempDir, "replay-mid.mp4").apply {
+            createNewFile()
+            setLastModified(2_000)
+        }
+        val new = File(tempDir, "replay-new.mp4").apply {
+            createNewFile()
+            setLastModified(3_000)
+        }
         File(tempDir, "notes.txt").apply { createNewFile() }
 
         storage.prune()
@@ -90,8 +99,14 @@ class ReplayRecordingTest {
     @Test
     fun `list returns only mp4 files sorted newest first`() {
         val storage = ReplayStorage(tempDir, maxFiles = 5)
-        val a = File(tempDir, "replay-a.mp4").apply { createNewFile(); setLastModified(1_000) }
-        val b = File(tempDir, "replay-b.mp4").apply { createNewFile(); setLastModified(2_000) }
+        val a = File(tempDir, "replay-a.mp4").apply {
+            createNewFile()
+            setLastModified(1_000)
+        }
+        val b = File(tempDir, "replay-b.mp4").apply {
+            createNewFile()
+            setLastModified(2_000)
+        }
         File(tempDir, "ignored.txt").apply { createNewFile() }
 
         assertEquals(listOf(b, a), storage.list())
@@ -146,7 +161,10 @@ class ReplayRecordingTest {
         val recording = controller.state.value as ReplayState.Recording
         recording.file.createNewFile()
         // An older file that must be pruned on stop.
-        File(tempDir, "replay-older.mp4").apply { createNewFile(); setLastModified(1) }
+        File(tempDir, "replay-older.mp4").apply {
+            createNewFile()
+            setLastModified(1)
+        }
 
         val stopped = controller.stop()
 

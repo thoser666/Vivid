@@ -35,15 +35,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -55,6 +55,7 @@ class OBSWebSocketClient @Inject constructor(
     companion object {
         private const val OUTPUT_ACTIVE = "outputActive"
         private const val CURRENT_PROGRAM_SCENE_NAME = "currentProgramSceneName"
+
         // General (1), Scenes (4), Inputs (8), Outputs (64), InputVolumeMeters (8192).
         const val EVENT_SUBSCRIPTION_MASK = 8192 + 64 + 8 + 4 + 1
 
@@ -93,6 +94,7 @@ class OBSWebSocketClient @Inject constructor(
     )
 
     private var connectionJob: Job? = null
+
     @Volatile private var session: DefaultClientWebSocketSession? = null
 
     private val _isConnected = MutableStateFlow(false)
@@ -226,14 +228,16 @@ class OBSWebSocketClient @Inject constructor(
             disconnect()
             return
         }
-        send(AuthenticationResponse(
-            op = 1,
-            d = AuthenticationResponse.Data(
-                rpcVersion = minOf(1, challenge.d.rpcVersion),
-                authentication = authentication?.let { generateAuthenticationString(password, it.salt, it.challenge) },
-                eventSubscriptions = EVENT_SUBSCRIPTION_MASK,
+        send(
+            AuthenticationResponse(
+                op = 1,
+                d = AuthenticationResponse.Data(
+                    rpcVersion = minOf(1, challenge.d.rpcVersion),
+                    authentication = authentication?.let { generateAuthenticationString(password, it.salt, it.challenge) },
+                    eventSubscriptions = EVENT_SUBSCRIPTION_MASK,
+                ),
             ),
-        ))
+        )
     }
 
     private fun handleIdentified() {
@@ -295,11 +299,13 @@ class OBSWebSocketClient @Inject constructor(
         }
         // OBS setters generally acknowledge without responseData. Publish the accepted values
         // before resuming the caller, even when an event has yet to arrive.
-        confirmed?.reply?.complete(ConfirmedReply(
-            ok,
-            responseData?.get(OUTPUT_ACTIVE)?.asBoolean,
-            responseData?.get("imageData")?.asString,
-        ))
+        confirmed?.reply?.complete(
+            ConfirmedReply(
+                ok,
+                responseData?.get(OUTPUT_ACTIVE)?.asBoolean,
+                responseData?.get("imageData")?.asString,
+            ),
+        )
     }
 
     private fun applyConfirmedChange(body: Request) {
@@ -335,8 +341,11 @@ class OBSWebSocketClient @Inject constructor(
 
     private fun updateOutputActivity(data: JsonObject, recording: Boolean) {
         val active = data.get(OUTPUT_ACTIVE)?.asBoolean ?: return
-        _outputs.value = if (recording) _outputs.value.copy(recording = active)
-            else _outputs.value.copy(streaming = active)
+        _outputs.value = if (recording) {
+            _outputs.value.copy(recording = active)
+        } else {
+            _outputs.value.copy(streaming = active)
+        }
     }
 
     private fun parseInputList(responseData: JsonObject) {

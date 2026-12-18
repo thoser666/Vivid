@@ -17,9 +17,6 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
-import java.io.File
-import java.io.FileNotFoundException
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,6 +29,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.io.File
+import java.io.FileNotFoundException
+import java.util.UUID
 
 /** Runs in debug builds. An authorized ADB shell writes requests via run-as. */
 class AdbAgentBootstrapProvider : ContentProvider() {
@@ -140,7 +140,9 @@ class AdbAgentBootstrapProvider : ContentProvider() {
                 return errorReply("SESSION_REVOKED")
             }
             stored
-        } else leaseFor(prefix)
+        } else {
+            leaseFor(prefix)
+        }
         val connection = server.openManagedSession(
             permissions, owned, mayOpen = { readLease() == lease }, onRevoke = { clearLease(lease) },
         ) ?: return errorReply(if (resuming && readLease() != lease) "SESSION_REVOKED" else "SESSION_IN_USE")
@@ -184,8 +186,13 @@ class AdbAgentBootstrapProvider : ContentProvider() {
 
     private fun errorReply(reason: String) = buildJsonObject { put("error", reason) }
 
-    override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
-        selectionArgs: Array<out String>?, sortOrder: String?): Cursor? = null
+    override fun query(
+        uri: Uri,
+        projection: Array<out String>?,
+        selection: String?,
+        selectionArgs: Array<out String>?,
+        sortOrder: String?,
+    ): Cursor? = null
     override fun getType(uri: Uri): String? = null
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0

@@ -57,8 +57,15 @@ class AgentObsTest {
         }
         val obs = AgentObs(client, repository(settings))
         assertEquals(JsonPrimitive("Live"), obs.connect()[PROGRAM_SCENE])
-        assertEquals(listOf(RequestType.GetInputList, RequestType.GetSceneList, RequestType.GetStreamStatus,
-            RequestType.GetRecordStatus), requests)
+        assertEquals(
+            listOf(
+                RequestType.GetInputList,
+                RequestType.GetSceneList,
+                RequestType.GetStreamStatus,
+                RequestType.GetRecordStatus,
+            ),
+            requests,
+        )
 
         settings.value = settings.value.copy(activeStreamId = "two")
         val problem = runCatching { obs.command("scene", params("id" to JsonPrimitive("Live"))) }.exceptionOrNull()
@@ -73,9 +80,19 @@ class AgentObsTest {
         assumeTrue("Requires an isolated OBS fixture", port != null && !password.isNullOrBlank())
         val http = KtorClientFactory.create()
         val client = OBSWebSocketClient(http, Gson())
-        val obs = AgentObs(client, repository(MutableStateFlow(AppSettings(
-            obsRemoteEnabled = true, obsHost = "127.0.0.1", obsPort = port.toString(), obsPassword = password.orEmpty(),
-        ))))
+        val obs = AgentObs(
+            client,
+            repository(
+                MutableStateFlow(
+                    AppSettings(
+                        obsRemoteEnabled = true,
+                        obsHost = "127.0.0.1",
+                        obsPort = port.toString(),
+                        obsPassword = password.orEmpty(),
+                    ),
+                ),
+            ),
+        )
         try {
             runBlocking {
                 val state = obs.connect()
@@ -83,13 +100,21 @@ class AgentObsTest {
                 assertTrue(JsonPrimitive(FIXTURE_INPUT) in state.getValue("inputs").jsonArray)
                 assertEquals(JsonPrimitive(false), state["streaming"])
                 assertEquals(JsonPrimitive(false), state["recording"])
-                assertEquals(JsonPrimitive(FIXTURE_SCENE), obs.command("scene",
-                    params("id" to JsonPrimitive(FIXTURE_SCENE)))[PROGRAM_SCENE])
+                assertEquals(
+                    JsonPrimitive(FIXTURE_SCENE),
+                    obs.command(
+                        "scene",
+                        params("id" to JsonPrimitive(FIXTURE_SCENE)),
+                    )[PROGRAM_SCENE],
+                )
                 val audio = "id" to JsonPrimitive(FIXTURE_INPUT)
                 val enabled = "enabled" to JsonPrimitive(true)
                 val disabled = "enabled" to JsonPrimitive(false)
-                assertEquals(JsonPrimitive(true), obs.command("mute", params(audio, enabled))["muted"]!!
-                    .jsonObject[FIXTURE_INPUT])
+                assertEquals(
+                    JsonPrimitive(true),
+                    obs.command("mute", params(audio, enabled))["muted"]!!
+                        .jsonObject[FIXTURE_INPUT],
+                )
                 val sync = obs.command("sync", params(audio, "milliseconds" to JsonPrimitive(70)))
                 assertEquals(JsonPrimitive(70), sync.getValue("syncOffsetsMillis").jsonObject[FIXTURE_INPUT])
                 obs.command("mute", params(audio, disabled))

@@ -3,10 +3,10 @@ package com.vivid.core.remote
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
@@ -49,11 +49,14 @@ class AgentControlServerTest {
         val fields = buildJsonObject {
             put("id", "string|null")
             put("expectedRevision", "revision")
-            put(CHANGES, buildJsonObject {
-                put("fields", JsonArray(listOf(JsonPrimitive(STREAM_KEY), JsonPrimitive(VIDEO_FPS))))
-                put("writeOnly", JsonArray(listOf(JsonPrimitive(STREAM_KEY))))
-                put(VIDEO_FPS, JsonArray(listOf(JsonPrimitive(30), JsonPrimitive(60))))
-            })
+            put(
+                CHANGES,
+                buildJsonObject {
+                    put("fields", JsonArray(listOf(JsonPrimitive(STREAM_KEY), JsonPrimitive(VIDEO_FPS))))
+                    put("writeOnly", JsonArray(listOf(JsonPrimitive(STREAM_KEY))))
+                    put(VIDEO_FPS, JsonArray(listOf(JsonPrimitive(30), JsonPrimitive(60))))
+                },
+            )
         }
         val action = AgentMethod(AgentPermission.CONFIGURE, fields, optionalFields = setOf("id")) { JsonPrimitive(true) }
         val catalog = object : AgentOperations {
@@ -111,8 +114,12 @@ class AgentControlServerTest {
         val permissions = setOf(AgentPermission.READ)
         runTest(timeout = 20.seconds) {
             var valid = true
-            val first = server.openManagedSession(permissions, previous = null,
-                mayOpen = { valid }, onRevoke = { valid = false })
+            val first = server.openManagedSession(
+                permissions,
+                previous = null,
+                mayOpen = { valid },
+                onRevoke = { valid = false },
+            )
             try {
                 assertNotNull(first)
                 server.stop()
@@ -133,7 +140,9 @@ class AgentControlServerTest {
             try {
                 val connection = requireNotNull(server.connection.value)
                 for ((token, origin) in listOf(
-                    null to null, "wrong" to null, connection.token to "https://example.org",
+                    null to null,
+                    "wrong" to null,
+                    connection.token to "https://example.org",
                 )) {
                     val error = assertThrows(ExecutionException::class.java) {
                         Socket(connection.port, token, origin)
@@ -279,26 +288,29 @@ class AgentControlServerTest {
             if (token != null) builder.header("Authorization", "Bearer " + token)
             if (origin != null) builder.header("Origin", origin)
             try {
-                socket = builder.buildAsync(URI("ws://127.0.0.1:" + port + "/api/v1/ws"), object : WebSocket.Listener {
-                    private val text = StringBuilder()
-                    override fun onText(socket: WebSocket, data: CharSequence, last: Boolean): CompletionStage<*>? {
-                        text.append(data)
-                        if (last) {
-                            val message = Json.parseToJsonElement(text.toString()).jsonObject
-                            if ("method" in message) events.add(message) else messages.add(message)
-                            text.clear()
+                socket = builder.buildAsync(
+                    URI("ws://127.0.0.1:" + port + "/api/v1/ws"),
+                    object : WebSocket.Listener {
+                        private val text = StringBuilder()
+                        override fun onText(socket: WebSocket, data: CharSequence, last: Boolean): CompletionStage<*>? {
+                            text.append(data)
+                            if (last) {
+                                val message = Json.parseToJsonElement(text.toString()).jsonObject
+                                if ("method" in message) events.add(message) else messages.add(message)
+                                text.clear()
+                            }
+                            socket.request(1)
+                            return null
                         }
-                        socket.request(1)
-                        return null
-                    }
 
-                    override fun onClose(socket: WebSocket, code: Int, reason: String): CompletionStage<*>? {
-                        closed.complete(Unit)
-                        return null
-                    }
+                        override fun onClose(socket: WebSocket, code: Int, reason: String): CompletionStage<*>? {
+                            closed.complete(Unit)
+                            return null
+                        }
 
-                    override fun onError(socket: WebSocket, error: Throwable) { closed.complete(Unit) }
-                }).get(5, SECONDS)
+                        override fun onError(socket: WebSocket, error: Throwable) { closed.complete(Unit) }
+                    },
+                ).get(5, SECONDS)
             } catch (failure: Exception) {
                 client.shutdownNow()
                 throw failure
@@ -317,7 +329,10 @@ class AgentControlServerTest {
 
         fun send(method: String, params: JsonObject) {
             val request = buildJsonObject {
-                put("jsonrpc", "2.0"); put("id", 1); put("method", method); put(PARAMS, params)
+                put("jsonrpc", "2.0")
+                put("id", 1)
+                put("method", method)
+                put(PARAMS, params)
             }
             socket.sendText(request.toString(), true).get(5, SECONDS)
         }

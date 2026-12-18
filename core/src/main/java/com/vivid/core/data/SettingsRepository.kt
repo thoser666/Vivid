@@ -1,16 +1,15 @@
 package com.vivid.core.data
 
-import kotlinx.coroutines.flow.distinctUntilChanged
-
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
+import com.vivid.core.remote.AgentRevision
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.JsonObject
 import javax.inject.Inject
 import javax.inject.Singleton
-import com.vivid.core.remote.AgentRevision
-import kotlinx.serialization.json.JsonObject
 
 // SettingsRepository.kt
 @Singleton
@@ -317,19 +316,19 @@ class SettingsRepository @Inject constructor(
             batteryShowIcon = widgetData.batteryShowIcon,
             batteryShowPercent = widgetData.batteryShowPercent,
             batteryLowThresholdPercent = widgetData.batteryLowThresholdPercent,
-                gridOverlayEnabled = widgetData.gridOverlayEnabled,
-                gridOverlaySpacingDp = widgetData.gridOverlaySpacingDp,
-                imageWidgetEnabled = widgetData.imageWidgetEnabled,
-                imageWidgetUri = widgetData.imageWidgetUri,
-                imageWidgetSizeDp = widgetData.imageWidgetSizeDp,
-                imageWidgetOpacity = widgetData.imageWidgetOpacity,
-                qrCodeWidgetEnabled = widgetData.qrCodeWidgetEnabled,
-                qrCodeWidgetContent = widgetData.qrCodeWidgetContent,
-                qrCodeWidgetSizeDp = widgetData.qrCodeWidgetSizeDp,
-                qrCodeWidgetOpacity = widgetData.qrCodeWidgetOpacity,
-                slideshowWidgetEnabled = widgetData.slideshowWidgetEnabled,
-                slideshowWidgetUris = widgetData.slideshowWidgetUris,
-                slideshowWidgetIntervalSeconds = widgetData.slideshowWidgetIntervalSeconds,
+            gridOverlayEnabled = widgetData.gridOverlayEnabled,
+            gridOverlaySpacingDp = widgetData.gridOverlaySpacingDp,
+            imageWidgetEnabled = widgetData.imageWidgetEnabled,
+            imageWidgetUri = widgetData.imageWidgetUri,
+            imageWidgetSizeDp = widgetData.imageWidgetSizeDp,
+            imageWidgetOpacity = widgetData.imageWidgetOpacity,
+            qrCodeWidgetEnabled = widgetData.qrCodeWidgetEnabled,
+            qrCodeWidgetContent = widgetData.qrCodeWidgetContent,
+            qrCodeWidgetSizeDp = widgetData.qrCodeWidgetSizeDp,
+            qrCodeWidgetOpacity = widgetData.qrCodeWidgetOpacity,
+            slideshowWidgetEnabled = widgetData.slideshowWidgetEnabled,
+            slideshowWidgetUris = widgetData.slideshowWidgetUris,
+            slideshowWidgetIntervalSeconds = widgetData.slideshowWidgetIntervalSeconds,
             slideshowWidgetSizeDp = widgetData.slideshowWidgetSizeDp,
             slideshowWidgetOpacity = widgetData.slideshowWidgetOpacity,
             pomodoroEnabled = widgetData.pomodoroEnabled,
@@ -342,7 +341,7 @@ class SettingsRepository @Inject constructor(
             encoderAutoFallback = widgetData.encoderAutoFallback,
             adaptiveBitrateEnabled = widgetData.adaptiveBitrateEnabled,
             subtitlesEnabled = widgetData.subtitlesEnabled,
-            )
+        )
 
         return settings.copy(
             sentryEnabled = privacy.sentryEnabled,
@@ -381,7 +380,9 @@ class SettingsRepository @Inject constructor(
         val legacy = readLegacySettings(prefs).copy(cameraControls = prefs.cameraControls(), localOverlays = prefs.localOverlays())
         return if (prefs[profilesKey] == null) {
             // Existing installations retain their destination and settings as a named profile.
-            if (legacy.streamUrl.isBlank()) legacy else {
+            if (legacy.streamUrl.isBlank()) {
+                legacy
+            } else {
                 val host = runCatching { java.net.URI(legacy.streamUrl).host.orEmpty() }.getOrDefault("")
                 val platform = when {
                     host.endsWith(".twitch.tv") -> StreamPlatformType.Twitch
@@ -389,15 +390,19 @@ class SettingsRepository @Inject constructor(
                     host.endsWith(".kick.com") -> StreamPlatformType.Kick
                     else -> StreamPlatformType.Custom
                 }
-                legacy.copy(streamProfiles = listOf(legacy.toStreamProfile("legacy", platform.name, platform)),
-                    activeStreamId = "legacy")
+                legacy.copy(
+                    streamProfiles = listOf(legacy.toStreamProfile("legacy", platform.name, platform)),
+                    activeStreamId = "legacy",
+                )
             }
         } else {
             val profiles = profilesJson.decodeFromString<List<StreamProfile>>(prefs[profilesKey]!!)
             val active = profiles.firstOrNull { it.id == prefs[activeProfileKey] }
             val base = legacy.copy(streamProfiles = profiles, activeStreamId = active?.id)
-            active?.applyTo(base) ?: base.copy(streamUrl = "", streamKey = "",
-                secondaryStreamUrl = "", secondaryStreamKey = "", obsRemoteEnabled = false)
+            active?.applyTo(base) ?: base.copy(
+                streamUrl = "", streamKey = "",
+                secondaryStreamUrl = "", secondaryStreamKey = "", obsRemoteEnabled = false,
+            )
         }
     }
 
@@ -466,7 +471,10 @@ class SettingsRepository @Inject constructor(
         dataStore.data.map { AgentSettingsFields.snapshot(it, includeTelemetry) }.distinctUntilChanged()
 
     suspend fun editAgentSettings(
-        expected: String, changes: JsonObject, allowCredentials: Boolean, includeTelemetry: Boolean,
+        expected: String,
+        changes: JsonObject,
+        allowCredentials: Boolean,
+        includeTelemetry: Boolean,
     ): JsonObject {
         val committed = dataStore.edit { prefs ->
             AgentSettingsFields.update(prefs, expected, changes, allowCredentials, includeTelemetry)

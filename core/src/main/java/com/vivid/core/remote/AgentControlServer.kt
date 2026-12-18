@@ -41,8 +41,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.security.MessageDigest
 import java.util.UUID
@@ -147,9 +147,11 @@ class AgentControlServer @Inject constructor(private val operations: Provider<Ag
             started = true
             return connection
         } finally {
-            if (!started) withContext(NonCancellable) {
-                active.scope.cancel()
-                server.stopSuspend(gracePeriodMillis = 0, timeoutMillis = 500)
+            if (!started) {
+                withContext(NonCancellable) {
+                    active.scope.cancel()
+                    server.stopSuspend(gracePeriodMillis = 0, timeoutMillis = 500)
+                }
             }
         }
     }
@@ -287,8 +289,11 @@ class AgentControlServer @Inject constructor(private val operations: Provider<Ag
     private suspend fun DefaultWebSocketServerSession.sendResponse(active: Grant, response: JsonObject) {
         if (!active.isValid) return
         val packet = response.toString()
-        val text = if (packet.toByteArray().size <= MAX_MESSAGE_BYTES) packet
-            else error(response.getValue("id") as JsonPrimitive, "RESPONSE_TOO_LARGE", -32000).toString()
+        val text = if (packet.toByteArray().size <= MAX_MESSAGE_BYTES) {
+            packet
+        } else {
+            error(response.getValue("id") as JsonPrimitive, "RESPONSE_TOO_LARGE", -32000).toString()
+        }
         send(Frame.Text(text))
     }
 
@@ -349,10 +354,13 @@ class AgentControlServer @Inject constructor(private val operations: Provider<Ag
         fun error(id: JsonPrimitive, message: String, code: Int) = buildJsonObject {
             put(JSON_RPC, "2.0")
             put("id", id)
-            put("error", buildJsonObject {
-                put("code", code)
-                put("message", message)
-            })
+            put(
+                "error",
+                buildJsonObject {
+                    put("code", code)
+                    put("message", message)
+                },
+            )
         }
 
         fun sequenced(sequence: Long, state: JsonObject) = buildJsonObject {

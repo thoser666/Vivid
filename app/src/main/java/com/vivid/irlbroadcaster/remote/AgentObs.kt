@@ -50,9 +50,12 @@ internal class AgentObs @Inject constructor(
         put("inputs", JsonArray(client.inputs.value.map(::JsonPrimitive)))
         put("programScene", client.currentProgramScene.value?.let(::JsonPrimitive) ?: JsonNull)
         put("muted", buildJsonObject { client.muteStates.value.forEach { (name, state) -> put(name, state) } })
-        put("syncOffsetsMillis", buildJsonObject {
-            client.syncOffsets.value.forEach { (name, offsetNs) -> put(name, offsetNs / 1_000_000L) }
-        })
+        put(
+            "syncOffsetsMillis",
+            buildJsonObject {
+                client.syncOffsets.value.forEach { (name, offsetNs) -> put(name, offsetNs / 1_000_000L) }
+            },
+        )
         put("streaming", client.outputs.value.streaming?.let(::JsonPrimitive) ?: JsonNull)
         put("recording", client.outputs.value.recording?.let(::JsonPrimitive) ?: JsonNull)
     }
@@ -120,7 +123,9 @@ internal class AgentObs @Inject constructor(
         val port = stored.obsPort.toIntOrNull() ?: throw AgentFailure("INVALID_OBS_PORT", -32602)
         if (activeConnection?.matches(stored.activeStreamId, stored.obsHost, port, stored.obsUseTls, stored.obsPassword) != true ||
             !client.isConnected.value
-        ) throw AgentFailure("OBS_CONNECT_REQUIRED")
+        ) {
+            throw AgentFailure("OBS_CONNECT_REQUIRED")
+        }
     }
 
     private fun input(params: AgentParameters) = params.string("id").also {
@@ -128,8 +133,11 @@ internal class AgentObs @Inject constructor(
     }
 
     private suspend fun output(recording: Boolean, enabled: Boolean) {
-        val previous = if (recording) request(GetRecordStatus(), RequestType.GetRecordStatus)
-            else request(GetStreamStatus(), RequestType.GetStreamStatus)
+        val previous = if (recording) {
+            request(GetRecordStatus(), RequestType.GetRecordStatus)
+        } else {
+            request(GetStreamStatus(), RequestType.GetStreamStatus)
+        }
         if (previous.active == enabled) return
         when {
             recording && enabled -> request(StartRecord(), RequestType.StartRecord)
@@ -137,8 +145,11 @@ internal class AgentObs @Inject constructor(
             enabled -> request(StartStream(), RequestType.StartStream)
             else -> request(StopStream(), RequestType.StopStream)
         }
-        if (recording) request(GetRecordStatus(), RequestType.GetRecordStatus)
-        else request(GetStreamStatus(), RequestType.GetStreamStatus)
+        if (recording) {
+            request(GetRecordStatus(), RequestType.GetRecordStatus)
+        } else {
+            request(GetStreamStatus(), RequestType.GetStreamStatus)
+        }
     }
 
     private suspend fun blackout(enabled: Boolean) {
@@ -146,9 +157,15 @@ internal class AgentObs @Inject constructor(
         if (enabled && current != BLACK_SCENE) {
             if (BLACK_SCENE !in client.scenes.value) {
                 request(CreateScene(BLACK_SCENE), RequestType.CreateScene)
-                request(CreateInput(
-                    BLACK_SCENE, "Vivid Agent Black", "color_source_v3", mapOf("color" to 0xFF000000L),
-                ), RequestType.CreateInput)
+                request(
+                    CreateInput(
+                        BLACK_SCENE,
+                        "Vivid Agent Black",
+                        "color_source_v3",
+                        mapOf("color" to 0xFF000000L),
+                    ),
+                    RequestType.CreateInput,
+                )
             }
             setScene(BLACK_SCENE)
             restoreScene = current

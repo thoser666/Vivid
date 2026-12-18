@@ -4,7 +4,6 @@ import com.vivid.core.data.SceneComposition
 import com.vivid.core.data.SceneRepository
 import com.vivid.core.data.SceneSourceType
 import com.vivid.core.data.SceneVideoSource
-import com.vivid.core.data.SceneWidget
 import com.vivid.core.data.StreamScene
 import com.vivid.core.data.StreamWidget
 import com.vivid.core.data.WidgetConfiguration
@@ -66,12 +65,17 @@ internal class AgentScenes @Inject constructor(
         val base = if (id == null) {
             require(stored.scenes.size < 64)
             StreamScene(UUID.randomUUID().toString(), "", widgets = emptyList())
-        } else stored.scenes.find { it.id == id } ?: notFound()
+        } else {
+            stored.scenes.find { it.id == id } ?: notFound()
+        }
         val changes = params.obj("changes")
         require(changes.isNotEmpty() && changes.keys.all { it in sceneFields })
-        val next = json.decodeFromJsonElement(StreamScene.serializer(), JsonObject(
-            encodeScene(base) + changes,
-        ))
+        val next = json.decodeFromJsonElement(
+            StreamScene.serializer(),
+            JsonObject(
+                encodeScene(base) + changes,
+            ),
+        )
         require(next.name.isNotBlank() && next.name.length <= 160)
         val widgetIds = stored.widgets.mapTo(mutableSetOf()) { it.id }
         if (WIDGETS in changes) {
@@ -82,7 +86,9 @@ internal class AgentScenes @Inject constructor(
         if ("videoSource" in changes) require(next.videoSource != SceneVideoSource.REPLAY || base.replayPath != null)
         val mapping = if (COMPOSITION in changes) {
             next.composition?.let { graph -> resolveSources(graph, base.composition, widgetIds) }
-        } else next.composition
+        } else {
+            next.composition
+        }
         return repository.saveScene(next.copy(name = next.name.trim(), composition = mapping), params.string(EXPECTED_REVISION))
     }
 
@@ -93,10 +99,14 @@ internal class AgentScenes @Inject constructor(
         val base = if (id == null) {
             require(stored.widgets.size < 64)
             StreamWidget(UUID.randomUUID().toString(), "", WidgetType.TEXT)
-        } else stored.widgets.find { it.id == id } ?: notFound()
+        } else {
+            stored.widgets.find { it.id == id } ?: notFound()
+        }
         val original = encodeWidget(base)
         val configChanges = changes[CONFIGURATION]?.let { it as? JsonObject ?: throw IllegalArgumentException() }
-        val merged = if (configChanges == null) original + changes else {
+        val merged = if (configChanges == null) {
+            original + changes
+        } else {
             val config = mergeWidgetConfig(original.getValue(CONFIGURATION) as JsonObject, configChanges)
             original + changes + (CONFIGURATION to config)
         }
@@ -111,36 +121,43 @@ internal class AgentScenes @Inject constructor(
     }
 
     private suspend fun resolveSources(
-        graph: SceneComposition, original: SceneComposition?, widgetIds: Set<String>,
-    ): SceneComposition = graph.copy(sources = graph.sources.map { source ->
-        when (source.type) {
-            SceneSourceType.WIDGET -> source.also { require(it.locator in widgetIds) }
-            SceneSourceType.CAMERA, SceneSourceType.UVC -> source.also {
-                if (it.type == SceneSourceType.UVC && SceneUsbLocator.isRawLocator(it.locator)) {
-                    require(SceneUsbLocator.parse(it.locator) != null)
-                } else {
-                    require(it.locator.length <= 128 && it.locator.none { char -> char in "/?#@" })
+        graph: SceneComposition,
+        original: SceneComposition?,
+        widgetIds: Set<String>,
+    ): SceneComposition = graph.copy(
+        sources = graph.sources.map { source ->
+            when (source.type) {
+                SceneSourceType.WIDGET -> source.also { require(it.locator in widgetIds) }
+                SceneSourceType.CAMERA, SceneSourceType.UVC -> source.also {
+                    if (it.type == SceneSourceType.UVC && SceneUsbLocator.isRawLocator(it.locator)) {
+                        require(SceneUsbLocator.parse(it.locator) != null)
+                    } else {
+                        require(it.locator.length <= 128 && it.locator.none { char -> char in "/?#@" })
+                    }
+                }
+                SceneSourceType.SCREEN_CAPTURE -> source.also { require(it.locator.isEmpty()) }
+                SceneSourceType.IMAGE, SceneSourceType.VIDEO -> {
+                    val old = original?.sources?.find { it.id == source.id && it.type == source.type }
+                    val locator = when {
+                        source.locator == "local" && old != null -> old.locator
+                        source.locator.startsWith(ASSET_PREFIX) -> media.resolve(
+                            source.locator.removePrefix(ASSET_PREFIX),
+                            source.type == SceneSourceType.VIDEO,
+                        )
+                        else -> throw IllegalArgumentException()
+                    }
+                    source.copy(locator = locator)
                 }
             }
-            SceneSourceType.SCREEN_CAPTURE -> source.also { require(it.locator.isEmpty()) }
-            SceneSourceType.IMAGE, SceneSourceType.VIDEO -> {
-                val old = original?.sources?.find { it.id == source.id && it.type == source.type }
-                val locator = when {
-                    source.locator == "local" && old != null -> old.locator
-                    source.locator.startsWith(ASSET_PREFIX) -> media.resolve(
-                        source.locator.removePrefix(ASSET_PREFIX), source.type == SceneSourceType.VIDEO,
-                    )
-                    else -> throw IllegalArgumentException()
-                }
-                source.copy(locator = locator)
-            }
-        }
-    })
+        },
+    )
 
     private suspend fun mergeWidgetConfig(original: JsonObject, updates: JsonObject): JsonObject {
-        require(updates.keys.all {
-            it in original && it != IMAGE_WIDGET_URI && it != SLIDESHOW_WIDGET_URIS || it in assetFields
-        })
+        require(
+            updates.keys.all {
+                it in original && it != IMAGE_WIDGET_URI && it != SLIDESHOW_WIDGET_URIS || it in assetFields
+            },
+        )
         val params = AgentParameters(updates, emptySet())
         val merged = (original + (updates - assetFields)).toMutableMap()
         if (IMAGE_ASSET_ID in updates) {
@@ -174,31 +191,44 @@ internal class AgentScenes @Inject constructor(
         val encoded = encodeScene(scene)
         for (field in sceneFields - COMPOSITION) put(field, encoded.getValue(field))
         put("id", scene.id)
-        put(COMPOSITION, scene.composition?.let { graph ->
-            val sanitized = graph.copy(sources = graph.sources.map { source ->
-                when (source.type) {
-                    SceneSourceType.IMAGE, SceneSourceType.VIDEO -> source.copy(
-                        locator = media.publicId(source.locator)?.let { ASSET_PREFIX + it } ?: "local",
-                    )
-                    else -> source
-                }
-            })
-            json.encodeToJsonElement(SceneComposition.serializer(), sanitized)
-        } ?: JsonNull)
+        put(
+            COMPOSITION,
+            scene.composition?.let { graph ->
+                val sanitized = graph.copy(
+                    sources = graph.sources.map { source ->
+                        when (source.type) {
+                            SceneSourceType.IMAGE, SceneSourceType.VIDEO -> source.copy(
+                                locator = media.publicId(source.locator)?.let { ASSET_PREFIX + it } ?: "local",
+                            )
+                            else -> source
+                        }
+                    },
+                )
+                json.encodeToJsonElement(SceneComposition.serializer(), sanitized)
+            } ?: JsonNull,
+        )
     }
 
     private fun publicWidget(widget: StreamWidget): JsonObject = buildJsonObject {
         val encoded = encodeWidget(widget)
         for (field in widgetFields - CONFIGURATION) put(field, encoded.getValue(field))
         put("id", widget.id)
-        put(CONFIGURATION, buildJsonObject {
-            val original = encoded[CONFIGURATION] as JsonObject
-            for ((key, value) in original - privateWidgetFields) put(key, value)
-            put(BROWSER_URL, agentEndpointOrigin(widget.configuration.browserUrl))
-            put(IMAGE_ASSET_ID, media.publicId(widget.configuration.imageWidgetUri)?.let(::JsonPrimitive) ?: JsonNull)
-            put(SLIDESHOW_ASSET_IDS, JsonArray(widget.configuration.slideshowWidgetUris.split('\n', ';').asSequence()
-                .mapNotNull(media::publicId).map(::JsonPrimitive).toList()))
-        })
+        put(
+            CONFIGURATION,
+            buildJsonObject {
+                val original = encoded[CONFIGURATION] as JsonObject
+                for ((key, value) in original - privateWidgetFields) put(key, value)
+                put(BROWSER_URL, agentEndpointOrigin(widget.configuration.browserUrl))
+                put(IMAGE_ASSET_ID, media.publicId(widget.configuration.imageWidgetUri)?.let(::JsonPrimitive) ?: JsonNull)
+                put(
+                    SLIDESHOW_ASSET_IDS,
+                    JsonArray(
+                        widget.configuration.slideshowWidgetUris.split('\n', ';').asSequence()
+                            .mapNotNull(media::publicId).map(::JsonPrimitive).toList(),
+                    ),
+                )
+            },
+        )
     }
 
     private fun encodeScene(scene: StreamScene) = json.encodeToJsonElement(StreamScene.serializer(), scene) as JsonObject

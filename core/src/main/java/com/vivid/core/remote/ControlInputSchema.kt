@@ -11,13 +11,19 @@ private const val TYPE_STRING = "string"
 /** JSON Schema projection of the v1 field inventory, which remains on the wire for existing clients. */
 internal fun controlInputSchema(fields: JsonObject, optional: Set<String>): JsonObject = buildJsonObject {
     put("type", "object")
-    put("properties", buildJsonObject {
-        for ((name, field) in fields) put(name, when (field) {
-            is JsonPrimitive -> controlFieldSchema(field.content)
-            is JsonObject -> controlPatchSchema(field)
-            else -> JsonObject(emptyMap())
-        })
-    })
+    put(
+        "properties",
+        buildJsonObject {
+            for ((name, field) in fields) put(
+                name,
+                when (field) {
+                    is JsonPrimitive -> controlFieldSchema(field.content)
+                    is JsonObject -> controlPatchSchema(field)
+                    else -> JsonObject(emptyMap())
+                },
+            )
+        },
+    )
     put("required", JsonArray((fields.keys - optional).map(::JsonPrimitive)))
     put("additionalProperties", false)
 }
@@ -50,18 +56,21 @@ private fun profilePatchFields(fields: JsonObject, names: JsonArray): JsonObject
     for (entry in names) {
         val name = (entry as? JsonPrimitive)?.content ?: continue
         val bounds = fields[name] as? JsonArray
-        put(name, buildJsonObject {
-            when {
-                name == "videoFps" && bounds != null -> put("enum", bounds)
-                bounds != null && bounds.size == 2 -> {
-                    put("type", "integer")
-                    put("minimum", bounds[0])
-                    put("maximum", bounds[1])
+        put(
+            name,
+            buildJsonObject {
+                when {
+                    name == "videoFps" && bounds != null -> put("enum", bounds)
+                    bounds != null && bounds.size == 2 -> {
+                        put("type", "integer")
+                        put("minimum", bounds[0])
+                        put("maximum", bounds[1])
+                    }
+                    name.endsWith("Enabled") || name.endsWith("Tls") || name == "encoderAutoFallback" -> put("type", "boolean")
+                    else -> put("type", TYPE_STRING)
                 }
-                name.endsWith("Enabled") || name.endsWith("Tls") || name == "encoderAutoFallback" -> put("type", "boolean")
-                else -> put("type", TYPE_STRING)
-            }
-            if (entry in writeOnly) put("writeOnly", true)
-        })
+                if (entry in writeOnly) put("writeOnly", true)
+            },
+        )
     }
 }

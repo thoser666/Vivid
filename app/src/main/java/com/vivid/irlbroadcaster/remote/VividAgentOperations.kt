@@ -9,8 +9,8 @@ import com.vivid.core.data.ZoneRepository
 import com.vivid.core.log.LogStore
 import com.vivid.core.log.displayName
 import com.vivid.core.network.obs.OBSWebSocketClient
-import com.vivid.core.remote.AgentMethod
 import com.vivid.core.remote.AgentFailure
+import com.vivid.core.remote.AgentMethod
 import com.vivid.core.remote.AgentOperations
 import com.vivid.core.remote.AgentParameters
 import com.vivid.core.remote.AgentPermission
@@ -75,8 +75,12 @@ internal class VividAgentOperations @Inject constructor(
 
     override fun state(permissions: Set<AgentPermission>): Flow<JsonObject> {
         if (READ !in permissions) return flowOf(JsonObject(emptyMap()))
-        val settingState = combine(publicSettings, settings.profileSnapshots, sceneRepository.librarySnapshots,
-            zones.configuration) { settings, profiles, library, privacy ->
+        val settingState = combine(
+            publicSettings,
+            settings.profileSnapshots,
+            sceneRepository.librarySnapshots,
+            zones.configuration,
+        ) { settings, profiles, library, privacy ->
             buildJsonObject {
                 put("settingsRevision", settings.getValue(REVISION))
                 put("profilesRevision", profiles.revision)
@@ -88,49 +92,81 @@ internal class VividAgentOperations @Inject constructor(
             live.status()
         }
         val obsState = if (OBS in permissions) {
-            val obsSources = combine(obsClient.isConnected, obsClient.scenes, obsClient.inputs,
-                obsClient.currentProgramScene, obsClient.muteStates) { _, _, _, _, _ -> Unit }
+            val obsSources = combine(
+                obsClient.isConnected,
+                obsClient.scenes,
+                obsClient.inputs,
+                obsClient.currentProgramScene,
+                obsClient.muteStates,
+            ) { _, _, _, _, _ -> Unit }
             combine(obsSources, obsClient.outputs, obsClient.syncOffsets) { _, _, _ -> obs.status() }
-        } else flowOf(JsonObject(emptyMap()))
-        return combine(settingState, liveState, obsState) { config, live, obs -> buildJsonObject {
-            put("configuration", config)
-            put("live", live)
-            if (OBS in permissions) put("obs", obs)
-        } }.distinctUntilChanged()
+        } else {
+            flowOf(JsonObject(emptyMap()))
+        }
+        return combine(settingState, liveState, obsState) { config, live, obs ->
+            buildJsonObject {
+                put("configuration", config)
+                put("live", live)
+                if (OBS in permissions) put("obs", obs)
+            }
+        }.distinctUntilChanged()
     }
 
     override val methods: Map<String, AgentMethod> = buildMap {
         put("state.get", rpc(READ) { state(it.permissions).first() })
-        put("app.info", rpc(READ) { buildJsonObject {
-            put("version", BuildConfig.VERSION_NAME)
-            put("flavor", BuildConfig.FLAVOR)
-            put("telemetryAvailable", hasTelemetry)
-        } })
-        put("updates.check", rpc(READ) {
-            when (val result = updates.check(BuildConfig.VERSION_NAME)) {
-                is UpdateCheckResult.UpToDate -> buildJsonObject {
-                    put("available", false); put("latestVersion", result.latestVersion)
+        put(
+            "app.info",
+            rpc(READ) {
+                buildJsonObject {
+                    put("version", BuildConfig.VERSION_NAME)
+                    put("flavor", BuildConfig.FLAVOR)
+                    put("telemetryAvailable", hasTelemetry)
                 }
-                is UpdateCheckResult.UpdateAvailable -> buildJsonObject {
-                    put("available", true); put("latestVersion", result.latestVersion); put("releaseUrl", result.releaseUrl)
+            },
+        )
+        put(
+            "updates.check",
+            rpc(READ) {
+                when (val result = updates.check(BuildConfig.VERSION_NAME)) {
+                    is UpdateCheckResult.UpToDate -> buildJsonObject {
+                        put("available", false)
+                        put("latestVersion", result.latestVersion)
+                    }
+                    is UpdateCheckResult.UpdateAvailable -> buildJsonObject {
+                        put("available", true)
+                        put("latestVersion", result.latestVersion)
+                        put("releaseUrl", result.releaseUrl)
+                    }
+                    is UpdateCheckResult.Error -> throw AgentFailure("UPDATE_CHECK_FAILED")
                 }
-                is UpdateCheckResult.Error -> throw AgentFailure("UPDATE_CHECK_FAILED")
-            }
-        })
+            },
+        )
         put("settings.get", rpc(READ) { publicSettings.first() })
-        put("settings.update", rpc(CONFIGURE, EXPECTED_REVISION to revision, CHANGES to AgentSettingsFields.schema(hasTelemetry)) {
-            settings.editAgentSettings(it.string(EXPECTED_REVISION), it.obj(CHANGES), CREDENTIALS in it.permissions, hasTelemetry)
-        })
+        put(
+            "settings.update",
+            rpc(CONFIGURE, EXPECTED_REVISION to revision, CHANGES to AgentSettingsFields.schema(hasTelemetry)) {
+                settings.editAgentSettings(it.string(EXPECTED_REVISION), it.obj(CHANGES), CREDENTIALS in it.permissions, hasTelemetry)
+            },
+        )
         put("profiles.list", rpc(READ) { profiles.view(settings.profileSnapshots.first()) })
-        put("profiles.create", rpc(CONFIGURE, EXPECTED_REVISION to revision, CHANGES to AgentProfiles.schema) {
-            profiles.change("create", it)
-        })
-        put("profiles.update", rpc(CONFIGURE, "id" to string, EXPECTED_REVISION to revision, CHANGES to AgentProfiles.schema) {
-            profiles.change("update", it)
-        })
-        put("profiles.select", rpc(CONFIGURE, "id" to JsonPrimitive("string|null"), EXPECTED_REVISION to revision) {
-            profiles.change("select", it)
-        })
+        put(
+            "profiles.create",
+            rpc(CONFIGURE, EXPECTED_REVISION to revision, CHANGES to AgentProfiles.schema) {
+                profiles.change("create", it)
+            },
+        )
+        put(
+            "profiles.update",
+            rpc(CONFIGURE, "id" to string, EXPECTED_REVISION to revision, CHANGES to AgentProfiles.schema) {
+                profiles.change("update", it)
+            },
+        )
+        put(
+            "profiles.select",
+            rpc(CONFIGURE, "id" to JsonPrimitive("string|null"), EXPECTED_REVISION to revision) {
+                profiles.change("select", it)
+            },
+        )
         put("profiles.delete", rpc(CONFIGURE, "id" to string, EXPECTED_REVISION to revision) { profiles.change("delete", it) })
         put("profiles.reorder", rpc(CONFIGURE, "ids" to strings, EXPECTED_REVISION to revision) { profiles.change("reorder", it) })
 
@@ -138,62 +174,106 @@ internal class VividAgentOperations @Inject constructor(
         put("widgets.list", rpc(READ) { scenes.get() })
         for (group in listOf("scenes", "widgets")) {
             val extras = if (group == "widgets") arrayOf("visibility" to obj) else emptyArray()
-            put(group + ".save", rpc(CONFIGURE, "id" to string, EXPECTED_REVISION to revision, CHANGES to obj, *extras,
-                optional = setOf("id", "visibility"),
-            ) {
-                scenes.change(group, "save", it)
-            })
+            put(
+                group + ".save",
+                rpc(
+                    CONFIGURE,
+                    "id" to string,
+                    EXPECTED_REVISION to revision,
+                    CHANGES to obj,
+                    *extras,
+                    optional = setOf("id", "visibility"),
+                ) {
+                    scenes.change(group, "save", it)
+                },
+            )
             put(group + ".delete", rpc(CONFIGURE, "id" to string, EXPECTED_REVISION to revision) { scenes.change(group, "delete", it) })
             put(group + ".reorder", rpc(CONFIGURE, "ids" to strings, EXPECTED_REVISION to revision) { scenes.change(group, "reorder", it) })
         }
         put("scenes.activate", rpc(LIVE, "id" to string) { live.activate(it.string("id")) })
         put("scenes.setAutoSwitch", rpc(LIVE, ENABLED to bool, "intervalSeconds" to number) { live.autoSwitch(it) })
 
-        put("assets.begin", rpc(CONFIGURE, "bytes" to number, "mimeType" to string) {
-            buildJsonObject { put("id", media.begin(it.long("bytes"), it.string("mimeType"))) }
-        })
-        put("assets.append", rpc(CONFIGURE, "id" to string, OFFSET to number, "base64" to string) {
-            buildJsonObject { put(OFFSET, media.append(it.string("id"), it.long(OFFSET), it.string("base64"))) }
-        })
-        put("assets.commit", rpc(CONFIGURE, "id" to string) {
-            media.commit(it.string("id"))
-            AgentLive.accepted()
-        })
+        put(
+            "assets.begin",
+            rpc(CONFIGURE, "bytes" to number, "mimeType" to string) {
+                buildJsonObject { put("id", media.begin(it.long("bytes"), it.string("mimeType"))) }
+            },
+        )
+        put(
+            "assets.append",
+            rpc(CONFIGURE, "id" to string, OFFSET to number, "base64" to string) {
+                buildJsonObject { put(OFFSET, media.append(it.string("id"), it.long(OFFSET), it.string("base64"))) }
+            },
+        )
+        put(
+            "assets.commit",
+            rpc(CONFIGURE, "id" to string) {
+                media.commit(it.string("id"))
+                AgentLive.accepted()
+            },
+        )
         put("privacy.get", rpc(READ) { privacyView(zones.configuration.first()) })
-        put("privacy.update", rpc(CONFIGURE, EXPECTED_REVISION to revision, CHANGES to obj) {
-            val changes = it.obj(CHANGES)
-            require(changes.isNotEmpty() && changes.keys.all { key -> key in privacyFields })
-            val values = AgentParameters(changes, it.permissions)
-            val current = zones.configure(it.string(EXPECTED_REVISION)) { previous -> previous.copy(
-                enabled = if (ENABLED in changes) values.boolean(ENABLED) else previous.enabled,
-                faceBlur = if (FACE_BLUR in changes) values.boolean(FACE_BLUR) else previous.faceBlur,
-                fullFrameBlur = if (FULL_FRAME_BLUR in changes) values.boolean(FULL_FRAME_BLUR) else previous.fullFrameBlur,
-                environmentBlur = if (ENVIRONMENT_BLUR in changes) values.boolean(ENVIRONMENT_BLUR) else previous.environmentBlur,
-                zones = if (ZONES in changes) Json.decodeFromJsonElement(zoneList, values.array(ZONES)) else previous.zones,
-            ) }
-            withContext(Dispatchers.Main.immediate) {
-                engine.setPrivacyZones(current.zones)
-                engine.setPrivacyEnabled(current.enabled)
-                engine.setFaceBlurEnabled(current.faceBlur)
-                engine.setFullFramePrivacy(current.fullFrameBlur)
-                engine.setEnvironmentBlur(current.environmentBlur)
-            }
-            privacyView(current)
-        })
+        put(
+            "privacy.update",
+            rpc(CONFIGURE, EXPECTED_REVISION to revision, CHANGES to obj) {
+                val changes = it.obj(CHANGES)
+                require(changes.isNotEmpty() && changes.keys.all { key -> key in privacyFields })
+                val values = AgentParameters(changes, it.permissions)
+                val current = zones.configure(it.string(EXPECTED_REVISION)) { previous ->
+                    previous.copy(
+                        enabled = if (ENABLED in changes) values.boolean(ENABLED) else previous.enabled,
+                        faceBlur = if (FACE_BLUR in changes) values.boolean(FACE_BLUR) else previous.faceBlur,
+                        fullFrameBlur = if (FULL_FRAME_BLUR in changes) values.boolean(FULL_FRAME_BLUR) else previous.fullFrameBlur,
+                        environmentBlur = if (ENVIRONMENT_BLUR in changes) values.boolean(ENVIRONMENT_BLUR) else previous.environmentBlur,
+                        zones = if (ZONES in changes) Json.decodeFromJsonElement(zoneList, values.array(ZONES)) else previous.zones,
+                    )
+                }
+                withContext(Dispatchers.Main.immediate) {
+                    engine.setPrivacyZones(current.zones)
+                    engine.setPrivacyEnabled(current.enabled)
+                    engine.setFaceBlurEnabled(current.faceBlur)
+                    engine.setFullFramePrivacy(current.fullFrameBlur)
+                    engine.setEnvironmentBlur(current.environmentBlur)
+                }
+                privacyView(current)
+            },
+        )
 
         put("stream.get", rpc(READ) { live.status() })
         put("preview.capture", rpc(AgentPermission.PREVIEW) { live.preview() })
         put("stream.preflight", rpc(READ) { live.preflight() })
-        put("stream.start", rpc(LIVE, OPERATION_ID to string) { it.string(OPERATION_ID); live.start() })
-        put("stream.stop", rpc(LIVE, OPERATION_ID to string) { it.string(OPERATION_ID); live.stop() })
-        put("source.select", rpc(LIVE, "kind" to string, "id" to string, "assetId" to string,
-            optional = setOf("id", "assetId"),
-        ) { live.source(it) })
+        put(
+            "stream.start",
+            rpc(LIVE, OPERATION_ID to string) {
+                it.string(OPERATION_ID)
+                live.start()
+            },
+        )
+        put(
+            "stream.stop",
+            rpc(LIVE, OPERATION_ID to string) {
+                it.string(OPERATION_ID)
+                live.stop()
+            },
+        )
+        put(
+            "source.select",
+            rpc(
+                LIVE,
+                "kind" to string,
+                "id" to string,
+                "assetId" to string,
+                optional = setOf("id", "assetId"),
+            ) { live.source(it) },
+        )
         put("replays.list", rpc(READ) { live.replays() })
-        put("replays.setRecording", rpc(LIVE, ENABLED to bool, OPERATION_ID to string) {
-            it.string(OPERATION_ID)
-            live.replaySetting(it.boolean(ENABLED))
-        })
+        put(
+            "replays.setRecording",
+            rpc(LIVE, ENABLED to bool, OPERATION_ID to string) {
+                it.string(OPERATION_ID)
+                live.replaySetting(it.boolean(ENABLED))
+            },
+        )
         put("replays.delete", rpc(LIVE, "id" to string) { live.deleteReplay(it.string("id")) })
         for (action in listOf("start", "pause", "skip", "reset")) {
             put("pomodoro." + action, rpc(LIVE, "id" to string) { live.pomodoro(action, it.string("id")) })
@@ -223,36 +303,53 @@ internal class VividAgentOperations @Inject constructor(
         put("obs.setStreaming", rpc(OBS, ENABLED to bool) { obs.command("stream", it) })
         put("obs.setRecording", rpc(OBS, ENABLED to bool) { obs.command("record", it) })
         put("obs.setBlackout", rpc(OBS, ENABLED to bool) { obs.command("blackout", it) })
-        put("obs.screenshot", rpc(OBS, OPERATION_ID to string) { it.string(OPERATION_ID); obs.command("screenshot", it) })
+        put(
+            "obs.screenshot",
+            rpc(OBS, OPERATION_ID to string) {
+                it.string(OPERATION_ID)
+                obs.command("screenshot", it)
+            },
+        )
 
-        put("chat.testAlert", rpc(LIVE, "type" to string) {
-            if (!chat.triggerSharedTestAlert(enumValueOf<ChatAlertType>(it.string("type")))) throw AgentFailure("BUSY")
-            AgentLive.accepted()
-        })
-        put("twitch.applyChannelSettings", rpc(LIVE) {
-            val selected = settings.appSettingsFlow.first()
-            val config = selected.twitchChannelConfig(twitchTokenStore)
-            if (!config.isConfigured) throw AgentFailure("USER_ACTION_REQUIRED")
-            twitch.updateChannelInfo(config, selected.twitchStreamTitle, selected.twitchStreamCategory)
-            AgentLive.accepted()
-        })
+        put(
+            "chat.testAlert",
+            rpc(LIVE, "type" to string) {
+                if (!chat.triggerSharedTestAlert(enumValueOf<ChatAlertType>(it.string("type")))) throw AgentFailure("BUSY")
+                AgentLive.accepted()
+            },
+        )
+        put(
+            "twitch.applyChannelSettings",
+            rpc(LIVE) {
+                val selected = settings.appSettingsFlow.first()
+                val config = selected.twitchChannelConfig(twitchTokenStore)
+                if (!config.isConfigured) throw AgentFailure("USER_ACTION_REQUIRED")
+                twitch.updateChannelInfo(config, selected.twitchStreamTitle, selected.twitchStreamCategory)
+                AgentLive.accepted()
+            },
+        )
 
-        put("logs.list", rpc(DIAGNOSTICS, "days" to number, "limit" to number) {
-            val days = it.int("days")
-            val limit = it.int("limit")
-            require(days in 1..30 && limit in 1..30)
-            withContext(Dispatchers.IO) {
-                JsonArray(logs.load(days).takeLast(limit).map { entry ->
-                    buildJsonObject {
-                        put("timestampMillis", entry.timestampMillis)
-                        put("level", entry.level.displayName())
-                        put("tag", entry.tag.take(160))
-                        put("message", entry.message.take(4096))
-                        put("isCrash", entry.isCrash)
-                    }
-                })
-            }
-        })
+        put(
+            "logs.list",
+            rpc(DIAGNOSTICS, "days" to number, "limit" to number) {
+                val days = it.int("days")
+                val limit = it.int("limit")
+                require(days in 1..30 && limit in 1..30)
+                withContext(Dispatchers.IO) {
+                    JsonArray(
+                        logs.load(days).takeLast(limit).map { entry ->
+                            buildJsonObject {
+                                put("timestampMillis", entry.timestampMillis)
+                                put("level", entry.level.displayName())
+                                put("tag", entry.tag.take(160))
+                                put("message", entry.message.take(4096))
+                                put("isCrash", entry.isCrash)
+                            }
+                        },
+                    )
+                }
+            },
+        )
     }
 
     private fun privacyView(value: ZoneRepository.Configuration) = buildJsonObject {
@@ -285,8 +382,12 @@ internal class VividAgentOperations @Inject constructor(
         val zoneList = ListSerializer(PrivacyZone.serializer())
         val privacyFields = setOf(ENABLED, FACE_BLUR, FULL_FRAME_BLUR, ENVIRONMENT_BLUR, ZONES)
 
-        fun rpc(permission: AgentPermission, vararg params: Pair<String, JsonElement>, optional: Set<String> = emptySet(),
-                action: suspend (AgentParameters) -> JsonElement): AgentMethod {
+        fun rpc(
+            permission: AgentPermission,
+            vararg params: Pair<String, JsonElement>,
+            optional: Set<String> = emptySet(),
+            action: suspend (AgentParameters) -> JsonElement,
+        ): AgentMethod {
             val fields = params.toMap()
             return AgentMethod(permission, JsonObject(fields), optional) { input ->
                 require(input.values.keys.all { it in fields || it == OPERATION_ID })
