@@ -2,18 +2,17 @@ package com.vivid.irlbroadcaster
 
 import android.app.Application
 import coil.ImageLoader
-import com.vivid.BuildConfig
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
-import coil.request.ImageRequest
+import com.vivid.BuildConfig
 import com.vivid.core.data.SettingsRepository
 import com.vivid.core.log.LogBuffer
 import com.vivid.core.log.LogBufferTree
 import com.vivid.core.log.LogStore
+import com.vivid.core.remote.RemoteControlServer
 import com.vivid.core.startup.CrashAdvisoryReporter
 import com.vivid.core.startup.CrashLoopGuard
 import com.vivid.core.startup.CrashLoopPolicy
-import com.vivid.core.remote.RemoteControlServer
 import com.vivid.core.startup.SentryReplayPolicy
 import dagger.hilt.android.HiltAndroidApp
 import io.sentry.android.core.SentryAndroid
@@ -124,6 +123,8 @@ class VividApplication : Application(), ImageLoaderFactory {
         //  - beforeSend → drops all events if the user has disabled error
         //    reporting in settings (opt-out) and drops expected network
         //    operating states (#267)
+        //  - transport wrapper → drops session envelopes under the same opt-out
+        //    (sessions bypass beforeSend/beforeSendReplay)
         //  - FOSS_BUILD → no Sentry for F-Droid (no tracking, no telemetry)
         //  - Session replay as error replay (retro buffer ~30 s before an error):
         //    onErrorSampleRate 1.0, sessionSampleRate 0.0 - no continuous recording;
@@ -155,6 +156,10 @@ class VividApplication : Application(), ImageLoaderFactory {
                 options.sessionReplay.sessionSampleRate = replayPlan.sessionSampleRate
                 // Replays are their own envelopes - the opt-out filters them separately:
                 options.beforeSendReplay = sentryBeforeSendReplayCallback { sentryEnabled }
+                // Sessions are their own envelopes too and pass neither beforeSend
+                // nor beforeSendReplay. The transport wrapper drops session envelopes
+                // live per envelope when error reporting is disabled.
+                options.setTransportFactory(SentryOptOutTransportFactory(isEnabled = { sentryEnabled }))
             }
             // Track the opt-out state live (for beforeSend/beforeSendReplay)
             // and also steer error replay buffering (start/stop only on an
