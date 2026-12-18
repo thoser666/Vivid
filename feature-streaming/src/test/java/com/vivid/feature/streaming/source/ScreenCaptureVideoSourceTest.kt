@@ -2,6 +2,7 @@ package com.vivid.feature.streaming.source
 
 import android.app.Activity
 import android.content.Intent
+import android.util.Log
 import com.pedro.library.multiple.MultiDisplay
 import com.pedro.library.multiple.MultiType
 import io.mockk.every
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import timber.log.Timber
 
 class ScreenCaptureVideoSourceTest {
 
@@ -105,9 +107,29 @@ class ScreenCaptureVideoSourceTest {
         // (Engine routet in den Failed-Zustand) statt den Prozess zu crashen.
         source.onConsentResult(Activity.RESULT_OK, mockk())
         every { display.prepareAudio() } throws SecurityException("Media projections")
+        val logs = mutableListOf<Pair<Int, String>>()
+        val tree = object : Timber.Tree() {
+            override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+                logs += priority to message
+            }
+        }
 
-        assertFalse(source.start())
+        Timber.plant(tree)
+        try {
+            assertFalse(source.start())
+        } finally {
+            Timber.uproot(tree)
+        }
+
         verify(exactly = 0) { display.prepareVideo() }
+        assertTrue(
+            logs.any {
+                it.first == Log.WARN &&
+                    it.second.startsWith("ScreenCaptureVideoSource: preparation denied (SecurityException)")
+            },
+            "ein entzogenes Token ist ein erwarteter Betriebszustand (Timber.w): $logs",
+        )
+        assertTrue(logs.none { it.first >= Log.ERROR }, "kein Sentry-Event für einen erwarteten Zustand: $logs")
     }
 
     @Test

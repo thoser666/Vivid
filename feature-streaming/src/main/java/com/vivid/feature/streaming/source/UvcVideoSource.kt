@@ -2,14 +2,12 @@ package com.vivid.feature.streaming.source
 
 import android.app.Activity
 import android.content.Intent
-import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
-import android.util.Log
 import com.pedro.library.multiple.MultiDisplay
 import com.pedro.library.multiple.MultiType
+import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
-import timber.log.Timber
 
 /** UVC USB Webcam & HDMI Capture Card Quelle (Issue #305).
  * Ergänzt das Moblin-Bucket "Screen Capture + Video-Player als Videoquelle".
@@ -23,7 +21,7 @@ import timber.log.Timber
 class UvcVideoSource @Inject constructor(
     private val display: MultiDisplay,
     private val activity: Activity,
-    private val usbManager: UsbManager
+    private val usbManager: UsbManager,
 ) : VideoSource {
 
     internal val glInterface get() = display.glInterface as? com.pedro.library.view.GlStreamInterface
@@ -55,7 +53,7 @@ class UvcVideoSource @Inject constructor(
         return try {
             display.prepareAudio() && display.prepareVideo()
         } catch (e: SecurityException) {
-            Timber.e(e, "UvcVideoSource: preparation denied (SecurityException)")
+            Timber.w(e, "UvcVideoSource: preparation denied (SecurityException)")
             false
         }
     }

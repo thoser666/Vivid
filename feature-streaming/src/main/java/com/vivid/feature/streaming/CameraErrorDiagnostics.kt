@@ -80,3 +80,19 @@ internal fun describeCameraError(
     facing?.let { append(" facing=").append(it) }
     attempt?.let { append(" attempt=").append(it) }
 }
+
+/**
+ * True für Kamera-Callback-Texte, die einen erwarteten Gerätezustand
+ * beschreiben (Kamera fehlt, ist belegt, wurde getrennt oder ist erschöpft) und
+ * keinen gescheiterten Session-Aufbau. `Configuration failed` und
+ * `Create capture session failed` bleiben absichtlich false: sie sind die
+ * Defekt-Signaturen aus #336/#350/#500/#499. Unbekannte Texte bleiben ebenfalls
+ * false, damit ein neuer Defekt als `Timber.e` sichtbar wird (fail-safe).
+ */
+internal fun isExpectedCameraOperatingState(error: String): Boolean = when {
+    error == "disconnected" -> true
+    error.contains("Camera no detected") -> true
+    error.startsWith("Camera recover exhausted") -> true
+    error.startsWith("Open camera ") && error.contains(" failed") -> true
+    else -> false
+}

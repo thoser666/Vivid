@@ -90,4 +90,24 @@ class CameraErrorDiagnosticsTest {
             text,
         )
     }
+
+    @Test
+    fun `expected camera device states are recognized as operating states`() {
+        assertTrue(isExpectedCameraOperatingState("Open camera 5 failed"))
+        assertTrue(isExpectedCameraOperatingState("Open camera failed: 4"))
+        assertTrue(isExpectedCameraOperatingState("disconnected"))
+        assertTrue(isExpectedCameraOperatingState("Camera no detected"))
+        assertTrue(isExpectedCameraOperatingState("pa0/ja0: Camera no detected"))
+        assertTrue(isExpectedCameraOperatingState("Camera recover exhausted"))
+    }
+
+    @Test
+    fun `session setup defects and unknown messages stay errors`() {
+        assertFalse(isExpectedCameraOperatingState("Configuration failed"))
+        assertFalse(
+            isExpectedCameraOperatingState("Create capture session failed: CAMERA_DISCONNECTED (2)"),
+        )
+        assertFalse(isExpectedCameraOperatingState("something new from RootEncoder"))
+        assertFalse(isExpectedCameraOperatingState(""))
+    }
 }

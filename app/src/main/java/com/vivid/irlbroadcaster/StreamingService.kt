@@ -130,7 +130,7 @@ class StreamingService : Service() {
                 // service"; der Guard schreibt den Fehler stattdessen in den
                 // Engine-Zustand (UI sieht Failed) und der Service räumt auf.
                 val started = StreamingServiceSupport.guardStreamStart(
-                    log = { Timber.e(it, "StreamingService: failed to start stream") },
+                    log = { Timber.w(it, "StreamingService: failed to start stream") },
                     start = {
                         if (streamingEngine.activeSourceKind.value == VideoSourceKind.CAMERA) {
                             streamingEngine.initializeCamera()
@@ -253,7 +253,7 @@ class StreamingService : Service() {
             true
         } catch (e: SecurityException) {
             // z. B. RECORD_AUDIO/CAMERA zwischen Go-Live und Start entzogen.
-            Timber.e(e, "StreamingService: startForeground denied (FGS type permission?)")
+            Timber.w(e, "StreamingService: startForeground denied (FGS type permission?)")
             if (stopOnFailure) teardown()
             false
         }

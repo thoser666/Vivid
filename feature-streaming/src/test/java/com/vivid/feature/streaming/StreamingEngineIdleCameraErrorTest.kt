@@ -16,7 +16,6 @@ import com.vivid.feature.streaming.source.PlayerFactory
 import com.vivid.feature.streaming.source.VideoSourceRegistry
 import io.mockk.every
 import io.mockk.mockk
-import java.io.File
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -24,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import timber.log.Timber
+import java.io.File
 
 /**
  * Fehlerpolitik der Idle-Vorschau (`docs/sentry-issues.md` §5.16, #336).
@@ -163,6 +163,10 @@ class StreamingEngineIdleCameraErrorTest {
         callbacks!!.onCameraError("Configuration failed")
 
         assertEquals(1, reopens, "das Bestandsverhalten aus #350 bleibt erhalten")
+        assertTrue(
+            errors().contains("Idle camera: Configuration failed"),
+            "die Defekt-Signatur aus #350 bleibt ein Fehler-Event: ${errors()}",
+        )
     }
 
     @Test
@@ -175,6 +179,14 @@ class StreamingEngineIdleCameraErrorTest {
             0,
             reopens,
             "ein gescheitertes Öffnen ist keine Session-Wiederholung — sonst würde jeder Fehler einen zweiten Open auslösen",
+        )
+        assertTrue(
+            warnings().contains("Idle camera: Open camera 0 failed"),
+            "ein erwarteter Gerätezustand bleibt als Warnung sichtbar: ${warnings()}",
+        )
+        assertTrue(
+            errors().none { it.startsWith("Idle camera:") },
+            "ein erwarteter Gerätezustand darf kein Sentry-Event erzeugen: ${errors()}",
         )
     }
 
@@ -202,8 +214,12 @@ class StreamingEngineIdleCameraErrorTest {
             "die Trennung trägt denselben Kontext wie ein Fehler: ${warnings()}",
         )
         assertTrue(
-            errors().contains("Idle camera: disconnected"),
-            "ohne diese Zeile bleibt eine Trennung in Sentry unsichtbar: ${errors()}",
+            warnings().contains("Idle camera: disconnected"),
+            "eine Trennung ist ein erwarteter Gerätezustand und bleibt als Warnung sichtbar: ${warnings()}",
+        )
+        assertTrue(
+            errors().none { it.startsWith("Idle camera:") },
+            "eine Trennung darf kein Sentry-Event erzeugen: ${errors()}",
         )
     }
 

@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import timber.log.Timber
 
 private const val LIVE_URL = "rtmp://localhost/live/stream"
 
@@ -158,9 +159,31 @@ class StreamingEngineCaptureFailureTest {
     fun `a failed high-speed bridge stops the stream and reports CAPTURE_FAILED`() {
         startThroughBridge()
         val failure = bridgeFailure ?: error("Die Engine hat keinen Fehler-Callback an die Bridge gegeben")
+        val logs = mutableListOf<Pair<Int, String>>()
+        val tree = object : Timber.Tree() {
+            override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+                logs += priority to message
+            }
+        }
 
-        failure(IllegalStateException("High-speed camera disconnected"))
+        Timber.plant(tree)
+        try {
+            failure(IllegalStateException("High-speed camera disconnected"))
+        } finally {
+            Timber.uproot(tree)
+        }
 
+        assertTrue(
+            logs.any {
+                it.first == android.util.Log.WARN &&
+                    it.second.startsWith("Experimental camera capture failed")
+            },
+            "eine getrennte Hochgeschwindigkeits-Kamera ist ein erwarteter Gerätezustand (Timber.w): $logs",
+        )
+        assertTrue(
+            logs.none { it.first >= android.util.Log.ERROR },
+            "kein Sentry-Event für einen behandelten Gerätezustand: $logs",
+        )
         val status = awaitCaptureFailure()
         assertEquals(
             StreamingState.Idle,

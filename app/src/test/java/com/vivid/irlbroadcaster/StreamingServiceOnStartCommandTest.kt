@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.util.Log
 import com.vivid.feature.chat.bot.ChatBotController
 import com.vivid.feature.streaming.StreamingEngine
 import com.vivid.feature.streaming.StreamingState
@@ -24,6 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import timber.log.Timber
 
 private const val TEST_URL = "rtmp://localhost/live/stream"
 
@@ -132,7 +134,18 @@ class StreamingServiceOnStartCommandTest {
         every { streamingEngine.startStream(any<List<String>>()) } throws
             IllegalStateException("encoder not ready")
 
-        val result = service.onStartCommand(startIntent(listOf(TEST_URL)), 0, 1)
+        val logs = mutableListOf<Pair<Int, String>>()
+        val tree = object : Timber.Tree() {
+            override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+                logs += priority to message
+            }
+        }
+        Timber.plant(tree)
+        val result = try {
+            service.onStartCommand(startIntent(listOf(TEST_URL)), 0, 1)
+        } finally {
+            Timber.uproot(tree)
+        }
 
         assertEquals(Service.START_NOT_STICKY, result)
         // teardown() nimmt den Foreground-Zustand zurück: sonst bliebe die
@@ -144,6 +157,46 @@ class StreamingServiceOnStartCommandTest {
         assertTrue("teardown() muss den Service beenden", shadowOf(service).isStoppedBySelf)
         verify { streamingEngine.reportStreamStartFailure() }
         verify(exactly = 0) { chatBotController.onStreamStarted() }
+        assertTrue(
+            "ein behandelter Startfehler ist ein erwarteter Betriebszustand (Timber.w): $logs",
+            logs.any {
+                it.first == Log.WARN && it.second.startsWith("StreamingService: failed to start stream")
+            },
+        )
+        assertTrue("kein Sentry-Event: $logs", logs.none { it.first >= Log.ERROR })
+    }
+
+    @Test
+    fun `a denied startForeground logs a warning and stops instead of reporting an error`() {
+        grantForegroundServicePermissions()
+        shadowOf(service).setThrowInStartForeground(SecurityException("denied"))
+        val logs = mutableListOf<Pair<Int, String>>()
+        val tree = object : Timber.Tree() {
+            override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+                logs += priority to message
+            }
+        }
+
+        Timber.plant(tree)
+        val result = try {
+            service.onStartCommand(startIntent(listOf(TEST_URL)), 0, 1)
+        } finally {
+            Timber.uproot(tree)
+        }
+
+        assertEquals(Service.START_NOT_STICKY, result)
+        assertNull("ein abgelehnter Foreground-Start darf keine Notification stehen lassen", shadowOf(service).lastForegroundNotification)
+        assertTrue("der Service muss sich selbst beenden", shadowOf(service).isStoppedBySelf)
+        verify { streamingEngine.reportStreamStartFailure() }
+        verify(exactly = 0) { streamingEngine.startStream(any<List<String>>()) }
+        assertTrue(
+            "eine zwischen Go-Live und Start entzogene Berechtigung ist erwartet (Timber.w): $logs",
+            logs.any {
+                it.first == Log.WARN &&
+                    it.second.startsWith("StreamingService: startForeground denied (FGS type permission?)")
+            },
+        )
+        assertTrue("kein Sentry-Event: $logs", logs.none { it.first >= Log.ERROR })
     }
 
     @Test
