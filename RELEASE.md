@@ -863,10 +863,10 @@ Renovate bietet **Dependency Dashboard** und **Auto-Merge (Branch-Modus)** —�
 3. `renovate.json` wird automatisch erkannt
 
 **Detaillierte Anleitung:** [docs/renovate-setup.md](docs/renovate-setup.md)
-## 🛰️ Sentry-Ops: Stats-Guard, Health-Probe, Opt-out
+## 🛰️ Sentry-Ops: Stats-Guard, Health-Probe, Opt-out, Mapping-Check
 
 Sentry ist die einzige Telemetrie der Standard-Builds (FOSS/Safe-Mode ohne).
-Die Ops-Seite besteht aus drei zusammenhängenden Pfeilern — alle offline
+Die Ops-Seite besteht aus vier zusammenhängenden Pfeilern — alle offline
 selbstgetestet und im Pre-Push-Gate verdrahtet. **Interne Referenz:**
 [docs/sentry-stats.md](docs/sentry-stats.md) (Token-Anleitung, Verdicts,
 Workflows); Wiki und User-Guides sind bewusst ohne dieses Kapitel.
@@ -878,6 +878,7 @@ Workflows); Wiki und User-Guides sind bewusst ohne dieses Kapitel.
 | **Stats** (Quota/Events) | `scripts/check_sentry_stats.sh`, wöchentlich in `automation-sentry-ops.yml` (Cron Mo 06:30 UTC + Dispatch) | Event-Statistik 30 d abfragen; Quota-Drops sichtbar machen | OK / WARN / SKIP / FEHLER |
 | **Health** (Ingest lebt?) | `scripts/check_sentry_health.sh --live` — wöchentlich im Ops-Workflow (sanktionierter Cron), sonst opt-in | Probe-Event an den echten Ingest-Endpunkt schicken und Rate-Limit-Header bewerten | OK / WARN / FEHLER / SKIP |
 | **Opt-out** (App-seitig) | `SentryReplayPolicy`, `SentryOptOut.kt` | Nutzer-Toggle steuert Sentry + Error-Replay auf drei Ebenen (Rates, Buffering, beforeSendReplay) | rein App-Logik |
+| **Mapping-Check** (Upload angekommen?) | `scripts/check_sentry_mapping_release.sh`, `automation-sentry-mapping.yml` (release + stündlich + dispatch) | Debug-UUID aus dem veröffentlichten Standard-APK mit Sentry-Debug-Dateien (`symbolType=proguard`) vergleichen; FAIL öffnet Issue und macht den Lauf rot | OK / FAIL / SKIP / FEHLER |
 
 ### Stats-Guard: Token-Quellen und Verdicts
 
@@ -932,6 +933,8 @@ von 2026-09-23) und lassen sich im Dashboard filtern/löschen.
 | `scripts/test_sentry_stats.sh` | S1–S9 (Verdicts, Token-Leak, Drop-Summe, Quellen-Vertrag) | Pre-Push-Gate |
 | `scripts/test_sentry_health.sh` | HP1–HP9 (Envelope-Länge, DSN-Parsing, Injection-Probe) | Pre-Push-Gate |
 | `scripts/test_sentry_ops_workflow.sh` | W1–W9 (31 Checks: YAML, Pins, Issue-Dedup, Auto-Close — wöchentlicher Ops-Workflow) | Pre-Push-Gate |
+| `scripts/test_sentry_mapping_release.sh` | M1–M20 (63 Checks: APK-UUID, ProGuard-Debug-Datei, Fehlerbilder, Zeitfenster, Ergebnis-JSON) | Pre-Push-Gate |
+| `scripts/test_sentry_mapping_release_workflow.sh` | W1–W10 (Trigger, Pins, Tokens, Issue-Dedup, Auto-Close — Mapping-Workflow) | Pre-Push-Gate |
 
 Historie: Stats-Guard `0fb875f` · Health-Guard `79ac64b` · monatlicher
 Review-Workflow `a3ddff6` (durch den wöchentlichen Ops-Review dieses

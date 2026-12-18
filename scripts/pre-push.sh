@@ -139,6 +139,10 @@ echo "▶ [pre-push] Sentry-Mapping-Upload-Selbsttest (scripts/test_sentry_mappi
 bash scripts/test_sentry_mapping_upload.sh
 echo "▶ [pre-push] Sentry-Mapping-Upload-Guard (scripts/check_sentry_mapping_upload.sh)"
 bash scripts/check_sentry_mapping_upload.sh
+echo "▶ [pre-push] Sentry-Mapping-Release-Selbsttest (scripts/test_sentry_mapping_release.sh)"
+bash scripts/test_sentry_mapping_release.sh
+echo "▶ [pre-push] Sentry-Mapping-Release-Workflow-Selbsttest (scripts/test_sentry_mapping_release_workflow.sh)"
+bash scripts/test_sentry_mapping_release_workflow.sh
 
 echo "▶ [pre-push] Stable-Distribution-Kadenz-Selbsttest (scripts/test_distribution_stable.sh)"
 bash scripts/test_distribution_stable.sh
