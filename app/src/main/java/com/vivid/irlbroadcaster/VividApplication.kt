@@ -2,18 +2,17 @@ package com.vivid.irlbroadcaster
 
 import android.app.Application
 import coil.ImageLoader
-import com.vivid.BuildConfig
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
-import coil.request.ImageRequest
+import com.vivid.BuildConfig
 import com.vivid.core.data.SettingsRepository
 import com.vivid.core.log.LogBuffer
 import com.vivid.core.log.LogBufferTree
 import com.vivid.core.log.LogStore
+import com.vivid.core.remote.RemoteControlServer
 import com.vivid.core.startup.CrashAdvisoryReporter
 import com.vivid.core.startup.CrashLoopGuard
 import com.vivid.core.startup.CrashLoopPolicy
-import com.vivid.core.remote.RemoteControlServer
 import com.vivid.core.startup.SentryReplayPolicy
 import dagger.hilt.android.HiltAndroidApp
 import io.sentry.android.core.SentryAndroid
