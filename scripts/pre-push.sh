@@ -8,6 +8,7 @@ set -euo pipefail  # FRUEH: jede Guard-Sektion muss fail-closed sein (Gateway: Z
 # Aufruf:
 #   bash scripts/pre-push.sh                    # manuell (Tests + Lint + Mapping + Guard)
 #   bash scripts/pre-push.sh --dry-run          # zeigt nur die Checks an (Tests/Übersicht)
+#   bash scripts/pre-push.sh --quick            # alle Offline-Guards, ohne Gradle und Emulator
 #   PRE_PUSH_SKIP_LINT=1 bash scripts/pre-push.sh  # Lint überspringen (nur Tests + Guard)
 #   PRE_PUSH_RELEASE=1 bash scripts/pre-push.sh    # zusätzlich Release-Build (R8/ProGuard)
 #
@@ -24,6 +25,20 @@ set -euo pipefail  # FRUEH: jede Guard-Sektion muss fail-closed sein (Gateway: Z
 # Play-Checkliste offline prüfen (keine Credentials oder Netzwerkanfragen)
 # Fail-closed-Canary: das Gate selbst muss bei Guard-Fehlern abbrechen
 # (Regression gegen das fruehere fail-open-Loch vor set -e).
+#
+# --quick ueberspringt alles, was Gradle oder Emulator braucht (Unit-Tests,
+# Lint, Release-Builds, die beiden Gradle-Probe-Guards und die
+# Emulator-Selbsttests). Alle Offline-Guards und -Selbsttests laufen weiter.
+# Der Modus ist fuer schnelle Zwischenpruefungen gedacht; vor einem echten
+# Push bleibt der volle Lauf der Hausstandard.
+DRY_RUN=0
+QUICK=0
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY_RUN=1 ;;
+    --quick) QUICK=1 ;;
+  esac
+done
 echo "▶ [pre-push] Fail-Closed-Selbsttest (scripts/test_pre_push_fail_closed.sh)"
 bash scripts/test_pre_push_fail_closed.sh
 
@@ -159,8 +174,12 @@ bash scripts/test_contributors.sh
 echo "▶ [pre-push] Contributors-Reminder-Selbsttest (scripts/test_contributors_reminder.sh)"
 bash scripts/test_contributors_reminder.sh
 
-echo "▶ [pre-push] Version-Code-Fallback-Selbsttest (scripts/test_version_fallback.rb)"
-ruby scripts/test_version_fallback.rb
+if [[ "$QUICK" == "1" ]]; then
+  echo "⏭️  [pre-push] Version-Code-Fallback-Selbsttest — --quick: braucht Gradle, übersprungen"
+else
+  echo "▶ [pre-push] Version-Code-Fallback-Selbsttest (scripts/test_version_fallback.rb)"
+  ruby scripts/test_version_fallback.rb
+fi
 
 # KEYSTORE_*/UPLOAD_*-Secrets auf den Debug-Keystore zurück (gleiches Verhalten
 # wie in der CI ohne Secrets).
@@ -183,13 +202,6 @@ if [[ -z "${JAVA_HOME:-}" ]] || [[ ! -d "$JAVA_HOME" ]]; then
   done
 fi
 
-DRY_RUN=0
-for arg in "$@"; do
-  if [[ "$arg" == "--dry-run" ]]; then
-    DRY_RUN=1
-  fi
-done
-
 run() {
   if [[ "$DRY_RUN" == "1" ]]; then
     echo "   [dry-run] $*"
@@ -198,24 +210,28 @@ run() {
   fi
 }
 
-echo "▶ [pre-push] Unit-Tests aller Module (wie CI: ./gradlew testDebugUnitTest)"
-run ./gradlew testDebugUnitTest --console=plain
+if [[ "$QUICK" == "1" ]]; then
+  echo "⏭️  [pre-push] Gradle-Schritte (Unit-Tests, Lint, Release-Builds) — --quick: übersprungen"
+else
+  echo "▶ [pre-push] Unit-Tests aller Module (wie CI: ./gradlew testDebugUnitTest)"
+  run ./gradlew testDebugUnitTest --console=plain
 
-if [[ "${PRE_PUSH_SKIP_LINT:-0}" != "1" ]]; then
-  echo "▶ [pre-push] Lint (warningsAsErrors, wie CI: ./gradlew lintDebug)"
-  run ./gradlew lintDebug --console=plain
-  # App-Modul hat Flavor-Task-Namen (lintStandardDebug/lintFossDebug) —
-  # root `lintDebug` matcht es NICHT (Lücke bis 2026-09-16: latenter
-  # Lint-Fehler im Manifest war unsichtbar). Standard-Flavor genügt.
-  run ./gradlew :app:lintStandardDebug --console=plain
-fi
+  if [[ "${PRE_PUSH_SKIP_LINT:-0}" != "1" ]]; then
+    echo "▶ [pre-push] Lint (warningsAsErrors, wie CI: ./gradlew lintDebug)"
+    run ./gradlew lintDebug --console=plain
+    # App-Modul hat Flavor-Task-Namen (lintStandardDebug/lintFossDebug) —
+    # root `lintDebug` matcht es NICHT (Lücke bis 2026-09-16: latenter
+    # Lint-Fehler im Manifest war unsichtbar). Standard-Flavor genügt.
+    run ./gradlew :app:lintStandardDebug --console=plain
+  fi
 
-# Optional: Release-Builds mit R8/ProGuard + Resource-Shrinking — BEIDE Kanäle,
-# damit der anschließende Mapping-Check (release + playRelease) frische Mappings
-# vorfindet: assembleRelease (APK) + bundlePlayRelease (AAB, Upload-Key-Kanal).
-if [[ "${PRE_PUSH_RELEASE:-0}" == "1" ]]; then
-  echo "▶ [pre-push] Release-Builds (R8/ProGuard, PRE_PUSH_RELEASE=1: ./gradlew assembleRelease bundleStandardPlayRelease)"
-  run ./gradlew assembleRelease bundleStandardPlayRelease --console=plain
+  # Optional: Release-Builds mit R8/ProGuard + Resource-Shrinking — BEIDE Kanäle,
+  # damit der anschließende Mapping-Check (release + playRelease) frische Mappings
+  # vorfindet: assembleRelease (APK) + bundlePlayRelease (AAB, Upload-Key-Kanal).
+  if [[ "${PRE_PUSH_RELEASE:-0}" == "1" ]]; then
+    echo "▶ [pre-push] Release-Builds (R8/ProGuard, PRE_PUSH_RELEASE=1: ./gradlew assembleRelease bundleStandardPlayRelease)"
+    run ./gradlew assembleRelease bundleStandardPlayRelease --console=plain
+  fi
 fi
 
 # Automatischer Mapping-Check: weist nach, dass die Sentry-Opt-out-Logik in
@@ -249,8 +265,12 @@ run bash scripts/test_build_retry.sh
 # scheiterte am 24.09.2026 (Run 36025777687) an derselben Suite, die 40 min
 # vorher im Tag-Run grün war. Boot-Noise aus grünen Läufen ist bewusst KEIN
 # Retry-Muster (E1.3-Kernbeweis des Selbsttests).
-echo "▶ [pre-push] Emulator-Gate-Retry-Selbsttest (scripts/test_emulator_gate_retry.sh)"
-run bash scripts/test_emulator_gate_retry.sh
+if [[ "$QUICK" == "1" ]]; then
+  echo "⏭️  [pre-push] Emulator-Gate-Retry-Selbsttest — --quick: Emulator-Checks übersprungen"
+else
+  echo "▶ [pre-push] Emulator-Gate-Retry-Selbsttest (scripts/test_emulator_gate_retry.sh)"
+  run bash scripts/test_emulator_gate_retry.sh
+fi
 
 # Verify-Reproducibility (grep-basiert, offline): der nightly-Verify-Job muss
 # die flavor-korrekten Asset-Namen/Rebuild-Pfade nutzen (Vorfall 06.09.2026:
@@ -263,8 +283,12 @@ run bash scripts/test_verify_reproducibility.sh
 # pg_map_hash, Sentry-ProguardUuid und damit das ganze Nightly-APK (#458). Der
 # Guard prueft die EIGENSCHAFT (Permutationsinvarianz, Idempotenz,
 # UTF-8-Byte-Ordnung) gegen die echte Implementierung, nicht gegen eine Kopie.
-echo "▶ [pre-push] Compose-Mapping-Kanonisierung (scripts/test_compose_mapping_canonical.rb)"
-run ruby scripts/test_compose_mapping_canonical.rb
+if [[ "$QUICK" == "1" ]]; then
+  echo "⏭️  [pre-push] Compose-Mapping-Kanonisierung — --quick: braucht Gradle, übersprungen"
+else
+  echo "▶ [pre-push] Compose-Mapping-Kanonisierung (scripts/test_compose_mapping_canonical.rb)"
+  run ruby scripts/test_compose_mapping_canonical.rb
+fi
 
 # Distributions-Quick-Wins (grep-basiert, offline): permanenter Latest-APK-
 # Permalink im README + Prüfsummen-Anhang in beiden Publikations-Zweigen.
@@ -275,8 +299,12 @@ run bash scripts/test_pinned_checksums.sh
 # beide Runner-Architekturen abdecken — x86_64 authority-fähig mit KVM-
 # Enablement, arm64 experimentell (Vorfall 06.09.2026: HVF HV_UNSUPPORTED auf
 # macos-latest/arm64, Boot-Timeout ohne udev-perms auf Linux).
-echo "▶ [pre-push] Emulator-Matrix-Selbsttest (scripts/test_emulator_matrix.sh)"
-run bash scripts/test_emulator_matrix.sh
+if [[ "$QUICK" == "1" ]]; then
+  echo "⏭️  [pre-push] Emulator-Matrix-Selbsttest — --quick: Emulator-Checks übersprungen"
+else
+  echo "▶ [pre-push] Emulator-Matrix-Selbsttest (scripts/test_emulator_matrix.sh)"
+  run bash scripts/test_emulator_matrix.sh
+fi
 
 # Roadmap-Reservierung (Ruby, offline): v0.6.0-beta wird abgelehnt, solange das
 # Streaming-Erweiterungs-Bucket (RIST/WHIP/RTMP-Pull/4K-HEVC/SRTLA) in PARITY.md

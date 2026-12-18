@@ -359,21 +359,37 @@ Triage: #267 ist in Punkt 7 beschrieben.
 
    **Wirkort:** `SentryTransportFilter.kt` (`app`) filtert im `beforeSend`-Callback
    — verkettet **hinter** dem Opt-out (`applySentryOptOut`), beide Vorgänge bleiben
-   erhalten. Ein Event fällt nur durch, wenn **alle** drei Netze greifen:
+   erhalten. Ein Event fällt nur durch, wenn das Level **explizit gesetzt** und
+   **nicht** `FATAL` ist (fehlt es, bleibt das Event stehen) **und** einer der
+   beiden Zweige greift:
 
-   1. Das Level ist **explizit gesetzt** und **nicht** `FATAL`. Fehlt das Level
-      (`null`), bleibt das Event stehen: ohne gesetztes Level lässt sich nicht
-      ausschließen, dass es doch ein FATAL-Crash ist.
-   2. Die **komplette** Cause-Kette besteht aus erlaubten Transporttypen. Ein
-      einzelner unbekannter Typ lässt das Event durch.
-   3. Es ist überhaupt ein Throwable vorhanden.
+   1. **Throwable-Zweig:** Die **komplette** Cause-Kette besteht aus erlaubten
+      Transporttypen. Ein einzelner unbekannter Typ lässt das Event durch.
+   2. **Melde-Zweig ohne Throwable:** Es liegt kein Throwable vor und die
+      Event-Meldung (`message.formatted` bzw. `message.message` des
+      `SentryTimberTree`) steht **wortgleich** in `EXPECTED_OPERATIONAL_MESSAGES`.
+      Kein Prefix, kein Wildcard, kein Regex; unbekannte, leere oder nur ähnliche
+      Texte bleiben stehen.
 
    **Allowlist** (jeder Eintrag durch ein attribuiertes Issue belegt, die Liste
    wächst nur mit einem echten Issue als Beleg): `java.net.NoRouteToHostException`
    (#267), `java.net.ConnectException` (#217), `java.net.SocketTimeoutException`
    (#219/#224/#244), `java.net.UnknownHostException` (#220),
    `io.ktor.client.plugins.ConnectTimeoutException` (#248),
-   `java.io.EOFException` (#284, VIVID-3S).
+   `java.io.EOFException` (#284, VIVID-3S), `io.ktor.network.tls.TLSException`
+   (#544, VIVID-65).
+
+   **Allowlist der erwarteten Betriebs-Logmeldungen** (`EXPECTED_OPERATIONAL_MESSAGES`,
+   nur ohne Throwable): `WHIP publish aborted: offer has no a=candidate (ICE cannot
+   check)` (#543, VIVID-64). Beide Einträge stammen aus Test-Builds
+   (`com.vivid.vivo.test` bzw. `vivo-t*=…`), deren Quellcode nicht auf `develop`
+   liegt; die Whitelists sind deshalb bewusst exakt auf die belegten Typen und den
+   wortgleichen Text begrenzt, damit spätere produktive Varianten sichtbar bleiben.
+   Der `BindException`-Startkonflikt bleibt außen vor; #525 (VIVID-63) wird nicht
+   gefiltert, sondern an der Quelle behoben: `RemoteControlServer` startet die
+   Ktor-Engine in einem eigenen Scope mit `CoroutineExceptionHandler` (Bind-Fehler
+   werden dort nicht gemeldet) und fängt die `BindException` aus dem
+   Probe→Bind-Rennen ab, um auf den nächsten Kandidaten auszuweichen.
 
    **Zwei Fallen, die den Filter still wirkungslos machen würden** — beide am
    Sentry-Artefakt verifiziert, beide in Tests festgenagelt:
@@ -567,6 +583,11 @@ dabei **nicht** geschlossen (Automation schreibt nur die Sentry-API); sie
 bleiben als Beleg stehen, bis sie manuell geschlossen werden. Seit 04.11.2026
 legt der Watchdog für die Klasse ohnehin kein Einzel-Issue mehr an, sondern
 führt ein Sammel-Issue (#412, §5.14).
+
+**Ergänzung 18.12.2026 (§5.27):** Die erwarteten Gerätezustände loggen jetzt
+als `Timber.w` (kein Sentry-Event, weiter im In-App-Log und als Breadcrumb).
+Die Ausnahmen `Configuration failed` und `Create capture session failed` bleiben
+`Timber.e`; die Gruppierung ändert sich nicht.
 
 **Offen bleibt VIVID-4T (#374, ANR fatal):** ein Einzel-Event, das inzwischen
 eine begründete Zuschreibung hat — `main` wartet in
@@ -882,8 +903,7 @@ entfernt → I26 rot; jeweils zurückgebaut und wieder grün.
 **Aufräumen der Altlasten.** Die 36 offenen Einzel-Issues (#325–#399) wurden am
 04.11.2026 mit englischem Beleg-Kommentar geschlossen; ihre Marker stehen im
 Sammel-Issue **#412**, eine Neuanlage durch den Watchdog ist damit
-ausgeschlossen (Dedup liest `state=all`). Offen blieben bewusst nur die
-Ausnahmen #336/#350 und der ANR #374. §5.10 bleibt sonst unverändert gültig.
+ausgeschlossen (Dedup liest `state=all`). Offen blieben bewusst nur die Ausnahmen #336/#350 und der ANR #374. §5.10 bleibt sonst unverändert gültig. Seit §5.27 (18.12.2026) erzeugen die erwarteten Gerätezustände der Klasse keine Sentry-Events mehr (`Timber.w`); die Defekt-Ausnahmen #336/#350 (und #500/#499) bleiben `Timber.e`.
 
 ### 5.15 `#350` (VIVID-46): die High-Speed-Attribution war ein Fehlschluss (05.11.2026)
 
@@ -1502,6 +1522,253 @@ fehlgeschlagener Linsenwechsel, der `facing` auf der alten Kamera stehen lässt,
 während der Fehlertext schon die neue Id nennt; sichtbar wird das jetzt am Paar
 `cameraId=`/`facing=` — der Breadcrumb behauptet keine Auflösung mehr für eine
 Kamera, deren Größen er gar nicht gelesen hat.
+
+### 5.26 Mapping-Upload geklärt; GL-Teardown-Crash #453/#445 behoben (18.12.2026)
+
+**Mapping-Upload der Release-Builds — geklärt und belegt.** Die Verdrahtung ist
+vollständig (Guard `check_sentry_mapping_upload.sh` M1–M5 grün: Nightly-APK,
+Play-Kanal, Release-APK, Stable-Kanal). Der Nachweis am ausgelieferten Artefakt:
+
+- Nightly `nightly-20261217-123221` (`com.vivid@0.5.51-nightly.869+869`): Die
+  `assets/sentry-debug-meta.properties` im APK nennt
+  `io.sentry.ProguardUuids=1d14b5bd-dc22-382a-a54c-c69a60956227`. Dazu liegt in
+  Sentry die ProGuard-Debug-Datei `1301185021` mit derselben UUID
+  (`symbolType=proguard`, Größe `104878447` = Größe des Release-Assets
+  `mapping.txt`, `dateCreated` 2026-12-17T12:32:23Z).
+- Beta `v0.5.51-beta`: APK-UUID `1b659f62-74b3-3138-bd0c-255ceee21b36` ist in
+  Sentry vorhanden (170 ProGuard-Debug-Dateien insgesamt).
+- **Kein Widerspruch, wenn `/releases/<version>/files/` `[]` liefert:** Das
+  Gradle-Plugin lädt das Mapping als Debug-Datei hoch und verknüpft es über die
+  UUID aus `sentry-debug-meta.properties`; es hängt keine Datei an den
+  Release-Datensatz. `skipping upload.` im Log stammt ausschließlich aus dem
+  Play-`dry_run`-Selbsttest; im Auslieferungsjob `Publish GitHub Release` lief
+  `uploadSentryProguardMappingsStandardRelease` durch (Run 50049717421,
+  `BUILD SUCCESSFUL`).
+
+**Sentry-Stacks (18.12.2026, CI-Dispatch Run 50230273170, `event_stack`).**
+
+- **#489** (SID `7876482333`): `SIGABRT: Abort`, `EVENT_DEOBFUSCATION mapped`
+  (0 `r8-map-id`, 8 `com.vivid`, 16 Frames), sichtbare Kette
+  `abort ← … ← _uvc_stream_callback ← … ←
+  libusb_handle_events_timeout_completed ← _uvc_handle_events` (native Frames
+  weiter `?:?`). Das ist ein nativer Abort im UVC-/USB-Callback, nicht der
+  GL-Teardown.
+- **#453** (SID `7856326808`): Latest-Event lesbar, zwei Einträge
+  (`DiagnosticCoroutineContextException` + `RejectedExecutionException … [Shutting
+  down, pool size = 1, active threads = 0, completed tasks = 70]`)
+  mit der Kette `ThreadPoolExecutor.rejectedExecution ← reject ← execute ←
+  GlStreamInterface.start$lambda$0$1 ← ForceRenderer.invokeSuspend` auf einem
+  `DefaultDispatcher`-Worker; keine App-Frames.
+- **#445** (SID `7849844885`): Latest-Event `404` (älter als die
+  30-Tage-Aufbewahrung); der gespeicherte Stack aus dem Issue-Kommentar zeigt
+  dieselbe Kette `GlStreamInterface.start$lambda$0$1 ←
+  ForceRenderer.invokeSuspend`, Pool-Zustand `[Terminated, pool size = 0,
+  completed tasks = 53]`.
+- **#374** (SID `7821630074`): Latest-Event `404` (älter als die Aufbewahrung);
+  der gespeicherte Stack aus §5.12 zeigt den `main`-Thread geparkt in
+  `Semaphore.acquireUninterruptibly` aus `openCameraId` (ANR). Dieser Pfad ist
+  seit §5.13 asynchron; der Geräte-Nachweis auf der V2454A fehlt weiterhin. Kein
+  GL-Teardown.
+
+**Gemeinsamer Befund #453/#445.** Beide fatals kommen aus RootEncoders internem
+`ForceRenderer` in RootEncoder 2.7.5: Der Callback aus
+`GlStreamInterface.start()` ruft `executor?.execute` ungeschützt auf; `stop()`
+setzt `running=false` und stoppt den Renderer, eine bereits fortgesetzte
+Coroutine kann aber nach `shutdownNow()` noch submitten. Upstream ist das als
+#2233 gemeldet und in `master` mit #2238 (`a9d97bf`) behoben, aber nicht in
+2.7.5/2.8.2 enthalten.
+
+**Fix.** Die App aktiviert RootEncoders interne Force-Render-Schleife auf dem
+Szenenpfad nicht mehr; `SceneEncoderSession` besitzt den app-eigenen
+`SceneRenderClock`:
+
+- `gl.setForceRender(true, …)` entfernt aus `SceneEncoderSession.prepare`,
+  `StreamingEngine.startScenePreview` (beide Zweige) und `applyPrivacyZones`.
+- `SceneRenderClock.update(…, retireWhenStopped = false)` für die Szenenausgabe:
+  Der Takt wartet auf `gl.isRunning` (GL startet asynchron), statt vorher zu
+  retirement; beendet wird nur explizit.
+- `SceneEncoderSession` startet den Takt mit dem vorbereiteten fps (Vorschau
+  30), stoppt ihn vor dem GL-Teardown und in `close()`; der Fänger um
+  `gl.onFrameAvailable(null)` schluckt nur `RejectedExecutionException` (Frame
+  verworfen), andere Fehler laufen weiter. Der Legacy-Takt behält den Default
+  `retireWhenStopped = true`; `openIdleCameraPreview` setzt weiterhin explizit
+  `setForceRender(false, IDLE_PREVIEW_FPS)`.
+
+**Belege.** `SceneRenderClockTest` +1 (nicht-retirement Takt wartet auf
+asynchrones GL), `SceneEncoderSessionTest` (fps-Test nutzt app-eigenen Takt und
+nie Bibliotheks-Force-Render; Vorschau schluckt `RejectedExecutionException`;
+`close()` stoppt den Takt vor `gl.stop()`),
+`StreamingEngineSceneOutputTest` +1 (Szenen-Vorschau/-Stream ruft nie
+`setForceRender`). `:feature-streaming:testDebugUnitTest`: 1078 Tests, 0
+Fehler, 1 übersprungen. **Mutationsproben:** M1 `prepare` zurück auf
+`gl.setForceRender(true, …)` → 2 Tests rot; M2 Fänger auf
+`IllegalStateException` → 2 rot; M3 `retireWhenStopped` ignoriert → 1 rot;
+M4 Engine setzt wieder `setForceRender(true, 30)` → 1 rot; danach per sha256
+identisch restauriert.
+
+**Grenze.** Der gemessene Wurfpfad ist entfernt; ein RootEncoder-Release mit
+#2238 macht den lokalen Takt überflüssig. Der kamera-interne
+`onFrameAvailable`-Listener hat in 2.7.5 weiterhin ein ungeschütztes `execute`
+(nicht in den beobachteten Stacks). #453/#445 bleiben offen, bis ein Feld-Event
+sie nicht mehr füllt; #489 bleibt ohne Kandidaten, #374 wartet auf den
+Geräte-Nachweis.
+
+### 5.27 Erwartete Betriebszustände loggen als `Timber.w` (18.12.2026)
+
+**Anlass.** Alle behandelten Fehlerpfade in `src/main` wurden geprüft. Sentrys
+`SentryTimberTree` sendet Logs ab `ERROR` (`minEventLevel = SentryLevel.ERROR`);
+`Timber.e` erzeugt ein Sentry-Event, `Timber.w` nur einen Breadcrumb/im
+In-App-Log. Erwartete Betriebszustände hatten deshalb Events erzeugt, obwohl sie
+gefangen sind und einen definierten Fallback oder sichtbaren Fehlerzustand haben.
+
+**Regel.** Gefangene **erwartete Betriebszustände** (Netz-, Berechtigungs-,
+Geräte-, Konfigurations- und Lebenszyklus-Zustände mit definiertem Fallback oder
+sichtbarem Hinweis) loggen als `Timber.w`. **Programmier-, Protokoll-,
+Engine-Fehler und letzte Auffangnetze** bleiben `Timber.e`.
+
+| Stelle | Meldung | Stufe | Begründung |
+|---|---|---|---|
+| `StreamingService.kt` (`guardStreamStart`) | `StreamingService: failed to start stream` | `w` | behandelter Startfehler, Engine-Zustand `Failed`, Service räumt auf |
+| `StreamingService.kt` (`startAsForeground`) | `StreamingService: startForeground denied (FGS type permission?)` | `w` | zwischen Go-Live und Start entzogene Berechtigung |
+| `VividApplication.kt` (`applicationScope`) | `Unhandled error in application background scope` | `e` | letztes Auffangnetz für unerwartete Fehler |
+| `VividApplication.kt` (`onCreate`) | `Web remote control server could not be started` | `e` | nur Nicht-Bind-Fehler nach dem Bind-Fallback |
+| `WHIPClient.kt` (`publish`) | `WHIP publish failed` | `w` | erwarteter Netzwerkfehler, Zustand `Failed(NETWORK)` |
+| `WHIPClient.kt` (`patchCandidates`) | `WHIP PATCH failed` | `w` | erwarteter Netzwerkfehler, `false` + `Failed(NETWORK)` |
+| `WHIPClient.kt` (`terminate`) | `WHIP DELETE failed` | `w` | erwarteter Netzwerkfehler beim Aufräumen, Zustand `Closed` |
+| `OBSWebSocketClient.kt` (`reportConnectionFailure`) | `OBS WebSocket failure` | `w` | erwarteter Verbindungsfehler, Zustand wird zurückgesetzt |
+| `OBSWebSocketClient.kt` (`handleMessage`) | `Error parsing message` | `e` | Protokoll-/Datenfehler, unerwartet |
+| `OBSWebSocketClient.kt` (`handleHello`) | `OBS Password is not set, cannot authenticate.` | `w` | fehlende Nutzerkonfiguration, Client trennt sauber |
+| `OBSWebSocketClient.kt` (`send`) | `Error sending message` | `w` | Sitzung endet/Channel zu, Nachricht wird verworfen |
+| `RemoteControlServer.kt` (`engineScope`) | `Web remote control: engine failed` | `e` | alles außer dem behandelten Bind-Rennen |
+| `StreamingEngine.kt` (`beginCameraPreparation`) | `Camera preparation/start failed` | `w` | behandelter Geräte-/Encoder-Fehler, `CAPTURE_FAILED` |
+| `StreamingEngine.kt` (`startRecordingInternal`) | `Could not start local recording` | `w` | behandelter Aufnahmestart, Vorschau wird wiederhergestellt |
+| `StreamingEngine.kt` (`logIdleCameraError`) | `Idle camera: %s` | `w`/`e` | erwarteter Gerätezustand `w`, Defekt/Unbekannt `e` (s. u.) |
+| `StreamingEngine.kt` (`reportCameraError`) | `Camera error (%s): %s` | `w`/`e` | erwarteter Gerätezustand `w`, Defekt/Unbekannt `e` (s. u.) |
+| `StreamingEngine.kt` (`startIdlePreviewIfReady`) | `Could not open idle camera preview` | `w` | behandelter Aufbaufehler der Vorschau, Vorschau stoppt |
+| `StreamingEngine.kt` (`openIdleCamera`) | `Could not open idle camera preview` | `w` | behandelter Kamera-Open-Fehler, Vorschau stoppt |
+| `StreamingEngine.kt` (`startStream`) | `Camera preparation failed` | `w` | behandelter Vorbereitungsfehler, `Failed`-Zustand |
+| `StreamingEngine.kt` (`handleExperimentalCaptureFailure`) | `Experimental camera capture failed` | `w` | behandelte Kamera-Trennung (#497), `CAPTURE_FAILED`, Standardmodus als Fallback |
+| `StreamingEngine.kt` (`retryStreamWithDeviceFallback`) | `Device fallback close failed` | `w` | behandelter Teardown-Fehler vor dem einmaligen Geräte-Fallback (#500/#499) |
+| `StreamingEngine.kt` (`retryStreamWithDeviceFallback`) | `Device fallback camera preparation failed` | `w` | behandelter Fallback-Fehler, `Failed(streaming_error_camera_configuration)` |
+| `StreamingEngine.kt` (`stopCameraStreamAfterFailure`) | `Camera stream teardown after failure failed` | `w` | behandelter Teardown-Fehler nach Kamerafehler (#336/#412) |
+| `StreamingEngine.kt` (`updateBitrateDiagnostics`) | `Cannot verify video encoder bitrate mode` | `w` | ausdrücklich nur Diagnoseverlust, kein Gate (#429/#446) |
+| `SceneLayerHost.kt` (`createFilter`) | `Scene surface could not start` | `w` | behandelter Oberflächen-/Lifecycle-Fehler, Session wird entfernt |
+| `ScreenCaptureVideoSource.kt` (`start`) | `ScreenCaptureVideoSource: preparation denied (SecurityException)` | `w` | entzogenes MediaProjection-Token/FGS-Typ, Quelle meldet `false` |
+| `UvcVideoSource.kt` (`start`) | `UvcVideoSource: preparation denied (SecurityException)` | `w` | entzogener USB-Zugriff, Quelle meldet `false` |
+| `WHIPIngestProbe.kt` (nur `src/debug`) | `WHIP P0 SDK smoke failed` | `e` | Debug-Spike, kein Produktivpfad |
+
+**Kamera-Fehlerzeilen.** `isExpectedCameraOperatingState(error)` in
+`CameraErrorDiagnostics.kt` stuft nur erwartete Gerätezustände als `Timber.w`
+ein: `Open camera … failed`, `disconnected`, `Camera no detected` und
+`Camera recover exhausted`. Die Defekt-Signaturen aus #336/#350/#500/#499
+(`Create capture session failed…`, `Configuration failed`) bleiben bewusst
+`Timber.e`, ebenso jeder unbekannte Text (fail-safe: ein neuer Defekt erzeugt
+wieder ein Sentry-Event). Die Nachrichten und Gruppierungsnamen bleiben
+unverändert; nur die Log-Stufe ändert sich.
+
+**Allowlist.** Keine neuen Einträge in `EXPECTED_TRANSPORT_EXCEPTIONS` oder
+`EXPECTED_OPERATIONAL_MESSAGES`. `Timber.w` erzeugt kein Sentry-Event; ein
+Allowlist-Eintrag würde die Ursache nur verdecken. Neue Einträge bleiben an ein
+belegtes Issue, einen Test und diese Doku gebunden. Der bestehende #543-Eintrag
+bleibt für die noch nicht umgestellte WHIP-Abbruchmeldung erhalten;
+`SentryTransportFilterTest` bleibt unverändert grün.
+
+**Belege.** Log-Level-Assertions ergänzt in `CameraErrorDiagnosticsTest`
+(erwartete vs. Defekt-/Unbekannt-Texte), `StreamingEngineIdleCameraErrorTest`,
+`StreamingEngineCameraContextTest` (erwartete Zustände in `warnings()`, Defekt
+weiter in `errors()`), `StreamingEngineTest` (Bitrate-Diagnose),
+`StreamingEngineCaptureFailureTest`, `ScreenCaptureVideoSourceTest`,
+`UvcVideoSourceTest`, `WHIPClientTest` (Publish/PATCH/DELETE),
+`OBSWebSocketClientTest` (fehlendes Passwort, Verbindungsfehler, unlesbare
+Nachricht bleibt Fehler) und `StreamingServiceOnStartCommandTest` (Startfehler
+und abgelehnter Foreground-Start). Seltene Pfade ohne eigenen Log-Test sind die
+Aufrufstellen in `SceneLayerHost`, `VividApplication`, `RemoteControlServer`,
+`OBSWebSocketClient.send` und die zwei Kamera-Vorbereitungs-/Aufnahmefehler in
+`StreamingEngine`; sie sind über die Typ-/Verhaltens-Suiten abgedeckt und in der
+Tabelle begründet.
+
+**Mutationsproben (18.12.2026).** M1 `WHIP publish failed` zurück auf `Timber.e`
+→ `WHIPClientTest` rot; M2 Kamera-Prädikat `else -> true` →
+`CameraErrorDiagnosticsTest` (Defekt-/Unbekannt-Test) rot; M3
+`ScreenCaptureVideoSource` zurück auf `Timber.e` → `ScreenCaptureVideoSourceTest`
+rot; danach alle drei Dateien per sha256 identisch restauriert.
+
+### 5.28 Kamera-Fehler gebündelt: RootEncoder-Grenze und Geräte-Fallback (18.12.2026)
+
+**Das Bündel.** Die sechs Kamera-Fehler gehören zu drei Quellen, nicht zu sechs
+Ursachen:
+
+- **RootEncoder-Session-Defekte:** #500 (VIVID-5Z, 48 Events) und #499
+  (VIVID-60, 6 Events) melden denselben `Configuration failed`-Fall auf dem
+  Stream- und dem Idle-Pfad (`0.5.51-beta+5512`, 2201117SY); #350 (VIVID-46)
+  ist die ältere Geschwistergruppe, #336 (VIVID-43) die Schwester-Signatur
+  `Create capture session failed: CAMERA_DISCONNECTED (2)` (V2454A).
+- **Sammel-Issue:** #412 führt die offenen Watchdog-Gruppen der Kamera-Klasse;
+  der Linsenwechsel-Race daraus ist seit §5.20 behoben, die übrigen
+  `Open camera …`-/`disconnected`-Familien bleiben hier angebunden.
+- **App-eigene Bridge:** #497 (VIVID-5Y, `High-speed camera disconnected`)
+  entsteht in `HighSpeedGlBridge.onDisconnected`, nicht in RootEncoder.
+
+**RootEncoder-Grenze.** `CameraFailure.kt` ist die einzige Stelle, die
+RootEncoder-Texte auswertet (`classifyRootEncoderCameraError`):
+`Configuration failed` und `Create capture session failed: …` sind
+Session-Aufbauten, `Open camera … failed`, `Camera no detected`, `disconnected`
+und `Camera recover exhausted …` sind erwartete Gerätezustände, Unbekanntes
+bleibt `UNKNOWN` (fail-safe). #497 wird als `APP_BRIDGE` klassifiziert, nicht als
+RootEncoder-Text. Die Rohmeldungen bleiben unverändert; `isExpectedCameraOperatingState`
+delegiert an dieselbe Einordnung, sodass die Log-Stufen aus §5.27 gleich bleiben
+(Session-Defekte `Timber.e`, erwartete Zustände `Timber.w`) und keine neuen
+Sentry-Allowlist-Einträge nötig sind.
+
+**Geräte-Fallback.**
+
+- **Streamstart (`Preparing`):** Ein Session-Defekt löst genau **einen**
+  Fallback pro Nutzer-Start aus (`cameraDeviceFallbackUsed`). Die Kamera wird
+  geschlossen und mit `DEVICE_FALLBACK_PROFILE` (1280×720, 30 fps, H.264)
+  neu aufgebaut — unabhängig von angefordertem Preset und unabhängig von der
+  Experimental-Bridge. Die UI meldet `CameraModeNotice.DEVICE_FALLBACK`
+  (`camera_device_fallback`). Scheitert der Fallback oder kommt ein zweiter
+  Session-Defekt, endet der Start sauber mit
+  `Failed(reasonRes = streaming_error_camera_configuration)` und die Vorschau
+  wird verzögert wiederhergestellt.
+- **Open-/Disconnect-/Missing-/Recover-Fehler:** kein Profil-Retry; während
+  `Preparing` oder `Streaming` wird der Stream sauber beendet und die Ursache
+  lokalisiert gemeldet (`streaming_error_camera_busy` bzw.
+  `streaming_error_camera_disconnected`, unbekannt `streaming_error_camera_failed`).
+  Eine getrennte Kamera beendet damit den laufenden Stream, statt ihn ohne
+  Bilder weiterlaufen zu lassen.
+- **Idle-Vorschau:** Der einmalige `reOpenCamera`-Wiederaufbau ist der
+  Geräte-Fallback der Vorschau; die UI meldet `DEVICE_FALLBACK`. Ein zweiter
+  Session-Defekt, ein Open-Fehler oder eine Trennung melden `DEVICE_FAILED`
+  (`camera_device_failed`) ohne weitere Wiederholung.
+- **#497 (Hochgeschwindigkeit):** Die Bridge bleibt App-Code. Nach einem
+  Laufzeit-Ausfall werden Stream/Aufnahme gestoppt, `requestedCameraMode` auf
+  `STANDARD` gesetzt und `CAPTURE_FAILED` gemeldet; die Meldung nennt den
+  Standardmodus, und der nächste Start nimmt den Standardpfad.
+
+**Belege.** Neu `CameraFailureTest` (6: Einordnung aller Signaturen, App-Bridge
+vs. RootEncoder, Meldungszuordnung), `StreamingEngineDeviceFallbackTest` (6:
+einmaliger 720p30/H.264-Fallback, `Create capture session failed`, Budget und
+Fehlermeldung nach zweitem Defekt, kein Retry bei `Open camera … failed`,
+sauberer Stopp bei Live-Trennung, frisches Budget pro Nutzerstart);
+`StreamingEngineIdleCameraErrorTest` (+3: `DEVICE_FALLBACK`, `DEVICE_FAILED`
+nach Budget/Open/Disconnect), `StreamingEngineCaptureFailureTest` (+1:
+Standardpfad nach #497). Volle Suite `:feature-streaming:testDebugUnitTest`:
+1097 Tests, 0 fehlgeschlagen, 1 übersprungen. **Mutationsproben (18.12.2026):**
+M1 Open-Fehler in den Fallback-Zweig → `an open failure uses the device message
+without a profile retry` rot; M2 Fallback-Budget entfernt → zweiter Defekt und
+frischer Start rot (2); M3 Session-Meldung auf `busy` → Meldungstest rot; M4
+Standardmodus nach #497 nicht gesetzt → nächster Start rot; alle Dateien per
+sha256 identisch restauriert. I18n-Guard (`check_i18n.sh`) grün, alle neuen
+Strings in de/en/fr/ru.
+
+**Grenze.** Kein Gerätetest: Die Quellgeräte (2201117SY, V2454A, SM-S942B)
+liegen nicht am Rechner; belegt ist der Ablauf über die Kamera-/RootEncoder-
+Grenze in Unit-Tests, nicht auf einem echten Camera2-HAL. Ein Kameraausfall im
+laufenden Stream wird bewusst mit klarer Meldung beendet und nicht automatisch
+neu gestartet (kein stiller Bildausfall). Die Sentry-Gruppen und Issues bleiben
+nach §5.2 offen; englische Kommentare an #497/#500/#499/#350/#336/#412 nennen
+diesen Stand.
 
 ## 6. Sicherheit
 

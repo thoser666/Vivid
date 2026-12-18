@@ -11,7 +11,6 @@ import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.request.contentType
-import io.ktor.server.request.path
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.header
 import io.ktor.server.response.respondText
@@ -29,6 +28,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
+import timber.log.Timber
 import java.net.ServerSocket
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -262,10 +262,98 @@ class WHIPClientTest {
     fun `publish on a dead endpoint fails tolerant with network reason`() = runTest {
         val deadPort = ServerSocket(0).use { it.localPort }
         val client = newClient()
-        val resource = client.publish("http://127.0.0.1:$deadPort/mystream/whip", offerSdp)
+        val logs = mutableListOf<Pair<Int, String>>()
+        val tree = object : Timber.Tree() {
+            override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+                logs += priority to message
+            }
+        }
+
+        Timber.plant(tree)
+        val resource = try {
+            client.publish("http://127.0.0.1:$deadPort/mystream/whip", offerSdp)
+        } finally {
+            Timber.uproot(tree)
+        }
+
         assertNull(resource)
         val state = client.state.value
         assertTrue(state is WHIPState.Failed && state.reason == WHIPFailure.NETWORK)
+        assertTrue(
+            logs.any {
+                it.first == android.util.Log.WARN && it.second.startsWith("WHIP publish failed")
+            },
+            "ein Netzwerkfehler beim Publish ist ein erwarteter Betriebszustand (Timber.w): $logs",
+        )
+        assertTrue(logs.none { it.first >= android.util.Log.ERROR }, "kein Sentry-Event: $logs")
+    }
+
+    @Test
+    fun `patch on a dead endpoint logs a warning instead of an error`() = runTest {
+        val deadPort = ServerSocket(0).use { it.localPort }
+        val client = newClient()
+        val resource = WHIPResource("http://127.0.0.1:$deadPort/mystream/whip/s", "etag-1", "")
+        val logs = mutableListOf<Pair<Int, String>>()
+        val tree = object : Timber.Tree() {
+            override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+                logs += priority to message
+            }
+        }
+
+        Timber.plant(tree)
+        val ok = try {
+            client.patchCandidates(resource, "a=ice-ufrag:x\r\n")
+        } finally {
+            Timber.uproot(tree)
+        }
+
+        assertFalse(ok)
+        assertTrue(
+            logs.any {
+                it.first == android.util.Log.WARN && it.second.startsWith("WHIP PATCH failed")
+            },
+            "ein Netzwerkfehler beim PATCH ist ein erwarteter Betriebszustand (Timber.w): $logs",
+        )
+        assertTrue(logs.none { it.first >= android.util.Log.ERROR }, "kein Sentry-Event: $logs")
+    }
+
+    @Test
+    fun `delete after server shutdown logs a warning instead of an error`() = runTest {
+        startServer {
+            post("/mystream/whip") {
+                call.response.header(HttpHeaders.Location, "/mystream/whip/s1")
+                call.respondText(answerSdp, applicationSdp, HttpStatusCode.Created)
+            }
+        }
+        val client = newClient()
+        assertNotNull(client.publish(endpoint(), offerSdp))
+        server?.stop(gracePeriodMillis = 100, timeoutMillis = 1_000)
+        server = null
+        val deadline = System.currentTimeMillis() + 3_000L
+        while (canConnectNow(port) && System.currentTimeMillis() < deadline) Thread.sleep(25)
+
+        val logs = mutableListOf<Pair<Int, String>>()
+        val tree = object : Timber.Tree() {
+            override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+                logs += priority to message
+            }
+        }
+
+        Timber.plant(tree)
+        val ok = try {
+            client.terminate()
+        } finally {
+            Timber.uproot(tree)
+        }
+
+        assertFalse(ok)
+        assertTrue(
+            logs.any {
+                it.first == android.util.Log.WARN && it.second.startsWith("WHIP DELETE failed")
+            },
+            "ein Netzwerkfehler beim DELETE ist ein erwarteter Betriebszustand (Timber.w): $logs",
+        )
+        assertTrue(logs.none { it.first >= android.util.Log.ERROR }, "kein Sentry-Event: $logs")
     }
 
     @Test

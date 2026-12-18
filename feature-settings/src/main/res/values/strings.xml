@@ -380,6 +380,8 @@
     <string name="camera_mode_fallback_preparation">60-FPS-Vorbereitung fehlgeschlagen. Standardmodus wird verwendet.</string>
     <string name="camera_mode_capture_failed">Experimentelle Kamera ausgefallen. Aufnahme und Stream gestoppt.</string>
     <string name="camera_mode_recording_failed">Aufnahme konnte nicht gestartet werden.</string>
+    <string name="camera_device_fallback">Kamera-Konfiguration fehlgeschlagen. Kamera wird mit Standardprofil (720p, 30 FPS) neu gestartet.</string>
+    <string name="camera_device_failed">Kamera nicht verfügbar. Prüfe, ob eine andere App die Kamera belegt.</string>
     <string name="camera_mode_preparing">60-FPS-Kamera wird vorbereitet…</string>
     <string name="stream_create">Stream erstellen</string>
     <string name="stream_choose_type">Stream-Typ auswählen</string>

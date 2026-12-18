@@ -381,6 +381,8 @@
     <string name="camera_mode_fallback_preparation">Échec de préparation à 60 FPS. Mode standard utilisé.</string>
     <string name="camera_mode_capture_failed">Caméra expérimentale en panne. Enregistrement et diffusion arrêtés.</string>
     <string name="camera_mode_recording_failed">Impossible de démarrer l’enregistrement.</string>
+    <string name="camera_device_fallback">Échec de la configuration de la caméra. Redémarrage avec le profil standard (720p, 30 FPS).</string>
+    <string name="camera_device_failed">Caméra indisponible. Vérifiez si une autre application utilise la caméra.</string>
     <string name="camera_mode_preparing">Préparation de la caméra à 60 FPS…</string>
     <string name="stream_create">Créer un stream</string>
     <string name="stream_choose_type">Choisir le type de stream</string>

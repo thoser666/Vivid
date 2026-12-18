@@ -19,7 +19,9 @@ for marker in \
   'guava' \
   '33.7.2-jre' \
   'resolutionStrategy.force("com.sun.xml.fastinfoset:FastInfoset:2.1.2")' \
-  'CVE-2026-148633'; do
+  'CVE-2026-148633' \
+  'org.glassfish.jaxb:jaxb-runtime:4.0.9' \
+  'CVE-2026-12603'; do
   grep -Fq "$marker" "$file" || fail "Constraint fehlt: $marker"
 done
 echo "✅ [dependency-security-test] Sicherheitsconstraints vollständig."
@@ -50,12 +52,22 @@ for marker in \
 done
 echo "✅ [dependency-security-test] Buildscript-Classpath-Pins (BC 1.86, FreeMarker 2.3.35, Guava 33.7.2-jre) block-scharf verankert."
 
-# FastInfoset-Pin: nur im Lint-Classpath. Im allprojects-Block würde er jede
-# Konfiguration auf die AGP-fremde 2.x-Linie heben — das war der erste Entwurf.
+# FastInfoset- und JAXB-Runtime-Pin: nur im Lint-Classpath. Im allprojects-Block
+# würden sie jede Konfiguration auf eine AGP-fremde Linie heben.
 allprojects_block=$(awk '/^allprojects \{/,/^\}/' "$file")
 [ -n "$allprojects_block" ] || fail "allprojects-Block fehlt in $file"
 grep -Fqi 'fastinfoset' <<<"$allprojects_block" && \
   fail "FastInfoset-Pin steht im allprojects-Block — er greift damit in jeder Konfiguration"
+grep -Fqi 'jaxb-runtime' <<<"$allprojects_block" && \
+  fail "JAXB-Runtime-Pin steht im allprojects-Block — er greift damit in jeder Konfiguration"
 grep -Fq 'if (name == "androidLintTool")' "$file" || \
-  fail "FastInfoset-Pin ohne androidLintTool-Grenze"
-echo "✅ [dependency-security-test] FastInfoset-Pin sitzt nur auf androidLintTool."
+  fail "Lint-Classpath-Pins ohne androidLintTool-Grenze"
+lint_tool_block=$(awk '/if \(name == "androidLintTool"\) \{/,/^        \}/' "$file")
+[ -n "$lint_tool_block" ] || fail "androidLintTool-Block fehlt in $file"
+for marker in \
+  'resolutionStrategy.force("com.sun.xml.fastinfoset:FastInfoset:2.1.2")' \
+  'resolutionStrategy.force("org.glassfish.jaxb:jaxb-runtime:4.0.9")'; do
+  grep -Fq "$marker" <<<"$lint_tool_block" || \
+    fail "Lint-Classpath-Pin fehlt im androidLintTool-Block: $marker"
+done
+echo "✅ [dependency-security-test] FastInfoset- und JAXB-Runtime-Pin sitzen nur auf androidLintTool."

@@ -16,7 +16,6 @@ import com.vivid.feature.streaming.source.PlayerFactory
 import com.vivid.feature.streaming.source.VideoSourceRegistry
 import io.mockk.every
 import io.mockk.mockk
-import java.io.File
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -24,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import timber.log.Timber
+import java.io.File
 
 /**
  * Fehlerpolitik der Idle-Vorschau (`docs/sentry-issues.md` §5.16, #336).
@@ -163,6 +163,10 @@ class StreamingEngineIdleCameraErrorTest {
         callbacks!!.onCameraError("Configuration failed")
 
         assertEquals(1, reopens, "das Bestandsverhalten aus #350 bleibt erhalten")
+        assertTrue(
+            errors().contains("Idle camera: Configuration failed"),
+            "die Defekt-Signatur aus #350 bleibt ein Fehler-Event: ${errors()}",
+        )
     }
 
     @Test
@@ -176,6 +180,14 @@ class StreamingEngineIdleCameraErrorTest {
             reopens,
             "ein gescheitertes Öffnen ist keine Session-Wiederholung — sonst würde jeder Fehler einen zweiten Open auslösen",
         )
+        assertTrue(
+            warnings().contains("Idle camera: Open camera 0 failed"),
+            "ein erwarteter Gerätezustand bleibt als Warnung sichtbar: ${warnings()}",
+        )
+        assertTrue(
+            errors().none { it.startsWith("Idle camera:") },
+            "ein erwarteter Gerätezustand darf kein Sentry-Event erzeugen: ${errors()}",
+        )
     }
 
     @Test
@@ -186,6 +198,51 @@ class StreamingEngineIdleCameraErrorTest {
         callbacks!!.onCameraError("Create capture session failed: CAMERA_DISCONNECTED (2)")
 
         assertEquals(1, reopens, "ein Fehlerfall darf genau einen Wiederaufbau auslösen")
+        assertEquals(
+            CameraModeNotice.DEVICE_FAILED,
+            streamingEngine.cameraModeStatus.value.notice,
+            "nach dem verbrauchten Budget nennt die Vorschau den Gerätefehler klar",
+        )
+    }
+
+    @Test
+    fun `an idle session failure announces the device fallback`() {
+        openPreview()
+
+        callbacks!!.onCameraError("Configuration failed")
+
+        assertEquals(1, reopens)
+        assertEquals(
+            CameraModeNotice.DEVICE_FALLBACK,
+            streamingEngine.cameraModeStatus.value.notice,
+            "der einmalige Wiederaufbau ist der Geräte-Fallback der Vorschau",
+        )
+    }
+
+    @Test
+    fun `an idle open failure announces the unavailable camera without a reopen`() {
+        openPreview()
+
+        callbacks!!.onCameraError("Open camera 0 failed")
+
+        assertEquals(0, reopens)
+        assertEquals(
+            CameraModeNotice.DEVICE_FAILED,
+            streamingEngine.cameraModeStatus.value.notice,
+        )
+    }
+
+    @Test
+    fun `an idle disconnect announces the unavailable camera without a reopen`() {
+        openPreview()
+
+        callbacks!!.onCameraDisconnected()
+
+        assertEquals(0, reopens)
+        assertEquals(
+            CameraModeNotice.DEVICE_FAILED,
+            streamingEngine.cameraModeStatus.value.notice,
+        )
     }
 
     @Test
@@ -202,8 +259,12 @@ class StreamingEngineIdleCameraErrorTest {
             "die Trennung trägt denselben Kontext wie ein Fehler: ${warnings()}",
         )
         assertTrue(
-            errors().contains("Idle camera: disconnected"),
-            "ohne diese Zeile bleibt eine Trennung in Sentry unsichtbar: ${errors()}",
+            warnings().contains("Idle camera: disconnected"),
+            "eine Trennung ist ein erwarteter Gerätezustand und bleibt als Warnung sichtbar: ${warnings()}",
+        )
+        assertTrue(
+            errors().none { it.startsWith("Idle camera:") },
+            "eine Trennung darf kein Sentry-Event erzeugen: ${errors()}",
         )
     }
 

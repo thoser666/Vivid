@@ -16,6 +16,7 @@ import com.vivid.feature.streaming.source.VideoSourceKind
 object StreamingServiceSupport {
 
     const val CHANNEL_ID = "vivid_streaming"
+
     @StringRes
     val CHANNEL_NAME_RES: Int = R.string.notif_channel_name
     const val NOTIFICATION_ID = 1001
@@ -29,6 +30,19 @@ object StreamingServiceSupport {
 
     /** Stream-Ziele (RTMP-URLs) als ArrayList<String> — Multi-Streaming. */
     const val EXTRA_STREAM_URLS = "com.vivid.extra.STREAM_URLS"
+
+    /**
+     * True, wenn diese Action über `startForegroundService()` ankommt und damit
+     * die 5-Sekunden-Frist von Android auslöst.
+     *
+     * Nur [StreamingService.start] und [grantSceneProjection] nutzen diesen
+     * Startweg; [ACTION_STOP_STREAM] kommt über `startService()` und darf keinen
+     * Foreground-Zustand aufbauen. Der Vertrag ist bewusst hier geprüft (pur,
+     * ohne Android), damit die Zuordnung testbar bleibt und ein neuer Action-Wert
+     * nicht still ohne Foreground-Start durchrutscht (#493).
+     */
+    fun requiresForegroundStart(action: String?): Boolean =
+        action == ACTION_START_STREAM || action == ACTION_GRANT_SCENE_PROJECTION
 
     /** Titel-Ressource der persistenten Notification, abhängig vom Engine-Status. */
     @StringRes
@@ -99,6 +113,7 @@ object StreamingServiceSupport {
             onFailure()
             false
         }
+
     /**
      * True, wenn der Streaming-Service den FGS-Typ `mediaProjection` anmelden muss.
      *

@@ -78,6 +78,16 @@ Details stehen in den am Ende verlinkten Repo-Dokus.
   nicht auflösen (genau das Bild aus #443). **Mit Token** hängt
   `uploadSentryProguardMappings<Variante>` am Release-Build; die Datei liegt
   als `app/build/outputs/mapping/<variante>/mapping.txt` bereit.
+- **Nachweis am Artefakt (18.12.2026):** Der Upload landet in Sentry als
+  ProGuard-**Debug-Datei** (`/files/dsyms/`, `symbolType=proguard`), verknüpft
+  über die UUID in `assets/sentry-debug-meta.properties` des APKs — nicht als
+  Release-Attachment (`/releases/<version>/files/` bleibt `[]`). Nightly
+  `nightly-20261217-123221`: APK-UUID `1d14b5bd-dc22-382a-a54c-c69a60956227` =
+  Sentry-Datei `1301185021`, Größe `104878447` = `mapping.txt`-Asset; Beta
+  `v0.5.51-beta`: UUID `1b659f62-…` vorhanden. Ein `skipping upload.` im Log
+  stammt nur aus dem Play-`dry_run`-Selbsttest; der Auslieferungsjob
+  `Publish GitHub Release` führte
+  `uploadSentryProguardMappingsStandardRelease` aus.
 
 ### 🔁 Watchdog (Crash → GitHub-Issue)
 

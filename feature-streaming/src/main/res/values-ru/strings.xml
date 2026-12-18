@@ -20,6 +20,10 @@
     <!-- Причины сбоя движка (StreamingState.Failed.reasonRes) -->
     <string name="streaming_error_encoder_preparation">Не удалось подготовить аудио/видео</string>
     <string name="streaming_error_camera_unavailable">Нет камеры для выбранного направления</string>
+    <string name="streaming_error_camera_configuration">Не удалось настроить камеру на этом устройстве. Проверьте, не использует ли камеру другое приложение, и запустите трансляцию заново.</string>
+    <string name="streaming_error_camera_busy">Камера сейчас недоступна. Закройте другие приложения камеры и запустите трансляцию заново.</string>
+    <string name="streaming_error_camera_disconnected">Камера была отключена или недоступна. Проверьте другие приложения камеры и запустите трансляцию заново.</string>
+    <string name="streaming_error_camera_failed">Ошибка камеры. Закройте другие приложения камеры и запустите трансляцию заново.</string>
     <string name="streaming_error_screen_capture_consent">Захват экрана не разрешён — запустите трансляцию заново и подтвердите в системном диалоге</string>
     <string name="streaming_error_service_start">Не удалось запустить службу трансляции</string>
     <string name="streaming_error_unknown">Неизвестная ошибка</string>
@@ -239,7 +243,9 @@
     <string name="camera_mode_measured_fps">Измеренный FPS: %1$d</string>
     <string name="camera_mode_fallback_unsupported">Захват 60 FPS не поддерживается. Используется стандартный режим.</string>
     <string name="camera_mode_fallback_preparation">Не удалось подготовить захват 60 FPS. Используется стандартный режим.</string>
-    <string name="camera_mode_capture_failed">Ошибка экспериментального захвата. Запись и трансляция остановлены.</string>
+    <string name="camera_mode_capture_failed">Сбой экспериментальной камеры 60 FPS. Запись и трансляция остановлены; используется стандартный режим.</string>
+    <string name="camera_device_fallback">Не удалось настроить камеру. Перезапуск с профилем по умолчанию (720p, 30 FPS).</string>
+    <string name="camera_device_failed">Камера недоступна. Проверьте, не использует ли её другое приложение.</string>
     <string name="camera_mode_recording_failed">Не удалось начать запись.</string>
     <string name="camera_mode_preparing">Подготовка камеры 60 FPS…</string>
     <string name="streaming_mode_fps">%1$d FPS</string>

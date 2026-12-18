@@ -112,7 +112,7 @@ class WHIPClient @Inject constructor(
             if (t is CancellationException) throw t
             if (generation.get() == gen) {
                 _state.value = WHIPState.Failed(WHIPFailure.NETWORK, t.message?.take(MAX_DETAIL))
-                Timber.e(t, "WHIP publish failed")
+                Timber.w(t, "WHIP publish failed")
             }
             return null
         }
@@ -150,7 +150,7 @@ class WHIPClient @Inject constructor(
             if (t is CancellationException) throw t
             if (generation.get() == gen) {
                 _state.value = WHIPState.Failed(WHIPFailure.NETWORK, t.message?.take(MAX_DETAIL))
-                Timber.e(t, "WHIP PATCH failed")
+                Timber.w(t, "WHIP PATCH failed")
             }
             false
         }
@@ -176,7 +176,7 @@ class WHIPClient @Inject constructor(
             response.status == HttpStatusCode.OK || response.status == HttpStatusCode.NotFound
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
-            if (generation.get() == gen) Timber.e(t, "WHIP DELETE failed")
+            if (generation.get() == gen) Timber.w(t, "WHIP DELETE failed")
             false
         }
         if (generation.get() == gen) _state.value = WHIPState.Closed

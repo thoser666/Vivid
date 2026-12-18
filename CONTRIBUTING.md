@@ -54,11 +54,12 @@ documented in the [suppressions register](docs/security-suppressions.md) with a 
 ```bash
 bash scripts/pre-push.sh                 # tests + lint + all guards
 bash scripts/pre-push.sh --dry-run       # show what would run
+bash scripts/pre-push.sh --quick         # all offline guards, without Gradle and emulator checks
 PRE_PUSH_SKIP_LINT=1 bash scripts/pre-push.sh   # skip lint (faster iteration)
 PRE_PUSH_RELEASE=1 bash scripts/pre-push.sh     # additionally build release (R8/ProGuard)
 ```
 
-The gate runs: unit tests for all modules, Lint (`warningsAsErrors`), secret guard, i18n guard, markdown anchor check, PARITY log check, workflow security tests, pip pinning check, release-safety checks. Install it as a Git hook once with:
+The gate runs: unit tests for all modules, Lint (`warningsAsErrors`), secret guard, i18n guard, markdown anchor check, PARITY log check, workflow security tests, pip pinning check, release-safety checks. `--quick` runs all offline guards and self-tests but skips everything that needs Gradle (unit tests, Lint, release builds, the two Gradle probe guards) and the emulator self-tests. Install it as a Git hook once with:
 
 ```bash
 bash scripts/install-git-hooks.sh
@@ -195,7 +196,8 @@ GitHub unterdrückt `pull_request`-Workflows auf PRs, deren Branch mit `GITHUB_T
 2. **REST statt `gh pr create`.** `gh pr create` nutzt die GraphQL-Mutation `createPullRequest`, die von Fine-grained PATs auch mit korrekter Permission häufig abgelehnt wird. Alle Bot-Workflows erstellen PRs deshalb per REST: `gh api repos/${{ github.repository }}/pulls -f title=… -f head=… -f base=… -F body=…` (deploy-fdroid.yml, automation-changelog.yml, automation-pypi-drift.yml, automation-parity-repoint.yml, Changelog-Mirror in release-pipeline.yml). Guard im Selbsttest (T7/T8).
 3. **Vollautomatik-Kette (verifiziert):** Branch-Push per PAT → REST-PR-Create → Pflicht-Checks (Build & Test, Secret Guard) laufen automatisch → Merge per `--admin` (Review-Pflicht umgangen). Belege: PRs #146–#150 an einem Tag. Der PyPI-Drift-Wächter vollendet die Kette vollautomatisch: Nach grünen Pflicht-Checks merged er den PR selbst (REST-Squash mit Admin-Override — `enforce_admins` ist `false`, die 1-Review-Pflicht kann ein Bot-PR nie selbst erfüllen; fail-soft: roter Check oder Timeout lässt den PR offen). Regressionstest: W12 in `scripts/test_pypi_drift_workflow.sh`. Auch die drei Changelog-Mirror-Workflows (automation-changelog.yml, release-pipeline.yml, distribution-stable.yml) wickeln ihre Bot-PRs inzwischen vollautomatisch ab: Nach dem REST-PR-Create pollen sie die Pflicht-Checks und mergen den PR selbst (REST-Squash mit Admin-Override; fail-soft — roter Check oder 30-min-Timeout lässt den PR offen). Regressionstest: T13 in `scripts/test_bot_pr_credentials.sh`.
 4. **Orphan-Rollback:** Scheitert der PR-Create (Permission, Netz), bleibt der bereits gepushte Bot-Branch sonst als Orphan zurück (Vorfall: 3 Orphan-Branches aus den 403-Runs, jeweils manuell per API geräumt). Alle Bot-Workflows löschen den Branch deshalb automatisch (`gh api -X DELETE …/git/refs/heads/$BRANCH`), bevor sie mit `::error::` abbrechen (zentrale Liste: `BOT_PR_FILES` in `scripts/test_bot_pr_credentials.sh`). Guard: Selbsttest T9.
-5. **Rebase-Härtung (Changelog-Mirror):** Läuft zwischen Mirror-Start und PR-Create ein Merge auf develop (v. a. ein anderer Changelog-Bot-PR), wird der neue PR `CONFLICTING` — beide ändern dieselben CHANGELOG-Zeilen (Vorfall #149, gelöst durch: schließen → Mirror neu triggern → frischer PR). Beide Mirror-Workflows (automation-changelog.yml, release-pipeline.yml) holen nach dem Commit `origin/develop` frisch, prüfen per `git merge-base --is-ancestor HEAD~1 origin/develop` und rebasen bei Bedarf. Bei einem Rebase-Konflikt wird der Commit verworfen und der CHANGELOG **auf dem neuen develop neu generiert** (`scripts/update_changelog.sh` ist idempotent und liest Releases frisch von der API) — ein Konflikt-PR kann so nicht mehr entstehen. Guard: Selbsttest T10.
+5. **Rebase-Härtung (Changelog-Mirror):** Läuft zwischen Mirror-Start und PR-Create ein Merge auf develop (v. a. ein anderer Changelog-Bot-PR), wird der neue PR `CONFLICTING` — beide ändern dieselben CHANGELOG-Zeilen (Vorfall #149, gelöst durch: schließen → Mirror neu triggern → frischer PR). Die drei Mirror-Workflows (automation-changelog.yml, release-pipeline.yml, distribution-stable.yml) holen nach dem Commit `origin/develop` frisch, prüfen per `git merge-base --is-ancestor HEAD~1 origin/develop` und rebasen bei Bedarf. Bei einem Rebase-Konflikt wird der Commit verworfen und der CHANGELOG **auf dem neuen develop neu generiert** (`scripts/update_changelog.sh` ist idempotent und liest Releases frisch von der API) — ein Konflikt-PR kann so nicht mehr entstehen. Guard: Selbsttest T10.
+6. **Changelog-PR wiederverwenden (Changelog-Mirror):** Existiert schon ein offener PR mit Branch-Präfix `chore/changelog`, bauen alle drei Mirrors dessen Branch auf `origin/develop` neu auf, erzeugen den CHANGELOG mit dem Generator neu und pushen per `--force-with-lease` auf denselben Branch — derselbe PR (Nummer, Thread, Check-Historie) bleibt erhalten; fügt er nichts hinzu, gibt es keinen `.pr_number` und keinen Merge. Der Reuse-Pfad lebte bis 15.12.2026 nur in automation-changelog.yml; die Inline-Kopien in release-pipeline.yml und distribution-stable.yml legten pro Nightly einen neuen Zeitstempel-PR an. Daraus lagen die Duplikate #496, #518, #524, #534, #542 und #550 offen (am 15.12.2026 geschlossen, Branches gelöscht, ein konsolidierter PR mit allen fehlenden Nightlies erstellt). Guard: `scripts/test_changelog_automation_workflow.sh` prüft Struktur, Verhalten (S1–S3) und Mutationen (M1/M2) für alle drei Workflows.
 
 Historischer Hand-Fix, falls beide Automatik-Ebenen fallen: leeren Trigger-Commit auf den Bot-PR-Branch pushen (feuert `synchronize` → volle Check-Suite).
 
@@ -209,18 +211,21 @@ Das erledigt jetzt `.github/workflows/automation-parity-repoint.yml` bei jedem P
 2. Umgeschrieben wird nur die **Commit-Zelle** — im Log und in der Zuordnungstabelle. Die 40-Zeichen-Hashes in der Beleg-Spalte sind Nachweise und bleiben.
 3. Bei Änderung entsteht ein Bot-PR (Haus-Muster: AUTOMATION_TOKEN, REST-Create, Orphan-Rollback, Pflicht-Check-Polling, REST-Squash mit Admin-Override). Der Repoint-PR fügt **keine** Log-Zeile hinzu — der Folge-Lauf findet keine Waisen und endet vor dem PR-Schritt, also keine Kette.
 
-Grenzen: Der Lauf braucht die volle Historie (`fetch-depth: 0`) und das Objekt der Waise im Repo. Fehlt es (Branch gelöscht und `gc`), bleibt die Zeile stehen und wird gemeldet — geraten wird nicht. Selbsttest: `scripts/test_repoint_parity_log.sh` (Sandbox-Repos S1–S8, Mutationen M1/M2; Pre-Push-Gate + CI). Von Hand nachziehen: `bash scripts/repoint_parity_log.sh --dry-run` zeigt, was passieren würde.
+Grenzen: Der Lauf braucht die volle Historie (`fetch-depth: 0`) und das Objekt der Waise im Repo. Fehlt es (Branch gelöscht und `gc`), bleibt die Zeile stehen und wird gemeldet — geraten wird nicht. Selbsttest: `scripts/test_repoint_parity_log.sh` (Sandbox-Repos S1–S11, Mutationen M1/M2; Pre-Push-Gate + CI). Von Hand nachziehen: `bash scripts/repoint_parity_log.sh --dry-run` zeigt, was passieren würde.
+
+Die Repoint-Automatik ist Eigenarbeit; externe Beiträge werden über [CONTRIBUTORS.md](CONTRIBUTORS.md) geführt.
 
 ### Pre-Push-Gate (CI lokal ausführen)
 
 ```bash
 bash scripts/pre-push.sh                 # Tests + Lint + alle Guards
 bash scripts/pre-push.sh --dry-run       # zeigt nur, was laufen würde
+bash scripts/pre-push.sh --quick         # alle Offline-Guards, ohne Gradle und Emulator
 PRE_PUSH_SKIP_LINT=1 bash scripts/pre-push.sh   # Lint überspringen (schneller iterieren)
 PRE_PUSH_RELEASE=1 bash scripts/pre-push.sh     # zusätzlich Release-Build (R8/ProGuard)
 ```
 
-Das Gate läuft: Unit-Tests aller Module, Lint (`warningsAsErrors`), Secret-Guard, I18n-Guard, Markdown-Anker-Check, PARITY-Log-Check, Workflow-Security-Tests, pip-Pinning-Check, Release-Safety-Checks. Einmalig als Git-Hook installieren:
+Das Gate läuft: Unit-Tests aller Module, Lint (`warningsAsErrors`), Secret-Guard, I18n-Guard, Markdown-Anker-Check, PARITY-Log-Check, Workflow-Security-Tests, pip-Pinning-Check, Release-Safety-Checks. `--quick` führt alle Offline-Guards und -Selbsttests aus, überspringt aber alles, was Gradle braucht (Unit-Tests, Lint, Release-Builds, die beiden Gradle-Probe-Guards) und die Emulator-Selbsttests. Einmalig als Git-Hook installieren:
 
 ```bash
 bash scripts/install-git-hooks.sh

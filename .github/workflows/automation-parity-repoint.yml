@@ -84,6 +84,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.AUTOMATION_TOKEN || secrets.GITHUB_TOKEN }}
           HAS_AUTOMATION_TOKEN: ${{ secrets.AUTOMATION_TOKEN != '' }}
+          # Env gilt je Step, nicht global: ohne diese Zeile brach der Step mit
+          # „REPORT: unbound variable“ ab (Run 49088182004).
+          REPORT: ${{ runner.temp }}/parity-repoint-report.txt
         run: |
           set -euo pipefail
           if [ "$HAS_AUTOMATION_TOKEN" != "true" ]; then

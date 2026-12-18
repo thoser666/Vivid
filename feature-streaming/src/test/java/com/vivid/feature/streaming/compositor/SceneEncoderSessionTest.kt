@@ -1,22 +1,24 @@
 package com.vivid.feature.streaming.compositor
 
-import com.pedro.library.base.recording.RecordController
-import com.pedro.library.multiple.MultiStream
-import com.pedro.library.multiple.MultiType
-import com.pedro.library.view.GlStreamInterface
-import com.vivid.core.data.*
-import com.vivid.feature.streaming.compositor.encoding.SceneEncoderSession
-import com.vivid.feature.streaming.compositor.audio.SceneAudioInput
 import com.pedro.encoder.Frame
 import com.pedro.encoder.input.audio.GetMicrophoneData
 import com.pedro.encoder.input.sources.audio.AudioSource
+import com.pedro.library.base.recording.RecordController
+import com.pedro.library.multiple.MultiStream
+import com.pedro.library.multiple.MultiType
+import com.pedro.library.view.ForceRenderer
+import com.pedro.library.view.GlStreamInterface
+import com.vivid.core.data.*
+import com.vivid.feature.streaming.compositor.audio.SceneAudioInput
 import com.vivid.feature.streaming.compositor.audio.SceneAudioInputKind
 import com.vivid.feature.streaming.compositor.audio.SceneAudioRouterSource
+import com.vivid.feature.streaming.compositor.encoding.SceneEncoderSession
 import io.mockk.*
-import java.io.File
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.io.File
+import java.util.concurrent.RejectedExecutionException
 
 class SceneEncoderSessionTest {
     @TempDir lateinit var directory: File
@@ -55,10 +57,55 @@ class SceneEncoderSessionTest {
 
     @Test fun `explicit frame rate controls native pacing independently of the preset name`() {
         val session = SceneEncoderSession(stream, 2)
+        val driver = mockk<ForceRenderer>(relaxed = true)
+        val tick = slot<() -> Unit>()
+        every { driver.start(capture(tick)) } just Runs
+        session.frameClock = SceneRenderClock(driver)
         val config = ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.FHD60, false, fps = 30)
         assertTrue(session.prepare(config))
-        verify { gl.setForceRender(true, 30) }
+        every { gl.isRunning } returns true
+        verify { driver.setEnabled(true, 30) }
         verify { stream.prepareVideo(1920, 1080, any(), 30, any(), any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { gl.setForceRender(any(), any()) }
+        tick.captured()
+        verify { gl.onFrameAvailable(null) }
+    }
+
+    @Test fun `scene preview keeps library force render off and absorbs a stopped GL executor`() {
+        val session = SceneEncoderSession(stream, 2)
+        val driver = mockk<ForceRenderer>(relaxed = true)
+        val tick = slot<() -> Unit>()
+        every { driver.start(capture(tick)) } just Runs
+        session.frameClock = SceneRenderClock(driver)
+        every { gl.isRunning } returns true
+        val surface = mockk<android.view.Surface>(relaxed = true)
+        session.startPreview(surface, 640, 360)
+        verify { driver.setEnabled(true, 30) }
+        verify(exactly = 0) { gl.setForceRender(any(), any()) }
+        every { gl.onFrameAvailable(null) } throws RejectedExecutionException("GL stopped")
+        tick.captured()
+        every { gl.onFrameAvailable(null) } just Runs
+        tick.captured()
+        verify(exactly = 2) { gl.onFrameAvailable(null) }
+        verify(exactly = 0) { driver.frameAvailable() }
+    }
+
+    @Test fun `closing scene output stops the frame clock before GL teardown`() {
+        val session = SceneEncoderSession(stream, 2)
+        val driver = mockk<ForceRenderer>(relaxed = true)
+        val tick = slot<() -> Unit>()
+        val events = mutableListOf<String>()
+        every { driver.start(capture(tick)) } just Runs
+        every { driver.stop() } answers { events.add("clock-stop") }
+        session.frameClock = SceneRenderClock(driver)
+        every { gl.stop() } answers { events.add("gl-stop") }
+        assertTrue(session.prepare(ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.HD30, false)))
+        every { gl.isRunning } returns true
+        events.clear()
+        session.close()
+        assertEquals(listOf("clock-stop", "gl-stop"), events.filter { it.endsWith("-stop") })
+        tick.captured()
+        verify(exactly = 0) { gl.onFrameAvailable(any()) }
     }
 
     @Test fun `targets and recording share one preparation and last disconnect preserves recording`() {
@@ -111,9 +158,15 @@ class SceneEncoderSessionTest {
         session.startTarget(0, SCENE_RTMP_ONE_LIVE)
         every { audio.select(match { it.key == SceneAudioInputKind.DISABLED }, any()) } throws IllegalStateException("Audio shutdown failed")
         assertThrows(IllegalStateException::class.java) { session.stopTarget(0) }
-        verify { stream.stopStream(MultiType.RTMP, 0); stream.stopStream() }
+        verify {
+            stream.stopStream(MultiType.RTMP, 0)
+            stream.stopStream()
+        }
         session.close()
-        verify { stream.release(); audio.release() }
+        verify {
+            stream.release()
+            audio.release()
+        }
     }
 
     @Test fun `failed preparation cannot start output and hardware video is required`() {
@@ -121,8 +174,12 @@ class SceneEncoderSessionTest {
         every { stream.prepareVideo(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns false
         assertFalse(session.prepare(ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.HD30, false)))
         assertThrows(IllegalStateException::class.java) { session.startTarget(0, SCENE_RTMP_ONE_LIVE) }
-        verify { stream.forceCodecType(com.pedro.encoder.utils.CodecUtil.CodecType.HARDWARE,
-            com.pedro.encoder.utils.CodecUtil.CodecType.FIRST_COMPATIBLE_FOUND) }
+        verify {
+            stream.forceCodecType(
+                com.pedro.encoder.utils.CodecUtil.CodecType.HARDWARE,
+                com.pedro.encoder.utils.CodecUtil.CodecType.FIRST_COMPATIBLE_FOUND,
+            )
+        }
         verify(exactly = 0) { stream.startStream(any(), any(), any()) }
     }
 
@@ -137,6 +194,7 @@ class SceneEncoderSessionTest {
         session.close()
         assertThrows(IllegalStateException::class.java) { session.startTarget(0, SCENE_RTMP_ONE_LIVE) }
     }
+
     @Test fun `idle preview needs no encoder preparation and close releases its GL surface`() {
         val session = SceneEncoderSession(stream, 2)
         val surface = mockk<android.view.Surface>(relaxed = true)
@@ -145,7 +203,11 @@ class SceneEncoderSessionTest {
         verify(exactly = 0) { stream.prepareVideo(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
         every { gl.isRunning } returns true
         session.close()
-        verify { gl.deAttachPreview(); gl.stop(); stream.release() }
+        verify {
+            gl.deAttachPreview()
+            gl.stop()
+            stream.release()
+        }
         assertThrows(IllegalStateException::class.java) { session.startPreview(surface, 640, 360) }
     }
 
@@ -166,16 +228,20 @@ class SceneEncoderSessionTest {
         assertTrue(audio.init(32_000, true, false, false))
         val receiver = object : GetMicrophoneData { override fun inputPCMData(frame: Frame) = Unit }
         every { stream.startStream(any(), any(), any()) } answers { audio.start(receiver) }
-        val first = FileInput(); val second = FileInput()
+        val first = FileInput()
+        val second = FileInput()
         session.setAudioInput(SceneAudioInput("first-file") { first })
         session.startTarget(0, SCENE_RTMP_ONE_LIVE)
         session.startTarget(1, "rtmp://two/live")
         assertTrue(session.startRecording(File(directory, "files.mp4"), true))
         assertEquals(1, first.starts)
         session.setAudioInput(SceneAudioInput("second-file") { second })
-        assertEquals(1, first.releases); assertEquals(1, second.starts)
-        assertEquals(32_000, second.sampleRate); assertTrue(second.isStereo)
-        session.stopTarget(0); session.stopTarget(1)
+        assertEquals(1, first.releases)
+        assertEquals(1, second.starts)
+        assertEquals(32_000, second.sampleRate)
+        assertTrue(second.isStereo)
+        session.stopTarget(0)
+        session.stopTarget(1)
         assertEquals(0, second.stops) // Recording is still consuming the selected file.
         session.stopRecording()
         assertEquals(1, second.releases)
@@ -191,9 +257,12 @@ class SceneEncoderSessionTest {
         every { stream.release() } throws IllegalStateException("Root release failed")
         every { gl.isRunning } returns true
         assertThrows(IllegalStateException::class.java) { session.close() }
-        verify { audio.release(); gl.deAttachPreview(); gl.stop() }
+        verify {
+            audio.release()
+            gl.deAttachPreview()
+            gl.stop()
+        }
     }
-
 }
 
 private const val SCENE_RTMP_ONE_LIVE = "rtmp://one/live"
