@@ -226,6 +226,8 @@ internal fun CameraModeSection(state: CameraModeUiState, onChange: (CameraMode) 
                     CameraModeNotice.PREPARATION_FAILED -> R.string.camera_mode_fallback_preparation
                     CameraModeNotice.CAPTURE_FAILED -> R.string.camera_mode_capture_failed
                     CameraModeNotice.RECORDING_FAILED -> R.string.camera_mode_recording_failed
+                    CameraModeNotice.DEVICE_FALLBACK -> R.string.camera_device_fallback
+                    CameraModeNotice.DEVICE_FAILED -> R.string.camera_device_failed
                 }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
         }

@@ -380,6 +380,8 @@
     <string name="camera_mode_fallback_preparation">60 FPS preparation failed. Using standard mode.</string>
     <string name="camera_mode_capture_failed">Experimental camera failed. Recording and stream stopped.</string>
     <string name="camera_mode_recording_failed">Recording could not start.</string>
+    <string name="camera_device_fallback">Camera configuration failed. Restarting camera with the standard profile (720p, 30 FPS).</string>
+    <string name="camera_device_failed">Camera unavailable. Check whether another app is using the camera.</string>
     <string name="camera_mode_preparing">Preparing 60 FPS camera…</string>
     <string name="stream_create">Create stream</string>
     <string name="stream_choose_type">Choose stream type</string>
