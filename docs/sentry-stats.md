@@ -371,6 +371,11 @@ bash scripts/check_release_health.sh --release v0.5.51-beta --window 24h --pilot
 bash scripts/check_release_health.sh --print-token-source
 ```
 
+Die Selbsttests prüfen zusätzlich den Ausführungsmodus **im Git-Index** (`100755`):
+Windows-Checkouts setzen das Datei-Bit unabhängig vom Index, deshalb muss beim Anlegen
+neuer Skripte `git update-index --chmod=+x <datei>` mitgepflegt werden — sonst scheitert
+H1/W1 erst auf dem Linux-CI-Runner.
+
 Fixture-Modus: `SENTRY_RELEASE_HEALTH_FIXTURE=<dir>` mit `releases.json`,
 `project.json`, `issues.json`, `sessions_<sentryrelease>_<window>.json`,
 optional `sessions_fallback_<window>.json`, `metadata_<tag>.json` und den
