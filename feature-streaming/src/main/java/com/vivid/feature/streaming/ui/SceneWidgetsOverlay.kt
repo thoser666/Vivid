@@ -2,7 +2,6 @@ package com.vivid.feature.streaming.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Color as AndroidColor
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -17,20 +16,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.layout.onSizeChanged
-import kotlin.math.roundToInt
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
-import androidx.lifecycle.HasDefaultViewModelProviderFactory
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vivid.core.data.*
 import com.vivid.feature.chat.ui.ChatOverlay
 import com.vivid.feature.chat.ui.ChatOverlayViewModel
@@ -38,15 +36,25 @@ import com.vivid.feature.widget.*
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.combine
 import javax.inject.Inject
+import kotlin.math.roundToInt
+import android.graphics.Color as AndroidColor
 
 @HiltViewModel
 class SceneWidgetsOverlayViewModel @Inject constructor(repository: SceneRepository) : ViewModel() {
-    val state = combine(repository.scenesFlow, repository.widgetsFlow, repository.activeSceneIdFlow,
-        repository.libraryInitializedFlow) { scenes, widgets, activeId, initialized ->
+    val state = combine(
+        repository.scenesFlow,
+        repository.widgetsFlow,
+        repository.activeSceneIdFlow,
+        repository.libraryInitializedFlow,
+    ) { scenes, widgets, activeId, initialized ->
         val scene = scenes.find { it.id == activeId && it.enabled }
-        SceneOverlayState(initialized, scene?.widgets.orEmpty().mapNotNull { placement ->
-            widgets.find { it.id == placement.widgetId && it.enabled && placement.enabled }?.let { placement to it }
-        }, sourceEmpty = scene?.composition == null && scene?.videoSource == SceneVideoSource.EMPTY)
+        SceneOverlayState(
+            initialized,
+            scene?.widgets.orEmpty().mapNotNull { placement ->
+                widgets.find { it.id == placement.widgetId && it.enabled && placement.enabled }?.let { placement to it }
+            },
+            sourceEmpty = scene?.composition == null && scene?.videoSource == SceneVideoSource.EMPTY,
+        )
     }
 }
 
@@ -70,21 +78,30 @@ internal fun SceneWidgetsOverlay(
         // Several subtitle placements display the same microphone transcription.
         // A single recognizer avoids competing Android recognition sessions.
         val subtitleId = state.widgets.firstOrNull { it.second.type == WidgetType.SUBTITLES }?.second?.id
-        val subtitles = if (subtitleId != null) activeWidgetViewModel<SubtitleWidgetViewModel>(subtitleId, "scene-subtitles") {
-            vm, id -> vm.useWidget(id)
-        } else null
+        val subtitles = if (subtitleId != null) {
+            activeWidgetViewModel<SubtitleWidgetViewModel>(subtitleId, "scene-subtitles") {
+                    vm, id ->
+                vm.useWidget(id)
+            }
+        } else {
+            null
+        }
         state.widgets.forEach { (placement, widget) ->
             key(widget.id) {
                 var contentSize by remember { mutableStateOf(IntSize.Zero) }
-                Box(Modifier.offset {
-                    IntOffset(((canvasWidth - contentSize.width * placement.scale).coerceAtLeast(0f) * placement.x / 100f).roundToInt(),
-                        ((canvasHeight - contentSize.height * placement.scale).coerceAtLeast(0f) * placement.y / 100f).roundToInt())
-                }.onSizeChanged { contentSize = it }
-                    .graphicsLayer {
-                        scaleX = placement.scale
-                        scaleY = placement.scale
-                        transformOrigin = TransformOrigin(0f, 0f)
-                    }) {
+                Box(
+                    Modifier.offset {
+                        IntOffset(
+                            ((canvasWidth - contentSize.width * placement.scale).coerceAtLeast(0f) * placement.x / 100f).roundToInt(),
+                            ((canvasHeight - contentSize.height * placement.scale).coerceAtLeast(0f) * placement.y / 100f).roundToInt(),
+                        )
+                    }.onSizeChanged { contentSize = it }
+                        .graphicsLayer {
+                            scaleX = placement.scale
+                            scaleY = placement.scale
+                            transformOrigin = TransformOrigin(0f, 0f)
+                        },
+                ) {
                     WidgetContent(widget, subtitles)
                 }
             }
@@ -95,7 +112,9 @@ internal fun SceneWidgetsOverlay(
 /** Each mounted widget owns its runtime; removal closes readers, recognizers and collectors. */
 @Composable
 private inline fun <reified VM : ViewModel> activeWidgetViewModel(
-    id: String?, storeKey: String? = id, crossinline select: (VM, String?) -> Unit,
+    id: String?,
+    storeKey: String? = id,
+    crossinline select: (VM, String?) -> Unit,
 ): VM {
     val parent = requireNotNull(LocalViewModelStoreOwner.current) as HasDefaultViewModelProviderFactory
     val owner = remember(id, storeKey, VM::class) {
@@ -139,10 +158,15 @@ private fun BrowserWidget(configuration: WidgetConfiguration) {
             view.settings.allowContentAccess = false
             view
         },
-        modifier = Modifier.requiredSize(with(density) { configuration.browserWidth.coerceIn(1, 4096).toDp() },
-            with(density) { configuration.browserHeight.coerceIn(1, 4096).toDp() }),
+        modifier = Modifier.requiredSize(
+            with(density) { configuration.browserWidth.coerceIn(1, 4096).toDp() },
+            with(density) { configuration.browserHeight.coerceIn(1, 4096).toDp() },
+        ),
         update = { view -> updateBrowserWidgetPage(view, url) },
-        onRelease = { it.stopLoading(); it.destroy() },
+        onRelease = {
+            it.stopLoading()
+            it.destroy()
+        },
     )
 }
 
@@ -186,9 +210,18 @@ internal class BrowserWidgetWebViewClient(private val pageUrl: String) : WebView
     }
 
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-        if (isBrowserWidgetUrl(request.url.toString())) null else WebResourceResponse(
-            "text/plain", "UTF-8", 403, "Forbidden", emptyMap(), java.io.ByteArrayInputStream(byteArrayOf()),
-        )
+        if (isBrowserWidgetUrl(request.url.toString())) {
+            null
+        } else {
+            WebResourceResponse(
+                "text/plain",
+                "UTF-8",
+                403,
+                "Forbidden",
+                emptyMap(),
+                java.io.ByteArrayInputStream(byteArrayOf()),
+            )
+        }
 
     private fun allowsNavigation(url: String): Boolean {
         if (!isBrowserWidgetUrl(url)) return false
