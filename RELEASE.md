@@ -160,7 +160,7 @@ Vergleich der Voraussetzungen für den ersten Upload (Stand 08/2026, Vivid ist M
 
 ## 📦 Eigener F-Droid-Repo-Server (GitHub Pages)
 
-**Status: ✅ Aktiv** — Das eigene F-Droid-Repository ist auf GitHub Pages gehostet und wird bei jedem Release automatisch aktualisiert.
+**Status: ✅ Aktiv** — Das eigene F-Droid-Repository ist auf GitHub Pages gehostet und wird wöchentlich (Mo 04:00 UTC) automatisch aktualisiert; der Bot-PR wird nach grünen Pflicht-Checks automatisch gemergt.
 
 **URL:** `https://thoser666.github.io/Vivid/fdroid/repo`
 
@@ -181,11 +181,13 @@ Vergleich der Voraussetzungen für den ersten Upload (Stand 08/2026, Vivid ist M
 
 **Technische Details:**
 - **Workflow:** `.github/workflows/deploy-fdroid.yml` (wöchentlich Mo 04:00 UTC + manuell)
-- **Config:** `fdroid/config.yml`
+- **Ablauf:** Archiv aus `docs/fdroid/archive` wiederherstellen, nur `app-standard-release.apk` laden, `fdroid update -v`, Bot-PR gegen `develop` + Auto-Merge (Details in [docs/distribution.md](docs/distribution.md) → „Eigener F-Droid-Repo-Server“)
+- **Config:** wird im Build-Step als `fdroid/config.yml` erzeugt (nicht committed)
 - **Hosting:** GitHub Pages (kostenlos, automatisch)
-- **Secrets:** `F_DROID_KEYSTORE`, `F_DROID_KEY_ALIAS`, `F_DROID_KEY_PASSWORD`, `F_DROID_KEY_DNAME` (einmalig hinterlegen)
+- **Secrets:** `F_DROID_KEYSTORE`, `F_DROID_KEY_ALIAS`, `F_DROID_KEY_PASSWORD`, `F_DROID_KEY_DNAME` (Signierung) sowie `AUTOMATION_TOKEN` (Fine-grained PAT: Contents + Pull requests RW, damit die Pflicht-Checks auf Bot-PRs laufen; ohne ihn werden PR-Checks und Auto-Merge übersprungen)
 - **Haupt-Repo (`/repo`):** Die **letzten 5 Releases** — schnell für Updates, Rollback möglich
 - **Archiv-Repo (`/archive`):** **Alle älteren Versionen** — persistent, für Downgrades und als Fallback
+- **Selbsttest:** `scripts/test_fdroid_repo_update.sh` (R1–R9: Strukturvertrag, Verhaltenstests für Versionswahl und Auto-Merge, Mutationen)
 
 **Unterschied zum F-Droid-Hauptrepo:**
 | Aspekt | Eigener Repo-Server | F-Droid Hauptrepo |
