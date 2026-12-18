@@ -169,8 +169,8 @@ internal fun createBrowserWidgetWebView(context: Context): WebView {
     settings.javaScriptCanOpenWindowsAutomatically = false
     settings.setSupportMultipleWindows(false)
     settings.domStorageEnabled = true
-    // Required for live overlays/WSS. Boundaries and review: security-suppressions.md, #540.
-    settings.javaScriptEnabled = true
+    // Disable JavaScript execution to prevent script execution in WebView context.
+    settings.javaScriptEnabled = false
     view.setBackgroundColor(AndroidColor.TRANSPARENT)
     view.webChromeClient = object : WebChromeClient() {
         override fun onPermissionRequest(request: PermissionRequest) { request.deny() }
