@@ -14,7 +14,7 @@ Details stehen in den am Ende verlinkten Repo-Dokus.
 | 🔒 **Opt-out** | Nutzer-Toggle „Fehlerberichte senden“ steuert Events, Error-Replay **und** Session-Envelopes | App: `VividApplication` + `SentryOptOut.kt` + `SentrySessionOptOut.kt` + `SentryReplayPolicy` | Unit-Tests (pure Policy + echte Envelopes) |
 | 🗺️ **Mapping-Upload** | ProGuard-Mappings hochladen, damit Crash-Reports symbolisiert im Dashboard landen | Release-Build: Gradle-Plugin `autoUploadProguardMapping` | Verify-Job der Release-Pipeline |
 | 🔁 **Watchdog** | Neue/unresolved Sentry-Reports → automatisches GitHub-Issue (bug_report-Struktur + Sentry-Zusammenfassung, Dedup-Marker) | `scripts/check_sentry_issues.sh`, stündlich im `automation-sentry-issues.yml` (Failover zur nativen Integration) | I1–I16 |
-| 🩺 **Release Health** | Nach jedem Release Crash-freie Rate, offene Crash-Gruppen und ANR-Trends gegen Baseline prüfen; WARN bei Verschlechterung, Pilot read-only | `scripts/check_release_health.sh`, `automation-release-health.yml` (6h-Cron + release/dispatch) | H1–H18, W1–W10 |
+| 🩺 **Release Health** | Nach jedem Release Crash-freie Rate, offene Fehlergruppen (neu fatal/nicht-fatal, aktiv) und ANR-Trends gegen Baseline prüfen; WARN bei Verschlechterung, Pilot read-only | `scripts/check_release_health.sh`, `automation-release-health.yml` (6h-Cron + release/dispatch) | H1–H19, W1–W10 |
 
 ### 📊 Stats
 
@@ -99,8 +99,8 @@ Details stehen in den am Ende verlinkten Repo-Dokus.
 ### 🩺 Release Health (Gate nach jedem Release)
 
 - Prüft nach jedem Release die **Crash-freie Rate** (Sessions), **offene
-  Crash-Gruppen** (neu/fatal, aktive Gruppen) und den **ANR-Trend** gegen
-  eine Baseline. Fenster: nightly nur 24h, alpha/beta/rc/stable 24h und 72h
+  Fehlergruppen** (neu fatal/nicht-fatal, aktive Gruppen) und den **ANR-Trend**
+  gegen eine Baseline. Fenster: nightly nur 24h, alpha/beta/rc/stable 24h und 72h
   ab `published_at`; der 6h-Cron (`automation-release-health.yml`) findet
   fällige Releases, ohne im Release-Job zu warten.
 - **Kein Blocker:** WARN ist exit 0, nur API-Format-Brüche (FEHLER) sind rot.

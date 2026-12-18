@@ -17,6 +17,7 @@
 #   - Crash-freie Rate (Session): < 99.0 % oder Abfall >= 0.5 pp vs. Baseline
 #   - ANR-Rate (Session-API anr_rate()): > 1.0 % oder Anstieg >= 0.5 pp
 #   - Neue fatale unresolved Crash-Gruppe (firstRelease == Release, level fatal)
+#   - Neue nicht-fatale unresolved Fehlergruppe (firstRelease == Release, level != fatal)
 #   - Aktive unresolved Crash-Gruppen > Baseline + 2
 #   - Mindestens 100 Sessions, sonst SKIP (keine Aussage)
 # Baseline: Median der letzten 3 vergleichbaren Releases desselben Kanals
@@ -673,7 +674,7 @@ def rel_ver(x):
     return ""
 
 def active_counts(rel):
-    active = new = fatal = 0
+    active = new = fatal = nonfatal = 0
     for it in issues:
         if not isinstance(it, dict):
             continue
@@ -687,7 +688,9 @@ def active_counts(rel):
             new += 1
             if str(it.get("level") or "").lower() == "fatal":
                 fatal += 1
-    return active, new, fatal
+            else:
+                nonfatal += 1
+    return active, new, fatal, nonfatal
 
 def is_usable(parsed):
     return parsed["sessions"] >= TH_MIN_SESSIONS and parsed["crash"] is not None
@@ -776,7 +779,7 @@ for current_idx in sorted(targets, key=int):
                     cnt += 1
             base_groups = cnt
 
-    active, new, new_fatal = active_counts(sentry_release)
+    active, new, new_fatal, new_nonfatal = active_counts(sentry_release)
     cf = pct(target["crash"])
     anr = pct(target["anr"])
     base_cf_pct = pct(base_crash)
@@ -805,6 +808,8 @@ for current_idx in sorted(targets, key=int):
                 reasons.append("anr_rise")
         if new_fatal > 0:
             reasons.append("new_fatal_group")
+        if new_nonfatal > 0:
+            reasons.append("new_nonfatal_group")
         if base_groups is not None and active > base_groups + TH_GROUPS_DELTA:
             reasons.append("active_groups_above_baseline")
         if reasons:
@@ -820,6 +825,7 @@ for current_idx in sorted(targets, key=int):
         "baseline_groups": base_groups,
         "new_groups": new,
         "new_fatal_groups": new_fatal,
+        "new_nonfatal_groups": new_nonfatal,
         "baseline_releases": [b[0] for b in baselines],
     }
     thresholds = {
@@ -848,9 +854,9 @@ for current_idx in sorted(targets, key=int):
     print("INFO: Release %s | channel=%s | sentry=%s | Alter=%sh | Fenster=%s | Basis=%s" % (
         tag, t["channel"], sentry_release, t["age"], t["window"],
         ",".join(b[0] for b in baselines) if baselines else ("7d-fallback" if base_crash is not None else "keine")))
-    print("CHECK: sessions=%d | crash_free=%s | baseline_crash_free=%s | anr=%s | baseline_anr=%s | groups=%d | baseline_groups=%s | new_groups=%d | new_fatal=%d" % (
+    print("CHECK: sessions=%d | crash_free=%s | baseline_crash_free=%s | anr=%s | baseline_anr=%s | groups=%d | baseline_groups=%s | new_groups=%d | new_fatal=%d | new_nonfatal=%d" % (
         target["sessions"], fmt(cf), fmt(base_cf_pct), fmt(anr), fmt(base_anr_pct),
-        active, "n/a" if base_groups is None else ("%.1f" % base_groups), new, new_fatal))
+        active, "n/a" if base_groups is None else ("%.1f" % base_groups), new, new_fatal, new_nonfatal))
     if notes:
         print("NOTE: %s" % ", ".join(notes))
     print("VERDICT: %s = %s%s" % (

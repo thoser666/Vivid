@@ -137,6 +137,7 @@ check "W8 Dedup über Marker (listForRepo + findByMarker)" \
   bash -c 'grep -q "issues.listForRepo" "'"$WF"'" && grep -q "findByMarker" "'"$WF"'" && grep -q "createComment" "'"$WF"'" && grep -q "issues.create" "'"$WF"'"'
 check "W8 Auto-Close bei OK (state closed)" \
   bash -c 'grep -q "r.verdict === .OK. && existing && existing.state === .open." "'"$WF"'" && grep -q "state: .closed." "'"$WF"'"'
+check "W8 WARN-Body meldet neue nicht-fatale Gruppen" grep -q 'new_nonfatal_groups' "$WF"
 check "W8 Config-Issue-Pfad vorhanden" grep -q "release-health-config" "$WF"
 check "W8 Pilot-Default read-only (früher return vor API-Writes)" \
   wf_python_run - "$WF" <<'PY'

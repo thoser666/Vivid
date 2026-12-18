@@ -1,5 +1,5 @@
 # Release-Gesundheitsgate (docs/sentry-stats.md §7): prüft nach jedem Release
-# Crash-freie Rate, offene Crash-Gruppen und ANR-Trends gegen eine Baseline und
+# Crash-freie Rate, offene Fehler-/Crash-Gruppen und ANR-Trends gegen eine Baseline und
 # warnt bei Verschlechterung. Bewusst KEIN Release-Blocker — eigener Workflow,
 # WARN ist exit 0, nur API-Format-Brüche (FEHLER) sind rot.
 #
@@ -158,7 +158,7 @@ jobs:
                 `| Crash-free sessions | ${metric(m.crash_free_pct, '%')} | ${metric(m.baseline_crash_free_pct, '%')} | ≥ ${t.crash_free_min_pct}% and drop < ${t.crash_free_drop_pp} pp |`,
                 `| ANR rate | ${metric(m.anr_pct, '%')} | ${metric(m.baseline_anr_pct, '%')} | ≤ ${t.anr_max_pct}% and rise < ${t.anr_rise_pp} pp |`,
                 `| Active unresolved crash groups | ${m.active_groups ?? 'n/a'} | ${m.baseline_groups ?? 'n/a'} | baseline + ${t.groups_delta_max} |`,
-                `| New unresolved crash groups | ${m.new_groups ?? 'n/a'} (fatal: ${m.new_fatal_groups ?? 'n/a'}) | – | no new fatal group |`,
+                `| New unresolved groups | ${m.new_groups ?? 'n/a'} (fatal: ${m.new_fatal_groups ?? 'n/a'}, non-fatal: ${m.new_nonfatal_groups ?? 'n/a'}) | – | no new fatal or non-fatal group |`,
                 `| Sessions | ${m.sessions ?? 'n/a'} | – | minimum ${t.min_sessions} |`,
                 '',
                 `Baseline releases: ${(m.baseline_releases || []).join(', ') || '7-day fallback'}.`,

@@ -19,6 +19,7 @@
 #   H16 Token-Quellen-Vertrag (stats > release-health > stats.token, nie auth.token)
 #   H17 kein Token-Leak; Ergebnis-JSON mit --results
 #   H18 Windows-Coding-Sicherheitsnetz (python -X utf8)
+#   H19 neue nicht-fatale Fehlergruppe → WARN new_nonfatal_group; resolved/ignored zählt nicht
 set -euo pipefail
 cd "$(dirname "$0")/.."
 fail() { echo "❌ [release-health-test] $1"; exit 1; }
@@ -258,4 +259,33 @@ fi
 utf8_calls=$(grep -vE '^[[:space:]]*#' "$guard" | grep -c -- 'python -X utf8 - ' || true)
 [ "$utf8_calls" -eq 3 ] || fail "H18 genau 3 Python-Phasen erwartet (gefunden: $utf8_calls)"
 
-echo "✅ [release-health-test] Release-Gesundheitsgate vertragstreu (H1–H18)."
+# H19 neue nicht-fatale Fehlergruppe + Negativkontrolle resolved/ignored
+base_fixture "$tmp/nonfatal"
+cat > "$tmp/nonfatal/issues.json" <<JSON
+[{"id":"7","status":"unresolved","level":"error","firstRelease":{"version":"$TARGET_REL"},"lastRelease":{"version":"$TARGET_REL"},"lastSeen":"2026-12-18T10:00:00Z"}]
+JSON
+out=$(run_fix "$tmp/nonfatal" --results "$tmp/nonfatal/result.json") || fail "H19 darf nicht scheitern"
+grep -q "^WARN:" <<<"$out" || fail "H19 WARN erwartet"
+grep -q "new_nonfatal_group" <<<"$out" || fail "H19 Grund new_nonfatal_group erwartet"
+grep -q "new_fatal_group" <<<"$out" && fail "H19 nicht-fatale Gruppe darf nicht als fatal gemeldet werden"
+OUT_F="$tmp/nonfatal/result.json" python -X utf8 - <<'PY' || fail "H19 Ergebnis-JSON-Vertrag verletzt"
+import json, os
+d = json.load(open(os.environ["OUT_F"], encoding="utf-8"))
+r = d[0]
+assert r["verdict"] == "WARN", r
+assert r["reasons"] == ["new_nonfatal_group"], r
+assert r["metrics"]["new_groups"] == 1, r
+assert r["metrics"]["new_fatal_groups"] == 0, r
+assert r["metrics"]["new_nonfatal_groups"] == 1, r
+PY
+base_fixture "$tmp/nonfatal-done"
+cat > "$tmp/nonfatal-done/issues.json" <<JSON
+[
+ {"id":"8","status":"resolved","level":"error","firstRelease":{"version":"$TARGET_REL"},"lastRelease":{"version":"$TARGET_REL"},"lastSeen":"2026-12-18T10:00:00Z"},
+ {"id":"9","status":"ignored","level":"error","firstRelease":{"version":"$TARGET_REL"},"lastRelease":{"version":"$TARGET_REL"},"lastSeen":"2026-12-18T10:00:00Z"}
+]
+JSON
+out=$(run_fix "$tmp/nonfatal-done") || fail "H19 Negativkontrolle darf nicht scheitern"
+grep -q "^OK:" <<<"$out" || fail "H19 resolved/ignored nicht-fatale Gruppen dürfen kein WARN auslösen: $out"
+
+echo "✅ [release-health-test] Release-Gesundheitsgate vertragstreu (H1–H19)."
