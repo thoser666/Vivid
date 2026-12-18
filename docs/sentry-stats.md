@@ -289,3 +289,120 @@ gh secret set SENTRY_RESOLVE_TOKEN --body sntrys_…
 Die Distribution läuft ohne das Secret unverändert (der Guard fällt auf SKIP
 zurück); das Issue-Tag-Contract bleibt dokumentiert und der Step ist im
 Pre-Push-Gate offline abgesichert (`test_sentry_resolve.sh` R1–R11).
+
+## 7. Release-Gesundheitsgate nach jedem Release
+
+`scripts/check_release_health.sh` prüft nach jedem Release die Gesundheit der
+Standard-Builds gegen eine Baseline und warnt bei Verschlechterung. Der
+Workflow `.github/workflows/automation-release-health.yml` startet per
+`release: published`, alle 6 Stunden per Cron und per `workflow_dispatch`.
+Releases, die die Pipeline mit `GITHUB_TOKEN` anlegt, feuern kein
+`release: published` (dokumentierte GitHub-Limitation) — der 6h-Cron deckt
+sie ab, ohne im Release-Job zu warten.
+
+### Prüfenster und Zuordnung
+
+- Gemessen ab `published_at` des GitHub-Releases: **nightly** nur **24h**,
+  **alpha/beta/rc/stable** **24h und 72h**. Fällig ist ein Fenster im
+  6h-Raster (`RELEASE_HEALTH_CRON_SLACK_H`, Default 6). `--release TAG`
+  prüft gezielt (manueller Dispatch), `--window auto|24h|72h` erzwingt ein
+  Fenster.
+- Sentry-Release = `com.vivid@<versionName>+<versionCode>`, gelesen aus
+  `output-metadata.json` des Releases (Fallback: Tag/Title mit derselben
+  versionCode-Formel wie `fastlane/release_safety.rb`). Der rollierende
+  nightly-Tag wird nicht verwendet. Nur `environment=production` und
+  Projekt `privat-jb/vivid` — FOSS/Debug liefern keine Daten (FOSS hat kein
+  Sentry, Debug ist `development`).
+
+### Schwellenwerte (Startwerte, per Env überschreibbar)
+
+| Prüfung | WARN wenn | Env |
+|---|---|---|
+| Crash-freie Rate (Sessions) | `< 99.0 %` oder Abfall `>= 0.5 pp` vs. Baseline | `RELEASE_HEALTH_CRASH_FREE_MIN`, `RELEASE_HEALTH_CRASH_FREE_DROP_PP` |
+| ANR-Rate (`anr_rate()`) | `> 1.0 %` oder Anstieg `>= 0.5 pp` vs. Baseline | `RELEASE_HEALTH_ANR_MAX`, `RELEASE_HEALTH_ANR_RISE_PP` |
+| Aktive unresolved Crash-Gruppen | `> Baseline + 2` | `RELEASE_HEALTH_GROUPS_DELTA_MAX` |
+| Neue fatale unresolved Gruppe | `firstRelease == Release` und `level: fatal` | – |
+| Mindestdaten | `< 100 Sessions` → SKIP (keine Aussage) | `RELEASE_HEALTH_MIN_SESSIONS` |
+
+- **Baseline:** Median der letzten 3 vergleichbaren Releases **desselben
+  Kanals** vor dem Ziel-Release (mit genug Sessions); kein Kanal-Mix. Ohne
+  Vergleichsrelease: 7 Tage vor Publish als Fallback.
+- **Aktive Gruppen:** unresolved Issues, deren `firstRelease` oder
+  `lastRelease` das Release ist. **Neu:** `firstRelease == Release`.
+- **ANR:** Die Sessions-API führt `anr_rate()` nur im Metrics-Backend. Antwortet
+  sie mit HTTP 400, wiederholt der Guard die Abfrage ohne `anr_rate()` und
+  vermerkt `anr_unavailable_http400` (kein WARN, Crash-/Gruppen-Check läuft
+  weiter).
+
+### Verdicts und Pilotmodus
+
+- **OK** / **WARN** (exit 0, kein Release-Blocker) / **SKIP** (neutral:
+  Token, Netz, zu wenige Sessions, noch nicht fällig) / **FEHLER** (exit 1:
+  unlesbare API-Antwort).
+- **Pilotmodus ist Default (read-only):** Der Workflow legt keine
+  GitHub-Issues an, kommentiert oder schließt sie nicht. Freischalten nach
+  der Pilotphase:
+
+  ```bash
+  gh variable set RELEASE_HEALTH_PILOT --body false
+  ```
+
+  Oder pro Dispatch `pilot=false`. Ohne Pilotmodus: WARN öffnet genau EIN
+  Issue pro Release (Marker `<!-- release-health:<tag> -->`, Label `ops`,
+  englischer Text); ein späteres OK für dasselbe Release schließt es. Ein
+  neues Release schließt ältere Issues nicht. Fehler/Config-SKIPs nutzen
+  `<!-- release-health-config -->`.
+
+### Token
+
+- Bevorzugt `SENTRY_STATS_TOKEN` (bestehender Lese-Token, braucht für die
+  Sessions-API `project:read` + `org:read`); Fallback
+  `SENTRY_RELEASE_HEALTH_TOKEN` (dediziert, gleiche Scopes, 30 Tage) oder
+  lokal `stats.token` in `sentry.properties`. **Niemals** `SENTRY_AUTH_TOKEN`
+  (Mapping-Upload, `org:ci`, keine Lesescopes). `--print-token-source` nennt
+  nur die Quelle, nie den Token.
+
+### Lokal testen und prüfen
+
+```bash
+bash scripts/test_release_health.sh           # H1–H18, Offline-Fixtures
+bash scripts/test_release_health_workflow.sh  # W1–W10, Workflow-Struktur
+bash scripts/check_release_health.sh --release v0.5.51-beta --window 24h --pilot
+bash scripts/check_release_health.sh --print-token-source
+```
+
+Fixture-Modus: `SENTRY_RELEASE_HEALTH_FIXTURE=<dir>` mit `releases.json`,
+`project.json`, `issues.json`, `sessions_<sentryrelease>_<window>.json`,
+optional `sessions_fallback_<window>.json`, `metadata_<tag>.json` und den
+Statusmarkern `sessions_status` (HTTP-Code, Default 200) sowie
+`sessions_anr_400`. Zeitpunkt deterministisch über
+`SENTRY_RELEASE_HEALTH_NOW`. Das Skript ruft Python nur in drei Phasen auf
+(Plan, Metadaten, Auswertung); Bash holt die Rohdaten per `curl` bzw. aus
+der Fixture.
+
+### Geprüfte offene Punkte (Stand 18.12.2026)
+
+- **Live-Datenprobe:** Der lokale `issues.token` war abgelaufen (HTTP 403 auf
+  Sessions-/Issues-/Release-Endpunkt); ein Live-Lauf gegen echte Sessions-Daten
+  steht daher noch aus. Die Fixtures nutzen die dokumentierten Antwortformen
+  (`groups[].totals` mit `crash_free_rate(session)`, `sum(session)`,
+  `anr_rate()`); der erste Pilotlauf bestätigt sie gegen echte Daten.
+- **API-Felder:** `crash_free_rate(session)` und `sum(session)` sind im
+  Sessions-Endpunkt dokumentiert; `anr_rate()` ist feature-flagged und nur im
+  Metrics-Backend verfügbar (400-Fallback oben). Issue-Felder `firstRelease`/
+  `lastRelease`/`level`/`status` sind in der Issue-Liste dokumentiert; die
+  Filterung läuft clientseitig, um die Suchgrammatik nicht vorauszusetzen.
+- **Opt-out und Sessions (geschlossen, 18.12.2026):** Sentry Android hat
+  `enableAutoSessionTracking` per Default `true`, und `beforeSend` sieht keine
+  Session-Envelopes; `enableAutoSessionTracking` wird zudem nur beim Init vom
+  Lifecycle-Watcher gelesen und taugt nicht für den Live-Toggle. Deshalb hängt
+  `VividApplication` jetzt zusätzlich den Transport-Wrapper
+  `SentryOptOutTransportFactory` (`SentrySessionOptOut.kt`) vor den
+  SDK-Transport: Bei deaktivierten Fehlerberichten wird jede Session-Envelope
+  **live pro Envelope** verworfen, bevor sie Queue oder Netzwerk erreicht —
+  auch automatisch gestartete Vordergrund-/Crash-Sessions. Events
+  (`beforeSend`) und Replays (`beforeSendReplay`) bleiben wie bisher gefiltert;
+  bei aktivierten Fehlerberichten liefern Sessions unverändert Daten für
+  Crash-freie Rate und ANR. Abgesichert durch `SentryOptOutTest` mit echten
+  `SentryEnvelope`-Objekten (`SentryItemType.Session`) und Umschalten zur
+  Laufzeit.
