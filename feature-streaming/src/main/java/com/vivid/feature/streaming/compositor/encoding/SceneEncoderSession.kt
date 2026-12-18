@@ -7,19 +7,19 @@ import com.pedro.common.VideoCodec
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.video.NoVideoSource
 import com.pedro.encoder.utils.CodecUtil
-import com.vivid.feature.streaming.KeyframeIntervalController
-import com.vivid.feature.streaming.compositor.SceneRenderClock
 import com.pedro.library.base.recording.RecordController
 import com.pedro.library.multiple.MultiStream
 import com.pedro.library.multiple.MultiType
 import com.pedro.library.view.GlStreamInterface
 import com.vivid.core.data.ResolvedEncoderConfig
 import com.vivid.core.data.VideoCodecPreference
-import java.io.Closeable
-import java.io.File
+import com.vivid.feature.streaming.KeyframeIntervalController
+import com.vivid.feature.streaming.compositor.SceneRenderClock
 import com.vivid.feature.streaming.compositor.audio.SceneAudioInput
 import com.vivid.feature.streaming.compositor.audio.SceneAudioInputKind
 import com.vivid.feature.streaming.compositor.audio.SceneAudioRouterSource
+import java.io.Closeable
+import java.io.File
 
 /**
  * One compositor output encoder shared by all RTMP targets and the MP4 muxer.
@@ -46,8 +46,12 @@ class SceneEncoderSession internal constructor(
     val isRecording: Boolean get() = recordingAudio != null
 
     /** No second video encoder or recording resolution is requested. */
-    fun prepare(config: ResolvedEncoderConfig, portrait: Boolean = false,
-        bitrateKbps: Int? = null, keyframeIntervalSeconds: Int = KeyframeIntervalController.INTERVAL_SECONDS): Boolean {
+    fun prepare(
+        config: ResolvedEncoderConfig,
+        portrait: Boolean = false,
+        bitrateKbps: Int? = null,
+        keyframeIntervalSeconds: Int = KeyframeIntervalController.INTERVAL_SECONDS,
+    ): Boolean {
         check(!closed && !isStreaming && !isRecording && !gl.isRunning)
         audio.select(SceneAudioRouterSource.disabled())
         prepared = false
@@ -64,8 +68,10 @@ class SceneEncoderSession internal constructor(
         // app-owned clock catches RejectedExecutionException on this stack.
         preparedFps = config.fps
         frameClock.update(gl, config.fps, retireWhenStopped = false)
-        prepared = stream.prepareVideo(if (portrait) preset.height else preset.width, if (portrait) preset.width else preset.height,
-            (bitrateKbps ?: preset.videoBitrateKbps) * 1_000, config.fps, keyframeIntervalSeconds, 0) &&
+        prepared = stream.prepareVideo(
+            if (portrait) preset.height else preset.width, if (portrait) preset.width else preset.height,
+            (bitrateKbps ?: preset.videoBitrateKbps) * 1_000, config.fps, keyframeIntervalSeconds, 0,
+        ) &&
             stream.prepareAudio(32_000, true, 64_000)
         if (!prepared) frameClock.update(null)
         return prepared
@@ -83,12 +89,14 @@ class SceneEncoderSession internal constructor(
         } catch (failure: Exception) {
             targets.remove(index)
             runCatching { stream.stopStream(MultiType.RTMP, index) }
-            if (!isStreaming) runCatching {
-                if (!isRecording && !stream.isOnPreview) {
-                    beforeGlStop()
-                    frameClock.update(null)
+            if (!isStreaming) {
+                runCatching {
+                    if (!isRecording && !stream.isOnPreview) {
+                        beforeGlStop()
+                        frameClock.update(null)
+                    }
+                    prepared = stream.stopStream()
                 }
-                prepared = stream.stopStream()
             }
             runCatching { syncAudio() }
             throw failure
@@ -98,10 +106,8 @@ class SceneEncoderSession internal constructor(
     fun stopTarget(index: Int) {
         if (!targets.remove(index)) return
         // Release the microphone before RootEncoder re-prepares stopped encoders.
-        try { syncAudio() }
-        finally {
-            try { stream.stopStream(MultiType.RTMP, index) }
-            finally {
+        try { syncAudio() } finally {
+            try { stream.stopStream(MultiType.RTMP, index) } finally {
                 // The indexed overload checks clients before disconnecting them.
                 // Finish the shared encoder explicitly after the last disconnect.
                 if (!isStreaming) {
@@ -115,8 +121,11 @@ class SceneEncoderSession internal constructor(
         }
     }
 
-    fun startRecording(file: File, includeAudio: Boolean,
-        listener: RecordController.Listener = RecordController.Listener { }): Boolean {
+    fun startRecording(
+        file: File,
+        includeAudio: Boolean,
+        listener: RecordController.Listener = RecordController.Listener { },
+    ): Boolean {
         checkReady()
         check(!isRecording)
         file.parentFile?.mkdirs()
@@ -126,8 +135,11 @@ class SceneEncoderSession internal constructor(
             syncAudio()
             // StreamBase defaults NoVideoSource to AUDIO. Composited video must
             // always be explicitly selected, including for video-only recording.
-            val tracks = if (includeAudio) RecordController.RecordTracks.ALL
-                else RecordController.RecordTracks.VIDEO
+            val tracks = if (includeAudio) {
+                RecordController.RecordTracks.ALL
+            } else {
+                RecordController.RecordTracks.VIDEO
+            }
             stream.startRecord(file.absolutePath, tracks, listener)
             true
         } catch (_: Exception) {
@@ -142,8 +154,7 @@ class SceneEncoderSession internal constructor(
     fun stopRecording() {
         if (!isRecording) return
         recordingAudio = null
-        try { syncAudio() }
-        finally {
+        try { syncAudio() } finally {
             if (!isStreaming && !stream.isOnPreview) {
                 beforeGlStop()
                 frameClock.update(null)
@@ -181,6 +192,7 @@ class SceneEncoderSession internal constructor(
     }
 
     private fun checkReady() { check(prepared && !closed) { "Scene encoder is not prepared" } }
+
     /** Changes only the input of the existing audio encoder, including during recording. */
     internal fun setAudioInput(input: SceneAudioInput?, force: Boolean = false) {
         check(!closed)
@@ -205,12 +217,9 @@ class SceneEncoderSession internal constructor(
             prepared = false
             frameClock.update(null)
             beforeGlStop()
-            try { stream.release() }
-            finally {
-                try { audio.release() }
-                finally {
-                    try { gl.deAttachPreview() }
-                    finally { if (gl.isRunning) gl.stop() }
+            try { stream.release() } finally {
+                try { audio.release() } finally {
+                    try { gl.deAttachPreview() } finally { if (gl.isRunning) gl.stop() }
                 }
             }
         }
@@ -221,8 +230,19 @@ class SceneEncoderSession internal constructor(
         fun create(context: Context, checkers: List<ConnectChecker>): SceneEncoderSession {
             require(checkers.isNotEmpty())
             val audio = SceneAudioRouterSource()
-            return SceneEncoderSession(MultiStream(context, checkers.toTypedArray(),
-                emptyArray(), emptyArray(), emptyArray(), NoVideoSource(), audio), checkers.size, audio)
+            return SceneEncoderSession(
+                MultiStream(
+                    context,
+                    checkers.toTypedArray(),
+                    emptyArray(),
+                    emptyArray(),
+                    emptyArray(),
+                    NoVideoSource(),
+                    audio,
+                ),
+                checkers.size,
+                audio,
+            )
         }
     }
 }

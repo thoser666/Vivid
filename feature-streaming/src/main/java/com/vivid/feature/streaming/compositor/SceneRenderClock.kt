@@ -12,7 +12,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 internal class SceneRenderClock(private val renderer: ForceRenderer = ForceRenderer()) {
     @Volatile private var owner: GlStreamInterface? = null
+
     @Volatile private var generation = 0L
+
     @Volatile private var retireWhenStopped = true
     private var fps = 0
     private val requestedFrame = AtomicBoolean(false)
