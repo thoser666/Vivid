@@ -9,8 +9,8 @@ import android.view.MotionEvent
 import android.view.Surface
 import android.view.View
 import com.pedro.common.ConnectChecker
-import com.pedro.encoder.input.video.Camera2ApiManager
 import com.pedro.common.VideoCodec
+import com.pedro.encoder.input.video.Camera2ApiManager
 import com.pedro.library.multiple.MultiCamera2
 import com.pedro.library.multiple.MultiDisplay
 import com.pedro.library.multiple.MultiFromFile
@@ -117,10 +117,16 @@ class StreamingEngineTest {
         streamingEngine.initializeCamera()
         every { camera.cameraFacing } returns com.pedro.encoder.input.video.CameraHelper.Facing.FRONT
         streamingEngine.configureCameraControls(com.vivid.core.data.CameraControlSettings(mirrorFrontCamera = true))
-        verify { glStreamInterface.setIsPreviewHorizontalFlip(true); glStreamInterface.setIsStreamHorizontalFlip(true) }
+        verify {
+            glStreamInterface.setIsPreviewHorizontalFlip(true)
+            glStreamInterface.setIsStreamHorizontalFlip(true)
+        }
         every { camera.cameraFacing } returns com.pedro.encoder.input.video.CameraHelper.Facing.BACK
         streamingEngine.configureCameraControls(com.vivid.core.data.CameraControlSettings(mirrorFrontCamera = true))
-        verify { glStreamInterface.setIsPreviewHorizontalFlip(false); glStreamInterface.setIsStreamHorizontalFlip(false) }
+        verify {
+            glStreamInterface.setIsPreviewHorizontalFlip(false)
+            glStreamInterface.setIsStreamHorizontalFlip(false)
+        }
     }
 
     @Test
@@ -168,8 +174,11 @@ class StreamingEngineTest {
         every { capture.prepare() } returns true
         streamingEngine.launchCameraPreparation = { it() }
         streamingEngine.externalCaptureFactory = { adapter }
-        streamingEngine.experimentalProfile = { _, _ -> ExperimentalCameraProfile(
-            ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.FHD60, false), 120, BRIDGE_ENCODER_NAME, BRIDGE_DECODER_NAME) }
+        streamingEngine.experimentalProfile = { _, _ ->
+            ExperimentalCameraProfile(
+                ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.FHD60, false), 120, BRIDGE_ENCODER_NAME, BRIDGE_DECODER_NAME,
+            )
+        }
         streamingEngine.experimentalCaptureFactory = { _, _, _, _ -> capture }
         assertTrue(streamingEngine.configureCameraMode(CameraMode.EXPERIMENTAL_60_FPS))
         streamingEngine.startStream(LIVE_URL)
@@ -188,7 +197,10 @@ class StreamingEngineTest {
         verify { adapter.setInputOrientation(180) }
         verify { glStreamInterface.setPreviewRotation(0) }
         streamingEngine.stopStream()
-        verify { capture.close(); adapter.close() }
+        verify {
+            capture.close()
+            adapter.close()
+        }
     }
 
     @Test
@@ -201,8 +213,11 @@ class StreamingEngineTest {
         every { capture.prepare() } returns false
         streamingEngine.launchCameraPreparation = { it() }
         streamingEngine.externalCaptureFactory = { adapter }
-        streamingEngine.experimentalProfile = { _, _ -> ExperimentalCameraProfile(
-            ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.FHD60, false), 120, BRIDGE_ENCODER_NAME, BRIDGE_DECODER_NAME) }
+        streamingEngine.experimentalProfile = { _, _ ->
+            ExperimentalCameraProfile(
+                ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.FHD60, false), 120, BRIDGE_ENCODER_NAME, BRIDGE_DECODER_NAME,
+            )
+        }
         streamingEngine.experimentalCaptureFactory = { _, _, _, _ -> capture }
         streamingEngine.configureCameraMode(CameraMode.EXPERIMENTAL_60_FPS)
         io.mockk.clearMocks(glStreamInterface, answers = false, recordedCalls = true)
@@ -253,10 +268,16 @@ class StreamingEngineTest {
     fun `saved profile applies fps bitrate and keyframe interval at encoder boundary`() = runTest {
         streamingCameraReady()
         streamingEngine.initializeCamera()
-        streamingEngine.configureStreamVideo(com.vivid.core.data.AppSettings(
-            videoBitrateKbps = 11_000, keyframeIntervalSeconds = 5))
+        streamingEngine.configureStreamVideo(
+            com.vivid.core.data.AppSettings(
+                videoBitrateKbps = 11_000,
+                keyframeIntervalSeconds = 5,
+            ),
+        )
         streamingEngine.configureEncoder(
-            ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.HD30, false, fps = 60), false)
+            ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.HD30, false, fps = 60),
+            false,
+        )
         streamingEngine.startStream(LIVE_URL)
         verify { camera.prepareVideo(1280, 720, 60, 11_000_000, 5, 90) }
         assertEquals(60, streamingEngine.activeEncoder.value?.fps)
@@ -351,7 +372,8 @@ class StreamingEngineTest {
         }
         streamingEngine.captureCapabilities = { CameraCaptureCapabilities { _, _, fps -> fps == 30 } }
         streamingEngine.configureEncoder(
-            ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.FHD60, false), true,
+            ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.FHD60, false),
+            true,
         )
         streamingEngine.configureAdaptiveBitrate(true)
         var now = 0L
@@ -376,7 +398,8 @@ class StreamingEngineTest {
         }
         streamingEngine.captureCapabilities = { CameraCaptureCapabilities { _, _, _ -> false } }
         streamingEngine.configureEncoder(
-            ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.FHD60, false), true,
+            ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.FHD60, false),
+            true,
         )
         streamingEngine.startStream(LIVE_URL)
 
@@ -391,7 +414,8 @@ class StreamingEngineTest {
         every { camera.prepareVideo(any(), any(), any(), any(), any(), any()) } returns false
         streamingEngine.initializeCamera()
         streamingEngine.configureEncoder(
-            ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.FHD60, false), true,
+            ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.FHD60, false),
+            true,
         )
         streamingEngine.startStream(LIVE_URL)
         assertNull(streamingEngine.activeEncoder.value)
@@ -404,7 +428,8 @@ class StreamingEngineTest {
         every { camera.setFpsListener(capture(callback)) } just runs
         streamingEngine.initializeCamera()
         streamingEngine.configureEncoder(
-            ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.FHD30, false), true,
+            ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.FHD30, false),
+            true,
         )
         streamingEngine.startStream(LIVE_URL)
         assertNull(streamingEngine.measuredEncoderFps.value)
@@ -433,7 +458,8 @@ class StreamingEngineTest {
             CameraCaptureCapabilities { _, _, fps -> fps == 30 }
         }
         streamingEngine.configureEncoder(
-            ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.FHD60, false), true,
+            ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.FHD60, false),
+            true,
         )
         streamingEngine.startStream(LIVE_URL)
         verify { camera.switchCamera("1") }
@@ -1195,7 +1221,10 @@ class StreamingEngineTest {
         every { camera.isStreaming } returns false
         every { camera.prepareAudio() } returns true
         // prepareVideo startet die GL-Pipeline (real: prepareGlView -> glInterface.start())
-        every { camera.prepareVideo() } answers { glRunning = true; true }
+        every { camera.prepareVideo() } answers {
+            glRunning = true
+            true
+        }
         val surface: Surface = mockk(relaxed = true)
 
         // Vorschau kommt vor dem Stream-Start an -> GL läuft noch nicht.
@@ -1325,9 +1354,16 @@ class StreamingEngineTest {
         val idle = mockk<Camera2ApiManager>(relaxed = true)
         every { idle.cameraCharacteristics } returns null
         streamingEngine.idlePreviewFactory = { idle }
-        streamingEngine.configurePreviewVideo(PreviewVideoConfiguration(com.vivid.core.data.AppSettings(
-            encoderPreset = EncoderPreset.FHD60, videoFps = 60, cameraMode = CameraMode.EXPERIMENTAL_60_FPS,
-            appOrientation = com.vivid.core.data.AppOrientation.LANDSCAPE)))
+        streamingEngine.configurePreviewVideo(
+            PreviewVideoConfiguration(
+                com.vivid.core.data.AppSettings(
+                    encoderPreset = EncoderPreset.FHD60,
+                    videoFps = 60,
+                    cameraMode = CameraMode.EXPERIMENTAL_60_FPS,
+                    appOrientation = com.vivid.core.data.AppOrientation.LANDSCAPE,
+                ),
+            ),
+        )
         streamingEngine.experimentalProfile = { requested, _ ->
             ExperimentalCameraProfile(requested, 120, "capture", BRIDGE_DECODER_NAME)
         }
@@ -1345,8 +1381,13 @@ class StreamingEngineTest {
         val idle = mockk<Camera2ApiManager>(relaxed = true)
         streamingEngine.idlePreviewFactory = { idle }
         every { glStreamInterface.isRunning } returns true
-        streamingEngine.configurePreviewVideo(PreviewVideoConfiguration(com.vivid.core.data.AppSettings(
-            encoderPreset = EncoderPreset.FHD30)))
+        streamingEngine.configurePreviewVideo(
+            PreviewVideoConfiguration(
+                com.vivid.core.data.AppSettings(
+                    encoderPreset = EncoderPreset.FHD30,
+                ),
+            ),
+        )
         streamingEngine.attachPreview(mockk(relaxed = true), 1080, 1920, 0)
         verify { glStreamInterface.setEncoderSize(1080, 1920) }
         verify { glStreamInterface.setPreviewIsPortrait(true) }
@@ -1389,8 +1430,11 @@ class StreamingEngineTest {
         every { capture.prepare() } returns true
         streamingEngine.launchCameraPreparation = { it() }
         streamingEngine.externalCaptureFactory = { adapter }
-        streamingEngine.experimentalProfile = { _, _ -> ExperimentalCameraProfile(
-            ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.FHD60, false), 120, BRIDGE_ENCODER_NAME, BRIDGE_DECODER_NAME) }
+        streamingEngine.experimentalProfile = { _, _ ->
+            ExperimentalCameraProfile(
+                ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.FHD60, false), 120, BRIDGE_ENCODER_NAME, BRIDGE_DECODER_NAME,
+            )
+        }
         streamingEngine.experimentalCaptureFactory = { _, _, _, _ -> capture }
         streamingEngine.configureCameraMode(CameraMode.EXPERIMENTAL_60_FPS)
         streamingEngine.startStream(TEST_URL)
@@ -1450,8 +1494,14 @@ class StreamingEngineTest {
         every { camera.stopRecord() } answers { recording = false }
         assertTrue(streamingEngine.startReplay())
         io.mockk.clearMocks(glStreamInterface, answers = false)
-        streamingEngine.configurePreviewVideo(PreviewVideoConfiguration(com.vivid.core.data.AppSettings(encoderPreset = EncoderPreset.FHD30,
-            appOrientation = com.vivid.core.data.AppOrientation.LANDSCAPE)))
+        streamingEngine.configurePreviewVideo(
+            PreviewVideoConfiguration(
+                com.vivid.core.data.AppSettings(
+                    encoderPreset = EncoderPreset.FHD30,
+                    appOrientation = com.vivid.core.data.AppOrientation.LANDSCAPE,
+                ),
+            ),
+        )
         verify(exactly = 0) { glStreamInterface.setEncoderSize(any(), any()) }
         streamingEngine.stopReplay()
         verify { glStreamInterface.setEncoderSize(1920, 1080) }
@@ -1471,8 +1521,14 @@ class StreamingEngineTest {
         every { glStreamInterface.isRunning } returns true
         streamingEngine.startStream(TEST_URL)
         streamingEngine.attachPreview(mockk(relaxed = true), 1920, 1080, 90)
-        streamingEngine.configurePreviewVideo(PreviewVideoConfiguration(com.vivid.core.data.AppSettings(encoderPreset = EncoderPreset.FHD30,
-            appOrientation = com.vivid.core.data.AppOrientation.LANDSCAPE)))
+        streamingEngine.configurePreviewVideo(
+            PreviewVideoConfiguration(
+                com.vivid.core.data.AppSettings(
+                    encoderPreset = EncoderPreset.FHD30,
+                    appOrientation = com.vivid.core.data.AppOrientation.LANDSCAPE,
+                ),
+            ),
+        )
         verify(exactly = 0) { glStreamInterface.setEncoderSize(any(), any()) }
         streamingEngine.stopStream()
         verify { glStreamInterface.setEncoderSize(1920, 1080) }
@@ -1576,8 +1632,10 @@ class StreamingEngineTest {
     }
 
     private fun sceneCameraAvailable(engine: StreamingEngine): Boolean =
-        (StreamingEngine::class.java.getDeclaredField("sceneCameraAvailable").apply { isAccessible = true }
-            .get(engine) as java.util.concurrent.atomic.AtomicBoolean).get()
+        (
+            StreamingEngine::class.java.getDeclaredField("sceneCameraAvailable").apply { isAccessible = true }
+                .get(engine) as java.util.concurrent.atomic.AtomicBoolean
+            ).get()
 
     @Test
     fun `current surface teardown closes the idle camera preview`() = runTest {
@@ -1703,11 +1761,17 @@ class StreamingEngineTest {
         every { idle.exposure } answers { exposure }
         every { idle.exposure = any() } answers { exposure = firstArg() }
         every { idle.isAutoExposureEnabled } answers { autoExposure }
-        every { idle.enableAutoExposure() } answers { autoExposure = true; true }
+        every { idle.enableAutoExposure() } answers {
+            autoExposure = true
+            true
+        }
         every { idle.disableAutoExposure() } answers { autoExposure = false }
         every { idle.getAutoWhiteBalanceModesAvailable() } returns listOf(2, 1)
         every { idle.isAutoWhiteBalanceEnabled } answers { autoWhiteBalance }
-        every { idle.enableAutoWhiteBalance(1) } answers { autoWhiteBalance = true; true }
+        every { idle.enableAutoWhiteBalance(1) } answers {
+            autoWhiteBalance = true
+            true
+        }
         every { idle.disableAutoWhiteBalance() } answers { autoWhiteBalance = false }
         every { idle.disableAutoFocus() } returns true
         streamingEngine.idlePreviewFactory = { idle }
@@ -1805,8 +1869,11 @@ class StreamingEngineTest {
         every { context.checkSelfPermission(android.Manifest.permission.CAMERA) } returns PackageManager.PERMISSION_GRANTED
         every { camera.currentCameraId } returns ""
         val idle = mockk<Camera2ApiManager>(relaxed = true)
-        every { idle.cameraFacing } returns if (front) com.pedro.encoder.input.video.CameraHelper.Facing.FRONT
-            else com.pedro.encoder.input.video.CameraHelper.Facing.BACK
+        every { idle.cameraFacing } returns if (front) {
+            com.pedro.encoder.input.video.CameraHelper.Facing.FRONT
+        } else {
+            com.pedro.encoder.input.video.CameraHelper.Facing.BACK
+        }
         every { idle.isRunning } returns false
         every { idle.zoomRange } returns zoomRange(1f, 8f)
         var zoom = 0f
@@ -1821,8 +1888,11 @@ class StreamingEngineTest {
 
     @Test
     fun `startup uses first supported rear preset in saved order after camera opens`() {
-        streamingEngine.configureCameraControls(com.vivid.core.data.CameraControlSettings(
-            rearZoomPresets = listOf(0.5f, 3f, 1f, 2f)))
+        streamingEngine.configureCameraControls(
+            com.vivid.core.data.CameraControlSettings(
+                rearZoomPresets = listOf(0.5f, 3f, 1f, 2f),
+            ),
+        )
         val (idle, callbacks) = openZoomPreview()
         verify(exactly = 0) { idle.zoom = any<Float>() }
         every { idle.isRunning } returns true
@@ -1843,8 +1913,12 @@ class StreamingEngineTest {
 
     @Test
     fun `startup selects from front presets and skips unsupported values`() {
-        streamingEngine.configureCameraControls(com.vivid.core.data.CameraControlSettings(
-            rearZoomPresets = listOf(3f), frontZoomPresets = listOf(0.5f, 1.5f, 1f)))
+        streamingEngine.configureCameraControls(
+            com.vivid.core.data.CameraControlSettings(
+                rearZoomPresets = listOf(3f),
+                frontZoomPresets = listOf(0.5f, 1.5f, 1f),
+            ),
+        )
         val (idle, callbacks) = openZoomPreview(front = true)
         every { idle.isRunning } returns true
         callbacks.onCameraOpened()
@@ -2089,7 +2163,10 @@ class StreamingEngineTest {
         var auto = true
         every { camera.isAutoExposureEnabled } answers { auto }
         every { camera.disableAutoExposure() } answers { auto = false }
-        every { camera.enableAutoExposure() } answers { auto = true; true }
+        every { camera.enableAutoExposure() } answers {
+            auto = true
+            true
+        }
         streamingEngine.initializeCamera()
 
         assertTrue(streamingEngine.setAutoExposure(false))
@@ -2104,7 +2181,10 @@ class StreamingEngineTest {
         var auto = true
         every { camera.isAutoWhiteBalanceEnabled } answers { auto }
         every { camera.disableAutoWhiteBalance() } answers { auto = false }
-        every { camera.enableAutoWhiteBalance(any()) } answers { auto = true; true }
+        every { camera.enableAutoWhiteBalance(any()) } answers {
+            auto = true
+            true
+        }
         streamingEngine.initializeCamera()
 
         assertTrue(streamingEngine.hasWhiteBalanceControl())
@@ -2131,20 +2211,25 @@ class StreamingEngineTest {
         private const val SECONDARY_URL = "rtmp://b.example/app"
     }
 
-
     @Test
     fun `non camera sources attach their own composed GL preview`() {
         val displayGl = mockk<GlStreamInterface>(relaxed = true)
         every { display.glInterface } returns displayGl
         every { displayGl.isRunning } returns true
         // Plain Android Point fields can be populated without invoking platform methods.
-        val size = mockk<android.graphics.Point>(relaxed = true).apply { x = 1280; y = 720 }
+        val size = mockk<android.graphics.Point>(relaxed = true).apply {
+            x = 1280
+            y = 720
+        }
         every { displayGl.encoderSize } returns size
         streamingEngine.initializeCamera()
         assertTrue(streamingEngine.switchSource(VideoSourceKind.SCREEN_CAPTURE))
         val surface = mockk<Surface>(relaxed = true)
         streamingEngine.attachPreview(surface, 1080, 1920)
-        verify { displayGl.attachPreview(surface); displayGl.setPreviewRotation(0) }
+        verify {
+            displayGl.attachPreview(surface)
+            displayGl.setPreviewRotation(0)
+        }
         verify(exactly = 0) { glStreamInterface.attachPreview(any()) }
         streamingEngine.detachPreview(surface)
         verify { displayGl.deAttachPreview() }

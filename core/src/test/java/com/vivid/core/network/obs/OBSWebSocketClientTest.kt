@@ -26,9 +26,9 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
+import timber.log.Timber
 import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
-import timber.log.Timber
 
 /**
  * Echte WebSocket-End-to-End-Tests für den OBS-Client: Der Client verbindet

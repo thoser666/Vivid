@@ -3,6 +3,7 @@ package com.vivid.feature.streaming.scene
 import android.app.Presentation
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
 import android.hardware.display.DisplayManager
@@ -12,9 +13,8 @@ import android.opengl.EGL14
 import android.opengl.EGLDisplay
 import android.os.Handler
 import android.os.Looper
-import android.view.Surface
 import android.view.MotionEvent
-import android.graphics.Matrix
+import android.view.Surface
 import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.compose.material3.MaterialTheme
@@ -48,13 +48,20 @@ class SceneLayerHost @Inject constructor(
     private val main = Handler(Looper.getMainLooper())
     private val sessions = mutableMapOf<SceneLayerFilterRender, Session>()
 
-    fun createFilter(hidden: () -> Boolean, mirrored: () -> Boolean, useLayoutBlackout: () -> Boolean = { true }): SceneLayerFilterRender = SceneLayerFilterRender(hidden, mirrored,
-        onReady = { filter, surface, width, height -> main.post {
-            if (!filter.released) {
-                runCatching { Session(filter, surface, width, height).also { sessions[filter] = it }.start() }
-                    .onFailure { sessions.remove(filter)?.close(); Timber.w(it, "Scene surface could not start") }
+    fun createFilter(hidden: () -> Boolean, mirrored: () -> Boolean, useLayoutBlackout: () -> Boolean = { true }): SceneLayerFilterRender = SceneLayerFilterRender(
+        hidden,
+        mirrored,
+        onReady = { filter, surface, width, height ->
+            main.post {
+                if (!filter.released) {
+                    runCatching { Session(filter, surface, width, height).also { sessions[filter] = it }.start() }
+                        .onFailure {
+                            sessions.remove(filter)?.close()
+                            Timber.w(it, "Scene surface could not start")
+                        }
+                }
             }
-        } },
+        },
         onReleased = { filter -> main.post { sessions.remove(filter)?.close() } },
         useLayoutBlackout = useLayoutBlackout,
     )
@@ -66,12 +73,13 @@ class SceneLayerHost @Inject constructor(
             sessions.clear()
             previous.forEach { it.close() }
         }
-        if (Looper.myLooper() == main.looper) closeSessions() else {
+        if (Looper.myLooper() == main.looper) {
+            closeSessions()
+        } else {
             val done = java.util.concurrent.CountDownLatch(1)
             var failure: Throwable? = null
             main.post {
-                try { closeSessions() } catch (error: Throwable) { failure = error }
-                finally { done.countDown() }
+                try { closeSessions() } catch (error: Throwable) { failure = error } finally { done.countDown() }
             }
             check(done.await(5, java.util.concurrent.TimeUnit.SECONDS)) { "Scene surface shutdown timed out" }
             failure?.let { throw it }
@@ -82,7 +90,10 @@ class SceneLayerHost @Inject constructor(
     fun dispatchTouch(previewWidth: Int, previewHeight: Int, event: MotionEvent): Boolean =
         sessions.values.lastOrNull()?.touch(previewWidth, previewHeight, event) ?: false
 
-    private inner class Owner : LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner,
+    private inner class Owner :
+        LifecycleOwner,
+        SavedStateRegistryOwner,
+        ViewModelStoreOwner,
         HasDefaultViewModelProviderFactory {
         override val lifecycle = LifecycleRegistry(this)
         override val viewModelStore = ViewModelStore()
@@ -142,9 +153,17 @@ class SceneLayerHost @Inject constructor(
             reader = sink
             sink.setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, main)
             val manager = context.getSystemService(DisplayManager::class.java)
-            val virtual = requireNotNull(manager.createVirtualDisplay("Vivid scene", width, height, 160,
-                sink.surface, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or
-                    DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION))
+            val virtual = requireNotNull(
+                manager.createVirtualDisplay(
+                    "Vivid scene",
+                    width,
+                    height,
+                    160,
+                    sink.surface,
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or
+                        DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION,
+                ),
+            )
             display = virtual
             val window = Presentation(context, virtual.display)
             presentation = window
