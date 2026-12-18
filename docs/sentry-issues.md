@@ -15,6 +15,9 @@ Sentry-GitHub-Integration ([docs/sentry-alerts.md](sentry-alerts.md) §2):
   GitHub-Issue mit `<!-- vivid-sentry-issue: <sentry-id> -->`-Marker (Dedup).
   Läuft die native Route, findet er nichts Neues; bricht sie weg, fängt er
   die Lücke. Macht die Erstellung von außen überprüfbar.
+- **Auto-Close:** Derselbe Lauf schließt offene GitHub-Issues mit Marker,
+  sobald alle verknüpften Sentry-Gruppen `resolved` oder `ignored` sind
+  (§3, §5 Punkt 6).
 
 Kein Ersatz für die Echtzeit-Route, sondern deren Sicherheitsnetz + Sicht.
 
@@ -78,9 +81,9 @@ die native Route.
 ## 2. Nutzung (lokal)
 
 ```bash
-bash scripts/test_sentry_issues.sh            # I1–I16, offline, kein Netz
-bash scripts/check_sentry_issues.sh --dry-run # zeigt, welche Issues erstellt würden
-bash scripts/check_sentry_issues.sh           # echte Erstellung (GitHub-Token nötig)
+bash scripts/test_sentry_issues.sh            # I1–I34, offline, kein Netz
+bash scripts/check_sentry_issues.sh --dry-run # zeigt Erstellung und Auto-Close nur an
+bash scripts/check_sentry_issues.sh           # echte Erstellung/Schließung (GitHub-Token nötig)
 bash scripts/check_sentry_issues.sh --print-token-source
 bash scripts/check_sentry_issues.sh --print-event-tags 7806859006,7806863798
 bash scripts/check_sentry_issues.sh --attach-event-stack 7837272225,7849844885
@@ -99,8 +102,12 @@ Verdicts:
 
 ```
 OK: 2 Issue(s) neu als GitHub-Issue erstellt (Watchdog)   # erstellt
+Auto-Close: 2 GitHub-Issue(s) geschlossen (Sentry-Gruppe resolved/ignored).
+CLOSE: #123 | sentry=7806859006 | status=resolved | linked_resolved_or_ignored
+CLOSE_SKIP: #412 | rollup kept open (2/3 linked Sentry group(s) resolved/ignored)
 OK: 0 neue Sentry-Issues — alle unresolved Reports sind ... erfasst
 OK (dry-run): 2 Issue(s) würden neu ... erstellt
+OK (dry-run): 1 GitHub-Issue(s) würden wegen resolved/ignored Sentry-Gruppen geschlossen — keine Änderung ausgeführt
 SKIP: kein Sentry-Lese-Token — SENTRY_ISSUES_TOKEN setzen oder issues.token ...
 SKIP: kein GitHub-Token (GITHUB_ISSUES_TOKEN) — Dedup wäre blind ...
 SKIP: Token ungültig/abgelaufen ... / ohne Lesescopes (project:read) ...
@@ -149,6 +156,18 @@ android-ci.yml).
   wird ignoriert).
 - Dedup: Issue-Body enthält `<!-- vivid-sentry-issue: <sentry-id> -->`.
   Konkurrenz zweier Cron-Läufe verhindert die Workflow-`concurrency`-Gruppe.
+- **Auto-Close (Sentry `resolved`/`ignored`):** Zusätzlich zieht der Lauf
+  `query=is:resolved` und `query=is:ignored` (jeweils mit Pagination). Offene
+  GitHub-Issues (keine PRs) mit Marker werden per PATCH
+  `{"state":"closed","state_reason":"completed"}` geschlossen, wenn **alle**
+  im Body verknüpften Sentry-IDs `resolved` oder `ignored` sind. Bereits
+  geschlossene Issues und PRs werden nie angefasst; fehlt eine Sentry-ID in
+  den Listen oder ist ihr Status unbekannt, bleibt das Issue offen. Das
+  Kamera-Sammel-Issue trägt mehrere Marker im Body und weitere in Kommentaren:
+  Es schließt nur, wenn die Kommentarliste lesbar war und **alle** Body- und
+  Kommentar-Marker erledigt sind; sonst bleibt es offen (`CLOSE_SKIP`). Ein
+  manuell wieder geöffnetes Issue wird beim nächsten Lauf erneut geschlossen,
+  solange die Sentry-Gruppe `resolved`/`ignored` bleibt.
 - Erstellt wird mit Label `sentry`; die Triage-Automation
   (`automation-sentry-triage.yml`, Trigger `issued.opened`) übersetzt die
   `**Level:**`-Zeile in `severity:*` (error→high, warning→medium, …) und
@@ -190,6 +209,12 @@ android-ci.yml).
   den Run-Log (90 Tage) und die Attribution braucht keinen lokalen
   Event-Token. Fehlende Scope, fehlendes Issue oder unlesbarer Stack →
   SKIP-Zeile, exit 0; nur eine fehlende SID-Liste ist ein FEHLER.
+- **Auto-Close im selben Lauf:** Der Cron schließt offene GitHub-Issues mit
+  erledigter Sentry-Gruppe (§3) und braucht dafür keine neuen Secrets: Lesen
+  über `SENTRY_ISSUES_TOKEN` (`project:read`), Schreiben über
+  `GITHUB_ISSUES_TOKEN` (`AUTOMATION_TOKEN`, Job-Permission `issues: write`).
+  `workflow_dispatch` mit `dry_run=true` zeigt `CLOSE:`-Zeilen nur an und
+  sendet kein PATCH.
 
 ## 5. Triage-Verfahren für Watchdog-Crash-Issues
 
@@ -289,18 +314,24 @@ Das führt zu `JsonIOException: Abstract classes can't be instantiated!`
 
 **Docs-Update:** Die ProGuard-Regeln sind in der Issue-Description und im PARITY.md dokumentiert (siehe Abschnitt „Moblin-Features & Android-Plattform“).
 
-6. **Schließung: GitHub-Issue manuell, Sentry-Issue per Bulk-PUT.** Beide
-   Ebenen sind getrennt (siehe `docs/sentry-stats.md` §6): Sentry-Issues werden
-   auf `resolved/inNextRelease` gesetzt, die GitHub-Issues des Befunds schließt
-   niemand automatisch (der Watchdog legt nur an, er schließt nie; Historie:
-   #215/#228 wurden manuell geschlossen). Verfahren: beim Release-Schnitt die
-   erledigten Sentry-Issues per Bulk-PUT mit ihren IDs resolven (Rezept in
-   `docs/sentry-stats.md` §6 Punkt 4; im Dashboard entspricht das „Resolve → in
-   next release“), nach dem Stable-Publish das GitHub-Issue manuell schließen.
-   **Ein `fix-release`-Tag ist dafür kein Weg:** Tags sind Event-Daten, Sentry
-   erlaubt kein nachträgliches Setzen an einem bestehenden Issue (Befund
-   01.11.2026, §6). Ein „resolved“-Vermerk in einem Attributionskommentar
-   bezieht sich immer auf die Sentry-Ebene, nie auf den GitHub-Issue-Status.
+6. **Schließung: Sentry-Issue per Bulk-PUT, GitHub-Issue automatisch durch den
+   Watchdog.** Der Resolve-Guard liest und schreibt weiterhin ausschließlich
+   die Sentry-API (`docs/sentry-stats.md` §6). Der stündliche Watchdog schließt
+   offene GitHub-Issues mit Dedup-Marker automatisch, sobald alle verknüpften
+   Sentry-Gruppen `resolved` oder `ignored` sind (PATCH `state=closed`,
+   `state_reason=completed`; §3). Das Kamera-Sammel-Issue schließt nur, wenn
+   alle Body- und Kommentar-Marker erledigt sind; sonst bleibt es mit
+   `CLOSE_SKIP` offen. Verfahren beim Release-Schnitt: erledigte Sentry-Issues
+   per Bulk-PUT mit ihren IDs resolven (Rezept in `docs/sentry-stats.md` §6
+   Punkt 4; im Dashboard entspricht das „Resolve → in next release“) oder als
+   erwarteten Betriebszustand schließen; den GitHub-Issue-Status zieht der
+   nächste Watchdog-Lauf nach. Manuelles Schließen bleibt möglich; ein wieder
+   geöffnetes Issue wird beim nächsten Lauf erneut geschlossen, solange Sentry
+   die Gruppe als `resolved`/`ignored` meldet. **Ein `fix-release`-Tag ist
+   dafür kein Weg:** Tags sind Event-Daten, Sentry erlaubt kein nachträgliches
+   Setzen an einem bestehenden Issue (Befund 01.11.2026, §6). Ein „resolved“-
+   Vermerk in einem Attributionskommentar bezieht sich immer auf die
+   Sentry-Ebene, nie auf den GitHub-Issue-Status.
 
 Beispiel einer vollständigen Nach-Attribution: #215 (VIVID-36) →
 `CAM-FOCUS-INFINITE-SCROLL` (Doppel-Scroll in `SettingsCameraScreen`,
@@ -1769,6 +1800,41 @@ laufenden Stream wird bewusst mit klarer Meldung beendet und nicht automatisch
 neu gestartet (kein stiller Bildausfall). Die Sentry-Gruppen und Issues bleiben
 nach §5.2 offen; englische Kommentare an #497/#500/#499/#350/#336/#412 nennen
 diesen Stand.
+
+### 5.29 Watchdog schließt GitHub-Issues bei `resolved`/`ignored` (18.12.2026)
+
+**Befund.** Der Watchdog legte GitHub-Issues an, schloss sie aber nie. Nach
+einem Sentry-Resolve oder -Ignore blieb das zugehörige GitHub-Issue offen,
+ bis ein Maintainer es manuell schloss; der Watchdog-Dedup gegen `state=all`
+ verhinderte zwar ein neues Issue, hielt den alten Status aber nicht aktuell.
+
+**Regel.** Derselbe stündliche Lauf zieht zusätzlich `query=is:resolved` und
+`query=is:ignored` (Pagination) und schließt offene, nicht-PR GitHub-Issues
+mit Dedup-Marker per PATCH `{"state":"closed","state_reason":"completed"}`,
+sobald **alle** verknüpften Sentry-Gruppen `resolved` oder `ignored` sind.
+Bereits geschlossene Issues und PRs werden nie angefasst; unbekannte oder
+fehlende Sentry-IDs schließen nicht. Das Kamera-Sammel-Issue trägt mehrere
+Marker im Body und weitere in Kommentaren: Es schließt nur, wenn die
+Kommentarliste lesbar war und alle Body- und Kommentar-Marker erledigt sind;
+sonst bleibt es mit `CLOSE_SKIP` offen. `--dry-run` zeigt `CLOSE:`-Zeilen nur
+an und sendet kein PATCH.
+
+**Belege.** `scripts/test_sentry_issues.sh` I31–I34: resolved/ignored schließen
+#101/#102, Rollup #107 schließt nur mit vollständiger Kommentarliste,
+unresolved/ohne Marker/bereits geschlossen/PR bleiben unberührt (I31),
+Rollup mit offenem Kommentar-Marker bleibt offen (I31b), Rollup ohne
+Kommentarliste bleibt offen (I31c), dry-run sendet kein PATCH (I32),
+403 → SKIP und 500 → `CLOSE_SKIP` (I33), Live-Pfad mit curl-Stub prüft
+`is:resolved`/`is:ignored`-Abfragen und die PATCH-Nutzlast (I34).
+**Mutationsproben (18.12.2026).** M1 `ignored` aus der Status-Prüfung entfernt
+→ I31 rot (`ignored-Gruppe muss #102 schliessen`); M2 Kommentar-Marker des
+Rollups ignoriert → I31b rot; M3 Kommentarlisten-Pflicht entfernt → I31c rot;
+Negativkontrolle (reine Kommentaränderung) grün; alle Dateien per sha256
+identisch restauriert.
+
+**Grenze.** Kein Live-Schreibtest gegen echte GitHub-Issues; der Offline-Stub
+belegt die HTTP-Verträge, der nächste stündliche Lauf schließt real nur
+Issues, deren Sentry-Gruppe Sentry selbst als `resolved`/`ignored` meldet.
 
 ## 6. Sicherheit
 
