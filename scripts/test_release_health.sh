@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Selbsttest: Release-Gesundheitsgate (scripts/check_release_health.sh) — offline
 # über Fixtures, kein Netz, kein echtes Token.
-#   H1  Skript existiert, ausführbar, bash-Syntax ok, Doku-Pfad genannt
+#   H1  Skript existiert, ausführbar (inkl. Git-Index-Modus 100755), bash-Syntax ok, Doku-Pfad genannt
 #   H2  kein Token → SKIP, exit 0, Doku-Hinweis
 #   H3  Fixture OK (24h beta, genug Sessions, stabile Raten) → OK + Metrik-Zeilen
 #   H4  Crash-freie Rate < 99 % → WARN crash_free_below_min
@@ -63,6 +63,11 @@ run_fix() { # $1=fixture dir, rest=args
 # H1
 [[ -s "$guard" ]] || fail "H1 Guard-Skript fehlt oder ist leer"
 [[ -x "$guard" ]] || fail "H1 Guard-Skript ist nicht ausführbar"
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  mode=$(git ls-files -s "$guard" | cut -d' ' -f1)
+  [[ "$mode" == "100755" ]] || \
+    fail "H1 Guard-Skript hat im Git-Index nicht Mode 100755 (ist: ${mode:-nicht getrackt}; Windows-Checkout verliert das Bit)"
+fi
 bash -n "$guard" || fail "H1 Guard-Skript: bash-Syntaxfehler"
 grep -q "docs/sentry-stats.md" "$guard" || fail "H1 Guard nennt den Doku-Pfad nicht"
 
