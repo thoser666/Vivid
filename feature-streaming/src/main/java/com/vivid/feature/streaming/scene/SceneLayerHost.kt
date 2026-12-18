@@ -52,7 +52,7 @@ class SceneLayerHost @Inject constructor(
         onReady = { filter, surface, width, height -> main.post {
             if (!filter.released) {
                 runCatching { Session(filter, surface, width, height).also { sessions[filter] = it }.start() }
-                    .onFailure { sessions.remove(filter)?.close(); Timber.e(it, "Scene surface could not start") }
+                    .onFailure { sessions.remove(filter)?.close(); Timber.w(it, "Scene surface could not start") }
             }
         } },
         onReleased = { filter -> main.post { sessions.remove(filter)?.close() } },

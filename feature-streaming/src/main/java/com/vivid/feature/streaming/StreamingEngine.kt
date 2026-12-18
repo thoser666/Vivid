@@ -226,7 +226,7 @@ class StreamingEngine @Inject constructor(
             try {
                 if (preparationGeneration == captureGeneration.get()) work()
             } catch (error: Exception) {
-                Timber.e(error, "Camera preparation/start failed")
+                Timber.w(error, "Camera preparation/start failed")
                 runCatching { closeExperimentalCapture() }
                 runCatching {
                     retireSceneSurfaces()
@@ -2131,7 +2131,7 @@ class StreamingEngine @Inject constructor(
             restoreCameraControls()
             return true
         } catch (error: Exception) {
-            Timber.e(error, "Could not start local recording")
+            Timber.w(error, "Could not start local recording")
             restorePreviewAfterRecordingFailure(cam, standalone)
             return false
         }
@@ -2391,7 +2391,11 @@ class StreamingEngine @Inject constructor(
                 request = IDLE_PREVIEW_REQUEST,
             ),
         )
-        Timber.e("Idle camera: %s", error)
+        if (isExpectedCameraOperatingState(error)) {
+            Timber.w("Idle camera: %s", error)
+        } else {
+            Timber.e("Idle camera: %s", error)
+        }
     }
 
     private fun idlePreviewCallbacks(preview: Camera2ApiManager): com.pedro.encoder.input.video.CameraCallbacks =
@@ -2502,7 +2506,11 @@ class StreamingEngine @Inject constructor(
                 attempt = probe?.attempt,
             ),
         )
-        Timber.e("Camera error (%s): %s", path.label, error)
+        if (isExpectedCameraOperatingState(error)) {
+            Timber.w("Camera error (%s): %s", path.label, error)
+        } else {
+            Timber.e("Camera error (%s): %s", path.label, error)
+        }
     }
 
     /**
@@ -2630,7 +2638,7 @@ class StreamingEngine @Inject constructor(
             openIdleCameraPreview(request, portrait, canvas, size, selectedCameraId)
         } catch (error: Exception) {
             stopIdlePreview()
-            Timber.e(error, "Could not open idle camera preview")
+            Timber.w(error, "Could not open idle camera preview")
         }
     }
 
@@ -2679,7 +2687,7 @@ class StreamingEngine @Inject constructor(
                 preview.prepareCamera(texture, IDLE_PREVIEW_WIDTH, IDLE_PREVIEW_HEIGHT, IDLE_PREVIEW_FPS)
                 if (cameraId.isNullOrBlank()) preview.openCameraBack() else preview.openCameraId(cameraId)
             } catch (error: Exception) {
-                Timber.e(error, "Could not open idle camera preview")
+                Timber.w(error, "Could not open idle camera preview")
                 runOnMain { if (idlePreviewCamera === preview) stopIdlePreview() }
             }
         }
@@ -2892,7 +2900,7 @@ class StreamingEngine @Inject constructor(
         // sondern seriell im Hintergrund; der Abschluss kommt zurück auf Main.
         launchCameraOpen {
             val prepared = runCatching { prepareStreamEncoders(cam) }.getOrElse { error ->
-                Timber.e(error, "Camera preparation failed")
+                Timber.w(error, "Camera preparation failed")
                 false
             }
             runOnMain { completeCameraStart(cam, activeUrls, prepared) }
@@ -3027,7 +3035,7 @@ class StreamingEngine @Inject constructor(
         }
 
     private fun handleExperimentalCaptureFailure(error: Throwable, generation: Int) {
-        Timber.e(error, "Experimental camera capture failed")
+        Timber.w(error, "Experimental camera capture failed")
         captureScope.launch {
             if (experimentalCapture != null && generation == captureGeneration.get() &&
                 _cameraModeStatus.value.applied == CameraMode.EXPERIMENTAL_60_FPS && !_cameraModeStatus.value.preparing
@@ -3144,7 +3152,7 @@ class StreamingEngine @Inject constructor(
     private fun updateBitrateDiagnostics(cam: Camera2Base) {
         _bitrateDiagnostics.value = null
         val diagnostics = runCatching { readBitrateDiagnostics(cam) }.getOrElse {
-            Timber.e(it, "Cannot verify video encoder bitrate mode")
+            Timber.w(it, "Cannot verify video encoder bitrate mode")
             return
         }
         _bitrateDiagnostics.value = diagnostics

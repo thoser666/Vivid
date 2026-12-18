@@ -584,6 +584,11 @@ bleiben als Beleg stehen, bis sie manuell geschlossen werden. Seit 04.11.2026
 legt der Watchdog für die Klasse ohnehin kein Einzel-Issue mehr an, sondern
 führt ein Sammel-Issue (#412, §5.14).
 
+**Ergänzung 18.12.2026 (§5.27):** Die erwarteten Gerätezustände loggen jetzt
+als `Timber.w` (kein Sentry-Event, weiter im In-App-Log und als Breadcrumb).
+Die Ausnahmen `Configuration failed` und `Create capture session failed` bleiben
+`Timber.e`; die Gruppierung ändert sich nicht.
+
 **Offen bleibt VIVID-4T (#374, ANR fatal):** ein Einzel-Event, das inzwischen
 eine begründete Zuschreibung hat — `main` wartet in
 `Semaphore.acquireUninterruptibly()`, und die einzige bekannte Semaphore-Warte
@@ -898,8 +903,7 @@ entfernt → I26 rot; jeweils zurückgebaut und wieder grün.
 **Aufräumen der Altlasten.** Die 36 offenen Einzel-Issues (#325–#399) wurden am
 04.11.2026 mit englischem Beleg-Kommentar geschlossen; ihre Marker stehen im
 Sammel-Issue **#412**, eine Neuanlage durch den Watchdog ist damit
-ausgeschlossen (Dedup liest `state=all`). Offen blieben bewusst nur die
-Ausnahmen #336/#350 und der ANR #374. §5.10 bleibt sonst unverändert gültig.
+ausgeschlossen (Dedup liest `state=all`). Offen blieben bewusst nur die Ausnahmen #336/#350 und der ANR #374. §5.10 bleibt sonst unverändert gültig. Seit §5.27 (18.12.2026) erzeugen die erwarteten Gerätezustände der Klasse keine Sentry-Events mehr (`Timber.w`); die Defekt-Ausnahmen #336/#350 (und #500/#499) bleiben `Timber.e`.
 
 ### 5.15 `#350` (VIVID-46): die High-Speed-Attribution war ein Fehlschluss (05.11.2026)
 
@@ -1608,6 +1612,83 @@ identisch restauriert.
 (nicht in den beobachteten Stacks). #453/#445 bleiben offen, bis ein Feld-Event
 sie nicht mehr füllt; #489 bleibt ohne Kandidaten, #374 wartet auf den
 Geräte-Nachweis.
+
+### 5.27 Erwartete Betriebszustände loggen als `Timber.w` (18.12.2026)
+
+**Anlass.** Alle behandelten Fehlerpfade in `src/main` wurden geprüft. Sentrys
+`SentryTimberTree` sendet Logs ab `ERROR` (`minEventLevel = SentryLevel.ERROR`);
+`Timber.e` erzeugt ein Sentry-Event, `Timber.w` nur einen Breadcrumb/im
+In-App-Log. Erwartete Betriebszustände hatten deshalb Events erzeugt, obwohl sie
+gefangen sind und einen definierten Fallback oder sichtbaren Fehlerzustand haben.
+
+**Regel.** Gefangene **erwartete Betriebszustände** (Netz-, Berechtigungs-,
+Geräte-, Konfigurations- und Lebenszyklus-Zustände mit definiertem Fallback oder
+sichtbarem Hinweis) loggen als `Timber.w`. **Programmier-, Protokoll-,
+Engine-Fehler und letzte Auffangnetze** bleiben `Timber.e`.
+
+| Stelle | Meldung | Stufe | Begründung |
+|---|---|---|---|
+| `StreamingService.kt` (`guardStreamStart`) | `StreamingService: failed to start stream` | `w` | behandelter Startfehler, Engine-Zustand `Failed`, Service räumt auf |
+| `StreamingService.kt` (`startAsForeground`) | `StreamingService: startForeground denied (FGS type permission?)` | `w` | zwischen Go-Live und Start entzogene Berechtigung |
+| `VividApplication.kt` (`applicationScope`) | `Unhandled error in application background scope` | `e` | letztes Auffangnetz für unerwartete Fehler |
+| `VividApplication.kt` (`onCreate`) | `Web remote control server could not be started` | `e` | nur Nicht-Bind-Fehler nach dem Bind-Fallback |
+| `WHIPClient.kt` (`publish`) | `WHIP publish failed` | `w` | erwarteter Netzwerkfehler, Zustand `Failed(NETWORK)` |
+| `WHIPClient.kt` (`patchCandidates`) | `WHIP PATCH failed` | `w` | erwarteter Netzwerkfehler, `false` + `Failed(NETWORK)` |
+| `WHIPClient.kt` (`terminate`) | `WHIP DELETE failed` | `w` | erwarteter Netzwerkfehler beim Aufräumen, Zustand `Closed` |
+| `OBSWebSocketClient.kt` (`reportConnectionFailure`) | `OBS WebSocket failure` | `w` | erwarteter Verbindungsfehler, Zustand wird zurückgesetzt |
+| `OBSWebSocketClient.kt` (`handleMessage`) | `Error parsing message` | `e` | Protokoll-/Datenfehler, unerwartet |
+| `OBSWebSocketClient.kt` (`handleHello`) | `OBS Password is not set, cannot authenticate.` | `w` | fehlende Nutzerkonfiguration, Client trennt sauber |
+| `OBSWebSocketClient.kt` (`send`) | `Error sending message` | `w` | Sitzung endet/Channel zu, Nachricht wird verworfen |
+| `RemoteControlServer.kt` (`engineScope`) | `Web remote control: engine failed` | `e` | alles außer dem behandelten Bind-Rennen |
+| `StreamingEngine.kt` (`beginCameraPreparation`) | `Camera preparation/start failed` | `w` | behandelter Geräte-/Encoder-Fehler, `CAPTURE_FAILED` |
+| `StreamingEngine.kt` (`startRecordingInternal`) | `Could not start local recording` | `w` | behandelter Aufnahmestart, Vorschau wird wiederhergestellt |
+| `StreamingEngine.kt` (`logIdleCameraError`) | `Idle camera: %s` | `w`/`e` | erwarteter Gerätezustand `w`, Defekt/Unbekannt `e` (s. u.) |
+| `StreamingEngine.kt` (`reportCameraError`) | `Camera error (%s): %s` | `w`/`e` | erwarteter Gerätezustand `w`, Defekt/Unbekannt `e` (s. u.) |
+| `StreamingEngine.kt` (`startIdlePreviewIfReady`) | `Could not open idle camera preview` | `w` | behandelter Aufbaufehler der Vorschau, Vorschau stoppt |
+| `StreamingEngine.kt` (`openIdleCamera`) | `Could not open idle camera preview` | `w` | behandelter Kamera-Open-Fehler, Vorschau stoppt |
+| `StreamingEngine.kt` (`startStream`) | `Camera preparation failed` | `w` | behandelter Vorbereitungsfehler, `Failed`-Zustand |
+| `StreamingEngine.kt` (`handleExperimentalCaptureFailure`) | `Experimental camera capture failed` | `w` | behandelte Kamera-Trennung (#497), `CAPTURE_FAILED` |
+| `StreamingEngine.kt` (`updateBitrateDiagnostics`) | `Cannot verify video encoder bitrate mode` | `w` | ausdrücklich nur Diagnoseverlust, kein Gate (#429/#446) |
+| `SceneLayerHost.kt` (`createFilter`) | `Scene surface could not start` | `w` | behandelter Oberflächen-/Lifecycle-Fehler, Session wird entfernt |
+| `ScreenCaptureVideoSource.kt` (`start`) | `ScreenCaptureVideoSource: preparation denied (SecurityException)` | `w` | entzogenes MediaProjection-Token/FGS-Typ, Quelle meldet `false` |
+| `UvcVideoSource.kt` (`start`) | `UvcVideoSource: preparation denied (SecurityException)` | `w` | entzogener USB-Zugriff, Quelle meldet `false` |
+| `WHIPIngestProbe.kt` (nur `src/debug`) | `WHIP P0 SDK smoke failed` | `e` | Debug-Spike, kein Produktivpfad |
+
+**Kamera-Fehlerzeilen.** `isExpectedCameraOperatingState(error)` in
+`CameraErrorDiagnostics.kt` stuft nur erwartete Gerätezustände als `Timber.w`
+ein: `Open camera … failed`, `disconnected`, `Camera no detected` und
+`Camera recover exhausted`. Die Defekt-Signaturen aus #336/#350/#500/#499
+(`Create capture session failed…`, `Configuration failed`) bleiben bewusst
+`Timber.e`, ebenso jeder unbekannte Text (fail-safe: ein neuer Defekt erzeugt
+wieder ein Sentry-Event). Die Nachrichten und Gruppierungsnamen bleiben
+unverändert; nur die Log-Stufe ändert sich.
+
+**Allowlist.** Keine neuen Einträge in `EXPECTED_TRANSPORT_EXCEPTIONS` oder
+`EXPECTED_OPERATIONAL_MESSAGES`. `Timber.w` erzeugt kein Sentry-Event; ein
+Allowlist-Eintrag würde die Ursache nur verdecken. Neue Einträge bleiben an ein
+belegtes Issue, einen Test und diese Doku gebunden. Der bestehende #543-Eintrag
+bleibt für die noch nicht umgestellte WHIP-Abbruchmeldung erhalten;
+`SentryTransportFilterTest` bleibt unverändert grün.
+
+**Belege.** Log-Level-Assertions ergänzt in `CameraErrorDiagnosticsTest`
+(erwartete vs. Defekt-/Unbekannt-Texte), `StreamingEngineIdleCameraErrorTest`,
+`StreamingEngineCameraContextTest` (erwartete Zustände in `warnings()`, Defekt
+weiter in `errors()`), `StreamingEngineTest` (Bitrate-Diagnose),
+`StreamingEngineCaptureFailureTest`, `ScreenCaptureVideoSourceTest`,
+`UvcVideoSourceTest`, `WHIPClientTest` (Publish/PATCH/DELETE),
+`OBSWebSocketClientTest` (fehlendes Passwort, Verbindungsfehler, unlesbare
+Nachricht bleibt Fehler) und `StreamingServiceOnStartCommandTest` (Startfehler
+und abgelehnter Foreground-Start). Seltene Pfade ohne eigenen Log-Test sind die
+Aufrufstellen in `SceneLayerHost`, `VividApplication`, `RemoteControlServer`,
+`OBSWebSocketClient.send` und die zwei Kamera-Vorbereitungs-/Aufnahmefehler in
+`StreamingEngine`; sie sind über die Typ-/Verhaltens-Suiten abgedeckt und in der
+Tabelle begründet.
+
+**Mutationsproben (18.12.2026).** M1 `WHIP publish failed` zurück auf `Timber.e`
+→ `WHIPClientTest` rot; M2 Kamera-Prädikat `else -> true` →
+`CameraErrorDiagnosticsTest` (Defekt-/Unbekannt-Test) rot; M3
+`ScreenCaptureVideoSource` zurück auf `Timber.e` → `ScreenCaptureVideoSourceTest`
+rot; danach alle drei Dateien per sha256 identisch restauriert.
 
 ## 6. Sicherheit
 

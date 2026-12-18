@@ -1,5 +1,6 @@
 package com.vivid.core.network.obs
 
+import android.util.Log
 import com.google.gson.Gson
 import com.vivid.core.network.KtorClientFactory
 import com.vivid.core.network.awaitPortListening
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
+import timber.log.Timber
 
 /**
  * Echte WebSocket-End-to-End-Tests für den OBS-Client: Der Client verbindet
@@ -206,16 +208,40 @@ class OBSWebSocketClientTest {
     fun `blank password never authenticates and stays disconnected`() {
         startServer(obsLikeHandler())
         val client = newClient()
+        val logs = CopyOnWriteArrayList<Pair<Int, String>>()
+        val tree = object : Timber.Tree() {
+            override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+                logs += priority to message
+            }
+        }
 
-        client.connect("", "127.0.0.1", port)
+        Timber.plant(tree)
+        try {
+            client.connect("", "127.0.0.1", port)
 
-        // Etwas Zeit geben, damit ein fehlerhafter Auth-Pfad sichtbar würde.
-        awaitCondition(timeoutMs = 800) { serverReceived.isNotEmpty() }
-        assertFalse(client.isConnected.value)
-        assertTrue(
-            serverReceived.none { it.contains("\"op\":1") },
-            "Ohne Passwort darf keine Identify-Antwort gesendet werden",
-        )
+            // Etwas Zeit geben, damit ein fehlerhafter Auth-Pfad sichtbar würde.
+            awaitCondition(timeoutMs = 800) { serverReceived.isNotEmpty() }
+            assertTrue(
+                awaitCondition(timeoutMs = 3_000) {
+                    logs.any { it.second == "OBS Password is not set, cannot authenticate." }
+                },
+                "ein fehlendes OBS-Passwort ist ein erwarteter Konfigurationszustand: $logs",
+            )
+            assertFalse(client.isConnected.value)
+            assertTrue(
+                serverReceived.none { it.contains("\"op\":1") },
+                "Ohne Passwort darf keine Identify-Antwort gesendet werden",
+            )
+            assertTrue(
+                logs.any {
+                    it.first == Log.WARN && it.second == "OBS Password is not set, cannot authenticate."
+                },
+                "die Meldung muss als Warnung geloggt werden: $logs",
+            )
+            assertTrue(logs.none { it.first >= Log.ERROR }, "kein Sentry-Event: $logs")
+        } finally {
+            Timber.uproot(tree)
+        }
     }
 
     @Test
@@ -223,14 +249,60 @@ class OBSWebSocketClientTest {
         // Port reservieren und sofort freigeben: nichts lauscht dort.
         val freePort = ServerSocket(0).use { it.localPort }
         val client = newClient()
+        val logs = CopyOnWriteArrayList<Pair<Int, String>>()
+        val tree = object : Timber.Tree() {
+            override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+                logs += priority to message
+            }
+        }
 
-        client.connect("pw", "127.0.0.1", freePort)
+        Timber.plant(tree)
+        try {
+            client.connect("pw", "127.0.0.1", freePort)
 
-        assertTrue(
-            awaitCondition(timeoutMs = 3_000) { !client.isConnected.value },
-            "Gescheiterte Verbindung muss sauber zurücksetzen (fehlertoleranter Vertrag)",
-        )
-        assertFalse(client.isConnected.value)
+            assertTrue(
+                awaitCondition(timeoutMs = 3_000) {
+                    !client.isConnected.value && logs.any { it.second.startsWith("OBS WebSocket failure") }
+                },
+                "Gescheiterte Verbindung muss sauber zurücksetzen (fehlertoleranter Vertrag)",
+            )
+            assertFalse(client.isConnected.value)
+            assertTrue(
+                logs.any {
+                    it.first == Log.WARN && it.second.startsWith("OBS WebSocket failure")
+                },
+                "ein Verbindungsfehler ist ein erwarteter Transportzustand (Timber.w): $logs",
+            )
+            assertTrue(logs.none { it.first >= Log.ERROR }, "kein Sentry-Event: $logs")
+        } finally {
+            Timber.uproot(tree)
+        }
+    }
+
+    @Test
+    fun `malformed protocol message stays an error`() {
+        startServer { session -> session.send(Frame.Text("not-json")) }
+        val client = newClient()
+        val logs = CopyOnWriteArrayList<Pair<Int, String>>()
+        val tree = object : Timber.Tree() {
+            override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+                logs += priority to message
+            }
+        }
+
+        Timber.plant(tree)
+        try {
+            client.connect("pw", "127.0.0.1", port)
+
+            assertTrue(
+                awaitCondition(timeoutMs = 3_000) {
+                    logs.any { it.first >= Log.ERROR && it.second.startsWith("Error parsing message") }
+                },
+                "eine unlesbare OBS-Nachricht bleibt ein Fehler-Event: $logs",
+            )
+        } finally {
+            Timber.uproot(tree)
+        }
     }
 
     @Test

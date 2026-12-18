@@ -134,7 +134,8 @@ internal fun throwableTypeChain(throwable: Throwable?, maxDepth: Int = 16): List
  *     [EXPECTED_OPERATIONAL_MESSAGES] steht. Diese zweite Allowlist ist nur
  *     fuer nachweislich harmlose `Timber.e`-Meldungen wie den WHIP-Abbruch
  *     (#543) gedacht; unbekannte, leere oder nur aehnliche Texte bleiben
- *     sichtbar.
+ *     sichtbar. Erwartete Betriebszustaende loggen seit §5.27 direkt als
+ *     `Timber.w` und brauchen deshalb keinen Allowlist-Eintrag.
  *
  * **Bewusst nicht als Kriterium verwendet:** `Mechanism.isHandled()`. Der
  * `SentryTimberTree` ruft `captureEvent` **ohne** ein `Mechanism` auf; für

@@ -155,7 +155,7 @@ class OBSWebSocketClient @Inject constructor(
 
     private fun reportConnectionFailure(failure: Throwable, expectedGeneration: Int) {
         if (failure !is CancellationException && generation.get() == expectedGeneration) {
-            Timber.e(failure, "OBS WebSocket failure")
+            Timber.w(failure, "OBS WebSocket failure")
         }
     }
 
@@ -222,7 +222,7 @@ class OBSWebSocketClient @Inject constructor(
         val challenge = gson.fromJson(message, AuthenticationChallenge::class.java)
         val authentication = challenge.d.authentication
         if (authentication != null && password.isBlank()) {
-            Timber.e("OBS Password is not set, cannot authenticate.")
+            Timber.w("OBS Password is not set, cannot authenticate.")
             disconnect()
             return
         }
@@ -481,7 +481,7 @@ class OBSWebSocketClient @Inject constructor(
         // enthalten den aus dem Passwort abgeleiteten Auth-String.
         val result = sessionNow.outgoing.trySend(Frame.Text(gson.toJson(data)))
         if (result.isFailure) {
-            Timber.e(result.exceptionOrNull(), "Error sending message")
+            Timber.w(result.exceptionOrNull(), "Error sending message")
         } else {
             Timber.d("Sent WebSocket message")
         }

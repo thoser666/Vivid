@@ -43,6 +43,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
+import timber.log.Timber
 
 private const val TEST_ENCODER_NAME = "test.encoder"
 private const val BRIDGE_ENCODER_NAME = "encoder"
@@ -459,9 +460,30 @@ class StreamingEngineTest {
         streamingCameraReady()
         streamingEngine.readBitrateDiagnostics = { error("CBR supported but not configured") }
         streamingEngine.initializeCamera()
-        streamingEngine.startStream(LIVE_URL)
+        val logs = mutableListOf<Pair<Int, String>>()
+        val tree = object : Timber.Tree() {
+            override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+                logs += priority to message
+            }
+        }
+
+        Timber.plant(tree)
+        try {
+            streamingEngine.startStream(LIVE_URL)
+        } finally {
+            Timber.uproot(tree)
+        }
+
         verify(exactly = 1) { camera.startStream(any(), any(), any()) }
         assertNull(streamingEngine.bitrateDiagnostics.value)
+        assertTrue(
+            logs.any {
+                it.first == android.util.Log.WARN &&
+                    it.second.startsWith("Cannot verify video encoder bitrate mode")
+            },
+            "der Diagnoseverlust ist ein erwarteter Betriebszustand (Timber.w): $logs",
+        )
+        assertTrue(logs.none { it.first >= android.util.Log.ERROR }, "kein Sentry-Event: $logs")
     }
 
     enum class StartRoute { LOCAL, REMOTE }

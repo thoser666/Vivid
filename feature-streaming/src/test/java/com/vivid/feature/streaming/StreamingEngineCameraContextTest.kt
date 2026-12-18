@@ -121,8 +121,12 @@ class StreamingEngineCameraContextTest {
             "die Umgebung steht als Breadcrumb-Zeile bereit, tatsächlich: ${warnings()}",
         )
         assertTrue(
-            errors().contains("Camera error (stream): Open camera 5 failed"),
-            "die Fehlerzeile nennt den Pfad, ohne die Id zu verschlucken: ${errors()}",
+            warnings().contains("Camera error (stream): Open camera 5 failed"),
+            "ein erwarteter Gerätezustand nennt den Pfad und bleibt als Warnung sichtbar: ${warnings()}",
+        )
+        assertTrue(
+            errors().none { it.startsWith("Camera error (stream):") },
+            "ein erwarteter Gerätezustand darf kein Sentry-Event erzeugen: ${errors()}",
         )
     }
 
@@ -145,8 +149,31 @@ class StreamingEngineCameraContextTest {
             "auch der Vorschau-Pfad trägt den Kontext: ${warnings()}",
         )
         assertTrue(
-            errors().contains("Idle camera: Open camera 0 failed"),
-            "die bestehende Gruppierung bleibt unverändert: ${errors()}",
+            warnings().contains("Idle camera: Open camera 0 failed"),
+            "ein erwarteter Gerätezustand bleibt mit seiner Nachricht als Warnung sichtbar: ${warnings()}",
+        )
+        assertTrue(
+            errors().none { it.startsWith("Idle camera:") },
+            "ein erwarteter Gerätezustand darf kein Sentry-Event erzeugen: ${errors()}",
+        )
+    }
+
+    @Test
+    fun `a failed session configuration stays an error event`() {
+        var callbacks: CameraCallbacks? = null
+        every { camera.setCameraCallbacks(any()) } answers { callbacks = firstArg() }
+        streamingEngine.initializeCamera()
+        logs.clear()
+
+        callbacks!!.onCameraError("Configuration failed")
+
+        assertTrue(
+            errors().contains("Camera error (stream): Configuration failed"),
+            "die Defekt-Signatur aus #350/#500 bleibt als Fehler sichtbar: ${errors()}",
+        )
+        assertTrue(
+            warnings().none { it == "Camera error (stream): Configuration failed" },
+            "ein echter Session-Defekt darf nicht zur Warnung werden: ${warnings()}",
         )
     }
 }
