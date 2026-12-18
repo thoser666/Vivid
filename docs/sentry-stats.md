@@ -247,17 +247,19 @@ Mechanik:
    geschlossen werden: er setzt `{"status":"resolved"}` **ohne**
    `inNextRelease`, damit ein erneutes Auftreten die Gruppe wieder öffnet.
 
-5. **Begrenzung: die Automation arbeitet nur auf Sentry-Ebene.** GitHub-Issues
-   des Befunds schließt sie **nicht** — der Resolve-Guard liest und schreibt
-   ausschließlich die Sentry-API (kein `gh issue close`), und auch der
-   Sentry-Watchdog legt nur an, er schließt nie. Geschlossene GitHub-Issues
-   wie #215/#228 bestätigen das Muster: Schließung **manuell** durch den
-   Maintainer nach der Attribution. Ablauf beim Release-Schnitt daher:
+5. **Sentry-Ebene und GitHub-Ebene sind getrennt, aber der Watchdog zieht
+   GitHub nach.** Der Resolve-Guard liest und schreibt ausschließlich die
+   Sentry-API (kein `gh issue close`). Der stündliche Sentry-Watchdog
+   (`scripts/check_sentry_issues.sh`) schließt dagegen offene GitHub-Issues
+   mit Dedup-Marker automatisch, sobald alle verknüpften Sentry-Gruppen
+   `resolved` oder `ignored` sind (Details: `docs/sentry-issues.md` §3 und §5
+   Punkt 6). Das Kamera-Sammel-Issue schließt nur, wenn alle Body- und
+   Kommentar-Marker erledigt sind. Ablauf beim Release-Schnitt daher:
    Sentry-Issue(s) per Bulk-PUT (Punkt 4) auf `resolved/inNextRelease`
-   setzen → GitHub-Issue nach dem Release in demselben Zug manuell
-   schließen. Die Zusage
-   „schließt sich automatisch“ gilt immer nur für die Sentry-Issue-Seite,
-   nie für GitHub.
+   setzen oder als erwarteten Betriebszustand schließen → der nächste
+   Watchdog-Lauf schließt das GitHub-Issue automatisch. Manuelles Schließen
+   bleibt möglich; ein wieder geöffnetes Issue wird erneut geschlossen,
+   solange Sentry die Gruppe als `resolved`/`ignored` meldet.
 
 Lokal testen (Offline-Fixtures):
 

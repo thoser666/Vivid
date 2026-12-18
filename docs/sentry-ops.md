@@ -14,7 +14,7 @@ Details stehen in den am Ende verlinkten Repo-Dokus.
 | 🔒 **Opt-out** | Nutzer-Toggle „Fehlerberichte senden“ steuert Events, Error-Replay **und** Session-Envelopes | App: `VividApplication` + `SentryOptOut.kt` + `SentrySessionOptOut.kt` + `SentryReplayPolicy` | Unit-Tests + P1–P5 |
 | 🗺️ **Mapping- & Native-Symbol-Upload** | ProGuard-Mappings und native ELF-Symbole/Unwind-Info der `.so` hochladen, damit Crash-Reports symbolisiert im Dashboard landen | Release-Build: Gradle-Plugin `autoUploadProguardMapping` + `uploadNativeSymbols`/`autoUploadNativeSymbols` | Verify-Job der Release-Pipeline |
 | 🗺️ **Mapping-Check** | Nach jedem Release die Debug-Kennung aus dem veröffentlichten APK mit Sentry vergleichen; fehlender Upload öffnet Issue und macht den Lauf rot | `scripts/check_sentry_mapping_release.sh`, `automation-sentry-mapping.yml` (release + stündlich + dispatch) | M1–M20, W1–W10 |
-| 🔁 **Watchdog** | Neue/unresolved Sentry-Reports → automatisches GitHub-Issue (bug_report-Struktur + Sentry-Zusammenfassung, Dedup-Marker) | `scripts/check_sentry_issues.sh`, stündlich im `automation-sentry-issues.yml` (Failover zur nativen Integration) | I1–I16 |
+| 🔁 **Watchdog** | Neue/unresolved Sentry-Reports → automatisches GitHub-Issue (bug_report-Struktur + Sentry-Zusammenfassung, Dedup-Marker); offene Issues schließen, wenn die verknüpfte Sentry-Gruppe `resolved`/`ignored` ist | `scripts/check_sentry_issues.sh`, stündlich im `automation-sentry-issues.yml` (Failover zur nativen Integration) | I1–I36 |
 | 🩺 **Release Health** | Nach jedem Release Crash-freie Rate, offene Fehlergruppen (neu fatal/nicht-fatal, aktiv) und ANR-Trends gegen Baseline prüfen; WARN bei Verschlechterung, Pilot read-only | `scripts/check_release_health.sh`, `automation-release-health.yml` (6h-Cron + release/dispatch) | H1–H19, W1–W10 |
 
 ### 📊 Stats
@@ -158,7 +158,11 @@ Details stehen in den am Ende verlinkten Repo-Dokus.
   Frames per `--print-event-stack`/`--attach-event-stack`; eine Anleitung für
   Token, Secret und #489 steht in [docs/sentry-issues.md §1](https://github.com/thoser666/Vivid/blob/develop/docs/sentry-issues.md).
   Fehlt der Token, fällt der Guard auf den Issue-Token zurück.
-
+- **Auto-Close:** Offene GitHub-Issues mit Dedup-Marker schließt derselbe
+  Lauf, sobald alle verknüpften Sentry-Gruppen `resolved` oder `ignored`
+  sind. Das Kamera-Sammel-Issue schließt nur, wenn alle Body- und
+  Kommentar-Marker erledigt sind; sonst bleibt es mit `CLOSE_SKIP` offen.
+  Details: [docs/sentry-issues.md §3](https://github.com/thoser666/Vivid/blob/develop/docs/sentry-issues.md#3-crawling--dedup-vertrag).
 ## Wöchentliche Issue-Automation
 
 [`automation-sentry-ops.yml`](https://github.com/thoser666/Vivid/blob/develop/.github/workflows/automation-sentry-ops.yml)
