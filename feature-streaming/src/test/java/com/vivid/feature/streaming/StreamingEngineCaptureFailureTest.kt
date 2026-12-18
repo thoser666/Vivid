@@ -194,6 +194,29 @@ class StreamingEngineCaptureFailureTest {
         verify { camera.stopStream() }
         verify { capture.close() }
         assertFalse(status.preparing, "der Fehlerzustand ersetzt die Vorbereitung, statt sie zu erben")
+        assertEquals(
+            CameraMode.STANDARD,
+            status.applied,
+            "nach dem Ausfall der Hochgeschwindigkeits-Kamera gilt der Geräte-Fallback auf den Standardmodus",
+        )
+    }
+
+    @Test
+    fun `after a bridge failure the next start uses standard capture`() {
+        startThroughBridge()
+        val failure = bridgeFailure ?: error("Die Engine hat keinen Fehler-Callback an die Bridge gegeben")
+        failure(IllegalStateException("High-speed camera disconnected"))
+        awaitCaptureFailure()
+
+        every { camera.isStreaming } returns false
+        streamingEngine.startStream(LIVE_URL)
+
+        verify { camera.prepareVideo() }
+        assertEquals(
+            CameraMode.STANDARD,
+            streamingEngine.cameraModeStatus.value.applied,
+            "der nächste Start nach dem Bridge-Ausfall nimmt den Standardpfad",
+        )
     }
 
     /**

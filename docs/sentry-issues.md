@@ -1647,7 +1647,10 @@ Engine-Fehler und letzte Auffangnetze** bleiben `Timber.e`.
 | `StreamingEngine.kt` (`startIdlePreviewIfReady`) | `Could not open idle camera preview` | `w` | behandelter Aufbaufehler der Vorschau, Vorschau stoppt |
 | `StreamingEngine.kt` (`openIdleCamera`) | `Could not open idle camera preview` | `w` | behandelter Kamera-Open-Fehler, Vorschau stoppt |
 | `StreamingEngine.kt` (`startStream`) | `Camera preparation failed` | `w` | behandelter Vorbereitungsfehler, `Failed`-Zustand |
-| `StreamingEngine.kt` (`handleExperimentalCaptureFailure`) | `Experimental camera capture failed` | `w` | behandelte Kamera-Trennung (#497), `CAPTURE_FAILED` |
+| `StreamingEngine.kt` (`handleExperimentalCaptureFailure`) | `Experimental camera capture failed` | `w` | behandelte Kamera-Trennung (#497), `CAPTURE_FAILED`, Standardmodus als Fallback |
+| `StreamingEngine.kt` (`retryStreamWithDeviceFallback`) | `Device fallback close failed` | `w` | behandelter Teardown-Fehler vor dem einmaligen Geräte-Fallback (#500/#499) |
+| `StreamingEngine.kt` (`retryStreamWithDeviceFallback`) | `Device fallback camera preparation failed` | `w` | behandelter Fallback-Fehler, `Failed(streaming_error_camera_configuration)` |
+| `StreamingEngine.kt` (`stopCameraStreamAfterFailure`) | `Camera stream teardown after failure failed` | `w` | behandelter Teardown-Fehler nach Kamerafehler (#336/#412) |
 | `StreamingEngine.kt` (`updateBitrateDiagnostics`) | `Cannot verify video encoder bitrate mode` | `w` | ausdrücklich nur Diagnoseverlust, kein Gate (#429/#446) |
 | `SceneLayerHost.kt` (`createFilter`) | `Scene surface could not start` | `w` | behandelter Oberflächen-/Lifecycle-Fehler, Session wird entfernt |
 | `ScreenCaptureVideoSource.kt` (`start`) | `ScreenCaptureVideoSource: preparation denied (SecurityException)` | `w` | entzogenes MediaProjection-Token/FGS-Typ, Quelle meldet `false` |
@@ -1689,6 +1692,83 @@ Tabelle begründet.
 `CameraErrorDiagnosticsTest` (Defekt-/Unbekannt-Test) rot; M3
 `ScreenCaptureVideoSource` zurück auf `Timber.e` → `ScreenCaptureVideoSourceTest`
 rot; danach alle drei Dateien per sha256 identisch restauriert.
+
+### 5.28 Kamera-Fehler gebündelt: RootEncoder-Grenze und Geräte-Fallback (18.12.2026)
+
+**Das Bündel.** Die sechs Kamera-Fehler gehören zu drei Quellen, nicht zu sechs
+Ursachen:
+
+- **RootEncoder-Session-Defekte:** #500 (VIVID-5Z, 48 Events) und #499
+  (VIVID-60, 6 Events) melden denselben `Configuration failed`-Fall auf dem
+  Stream- und dem Idle-Pfad (`0.5.51-beta+5512`, 2201117SY); #350 (VIVID-46)
+  ist die ältere Geschwistergruppe, #336 (VIVID-43) die Schwester-Signatur
+  `Create capture session failed: CAMERA_DISCONNECTED (2)` (V2454A).
+- **Sammel-Issue:** #412 führt die offenen Watchdog-Gruppen der Kamera-Klasse;
+  der Linsenwechsel-Race daraus ist seit §5.20 behoben, die übrigen
+  `Open camera …`-/`disconnected`-Familien bleiben hier angebunden.
+- **App-eigene Bridge:** #497 (VIVID-5Y, `High-speed camera disconnected`)
+  entsteht in `HighSpeedGlBridge.onDisconnected`, nicht in RootEncoder.
+
+**RootEncoder-Grenze.** `CameraFailure.kt` ist die einzige Stelle, die
+RootEncoder-Texte auswertet (`classifyRootEncoderCameraError`):
+`Configuration failed` und `Create capture session failed: …` sind
+Session-Aufbauten, `Open camera … failed`, `Camera no detected`, `disconnected`
+und `Camera recover exhausted …` sind erwartete Gerätezustände, Unbekanntes
+bleibt `UNKNOWN` (fail-safe). #497 wird als `APP_BRIDGE` klassifiziert, nicht als
+RootEncoder-Text. Die Rohmeldungen bleiben unverändert; `isExpectedCameraOperatingState`
+delegiert an dieselbe Einordnung, sodass die Log-Stufen aus §5.27 gleich bleiben
+(Session-Defekte `Timber.e`, erwartete Zustände `Timber.w`) und keine neuen
+Sentry-Allowlist-Einträge nötig sind.
+
+**Geräte-Fallback.**
+
+- **Streamstart (`Preparing`):** Ein Session-Defekt löst genau **einen**
+  Fallback pro Nutzer-Start aus (`cameraDeviceFallbackUsed`). Die Kamera wird
+  geschlossen und mit `DEVICE_FALLBACK_PROFILE` (1280×720, 30 fps, H.264)
+  neu aufgebaut — unabhängig von angefordertem Preset und unabhängig von der
+  Experimental-Bridge. Die UI meldet `CameraModeNotice.DEVICE_FALLBACK`
+  (`camera_device_fallback`). Scheitert der Fallback oder kommt ein zweiter
+  Session-Defekt, endet der Start sauber mit
+  `Failed(reasonRes = streaming_error_camera_configuration)` und die Vorschau
+  wird verzögert wiederhergestellt.
+- **Open-/Disconnect-/Missing-/Recover-Fehler:** kein Profil-Retry; während
+  `Preparing` oder `Streaming` wird der Stream sauber beendet und die Ursache
+  lokalisiert gemeldet (`streaming_error_camera_busy` bzw.
+  `streaming_error_camera_disconnected`, unbekannt `streaming_error_camera_failed`).
+  Eine getrennte Kamera beendet damit den laufenden Stream, statt ihn ohne
+  Bilder weiterlaufen zu lassen.
+- **Idle-Vorschau:** Der einmalige `reOpenCamera`-Wiederaufbau ist der
+  Geräte-Fallback der Vorschau; die UI meldet `DEVICE_FALLBACK`. Ein zweiter
+  Session-Defekt, ein Open-Fehler oder eine Trennung melden `DEVICE_FAILED`
+  (`camera_device_failed`) ohne weitere Wiederholung.
+- **#497 (Hochgeschwindigkeit):** Die Bridge bleibt App-Code. Nach einem
+  Laufzeit-Ausfall werden Stream/Aufnahme gestoppt, `requestedCameraMode` auf
+  `STANDARD` gesetzt und `CAPTURE_FAILED` gemeldet; die Meldung nennt den
+  Standardmodus, und der nächste Start nimmt den Standardpfad.
+
+**Belege.** Neu `CameraFailureTest` (6: Einordnung aller Signaturen, App-Bridge
+vs. RootEncoder, Meldungszuordnung), `StreamingEngineDeviceFallbackTest` (6:
+einmaliger 720p30/H.264-Fallback, `Create capture session failed`, Budget und
+Fehlermeldung nach zweitem Defekt, kein Retry bei `Open camera … failed`,
+sauberer Stopp bei Live-Trennung, frisches Budget pro Nutzerstart);
+`StreamingEngineIdleCameraErrorTest` (+3: `DEVICE_FALLBACK`, `DEVICE_FAILED`
+nach Budget/Open/Disconnect), `StreamingEngineCaptureFailureTest` (+1:
+Standardpfad nach #497). Volle Suite `:feature-streaming:testDebugUnitTest`:
+1097 Tests, 0 fehlgeschlagen, 1 übersprungen. **Mutationsproben (18.12.2026):**
+M1 Open-Fehler in den Fallback-Zweig → `an open failure uses the device message
+without a profile retry` rot; M2 Fallback-Budget entfernt → zweiter Defekt und
+frischer Start rot (2); M3 Session-Meldung auf `busy` → Meldungstest rot; M4
+Standardmodus nach #497 nicht gesetzt → nächster Start rot; alle Dateien per
+sha256 identisch restauriert. I18n-Guard (`check_i18n.sh`) grün, alle neuen
+Strings in de/en/fr/ru.
+
+**Grenze.** Kein Gerätetest: Die Quellgeräte (2201117SY, V2454A, SM-S942B)
+liegen nicht am Rechner; belegt ist der Ablauf über die Kamera-/RootEncoder-
+Grenze in Unit-Tests, nicht auf einem echten Camera2-HAL. Ein Kameraausfall im
+laufenden Stream wird bewusst mit klarer Meldung beendet und nicht automatisch
+neu gestartet (kein stiller Bildausfall). Die Sentry-Gruppen und Issues bleiben
+nach §5.2 offen; englische Kommentare an #497/#500/#499/#350/#336/#412 nennen
+diesen Stand.
 
 ## 6. Sicherheit
 

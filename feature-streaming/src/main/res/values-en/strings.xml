@@ -20,6 +20,10 @@
     <!-- Engine failure causes (StreamingState.Failed.reasonRes) -->
     <string name="streaming_error_encoder_preparation">Failed to prepare audio/video</string>
     <string name="streaming_error_camera_unavailable">No camera available for the selected facing direction</string>
+    <string name="streaming_error_camera_configuration">Camera could not be configured on this device. Check whether another app is using the camera and start the stream again.</string>
+    <string name="streaming_error_camera_busy">The camera is currently unavailable. Close other camera apps and start the stream again.</string>
+    <string name="streaming_error_camera_disconnected">The camera was disconnected or is unavailable. Check other camera apps and start the stream again.</string>
+    <string name="streaming_error_camera_failed">Camera error. Close other camera apps and start the stream again.</string>
     <string name="streaming_error_screen_capture_consent">Screen capture not approved — start again and confirm in the system dialog</string>
     <string name="streaming_error_service_start">The streaming service could not be started</string>
     <string name="streaming_error_unknown">Unknown error</string>
@@ -237,7 +241,9 @@
     <string name="camera_mode_measured_fps">Measured FPS: %1$d</string>
     <string name="camera_mode_fallback_unsupported">60 FPS capture is unsupported. Using standard mode.</string>
     <string name="camera_mode_fallback_preparation">60 FPS preparation failed. Using standard mode.</string>
-    <string name="camera_mode_capture_failed">Experimental camera failed. Recording and stream stopped.</string>
+    <string name="camera_mode_capture_failed">Experimental 60 FPS camera failed. Recording and stream stopped; standard mode is used.</string>
+    <string name="camera_device_fallback">Camera configuration failed. Restarting camera with the standard profile (720p, 30 FPS).</string>
+    <string name="camera_device_failed">Camera unavailable. Check whether another app is using the camera.</string>
     <string name="camera_mode_recording_failed">Recording could not start.</string>
     <string name="camera_mode_preparing">Preparing 60 FPS camera…</string>
     <string name="streaming_mode_fps">%1$d FPS</string>

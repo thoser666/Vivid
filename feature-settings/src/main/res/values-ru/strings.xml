@@ -382,6 +382,8 @@
     <string name="camera_mode_fallback_preparation">Не удалось подготовить захват 60 FPS. Используется стандартный режим.</string>
     <string name="camera_mode_capture_failed">Ошибка экспериментального захвата. Запись и трансляция остановлены.</string>
     <string name="camera_mode_recording_failed">Не удалось начать запись.</string>
+    <string name="camera_device_fallback">Не удалось настроить камеру. Перезапуск с профилем по умолчанию (720p, 30 FPS).</string>
+    <string name="camera_device_failed">Камера недоступна. Проверьте, не использует ли её другое приложение.</string>
     <string name="camera_mode_preparing">Подготовка камеры 60 FPS…</string>
     <string name="stream_create">Создать стрим</string>
     <string name="stream_choose_type">Выберите тип стрима</string>

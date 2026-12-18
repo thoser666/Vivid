@@ -198,6 +198,51 @@ class StreamingEngineIdleCameraErrorTest {
         callbacks!!.onCameraError("Create capture session failed: CAMERA_DISCONNECTED (2)")
 
         assertEquals(1, reopens, "ein Fehlerfall darf genau einen Wiederaufbau auslösen")
+        assertEquals(
+            CameraModeNotice.DEVICE_FAILED,
+            streamingEngine.cameraModeStatus.value.notice,
+            "nach dem verbrauchten Budget nennt die Vorschau den Gerätefehler klar",
+        )
+    }
+
+    @Test
+    fun `an idle session failure announces the device fallback`() {
+        openPreview()
+
+        callbacks!!.onCameraError("Configuration failed")
+
+        assertEquals(1, reopens)
+        assertEquals(
+            CameraModeNotice.DEVICE_FALLBACK,
+            streamingEngine.cameraModeStatus.value.notice,
+            "der einmalige Wiederaufbau ist der Geräte-Fallback der Vorschau",
+        )
+    }
+
+    @Test
+    fun `an idle open failure announces the unavailable camera without a reopen`() {
+        openPreview()
+
+        callbacks!!.onCameraError("Open camera 0 failed")
+
+        assertEquals(0, reopens)
+        assertEquals(
+            CameraModeNotice.DEVICE_FAILED,
+            streamingEngine.cameraModeStatus.value.notice,
+        )
+    }
+
+    @Test
+    fun `an idle disconnect announces the unavailable camera without a reopen`() {
+        openPreview()
+
+        callbacks!!.onCameraDisconnected()
+
+        assertEquals(0, reopens)
+        assertEquals(
+            CameraModeNotice.DEVICE_FAILED,
+            streamingEngine.cameraModeStatus.value.notice,
+        )
     }
 
     @Test

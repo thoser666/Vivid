@@ -1,90 +1,77 @@
 package com.vivid.feature.streaming.ui
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.Manifest
-import android.provider.Settings
 import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
-import android.os.Handler
-import android.os.Looper
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import android.view.Surface
 import android.view.ViewTreeObserver
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Podcasts
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material3.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.zIndex
-import androidx.activity.compose.LocalActivity
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
-import com.vivid.core.data.SceneVideoSource
-import com.vivid.core.ui.components.VividFilledIconButton
-import com.vivid.core.ui.components.VividIconButton
-import com.vivid.core.ui.theme.VividSizes
-import com.vivid.core.ui.theme.VividSpacing
-import com.vivid.feature.streaming.ui.scene.SceneEditorScreen
-import com.vivid.feature.streaming.CameraModeStatus
-import com.vivid.feature.streaming.CameraModeNotice
-import com.vivid.core.data.AppSettings
-import com.vivid.core.data.CameraMode
-import com.vivid.core.data.StreamScene
-import com.vivid.core.data.UiMode
-import com.vivid.feature.streaming.StreamingEngine
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -95,26 +82,38 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import com.vivid.core.data.AppSettings
+import com.vivid.core.data.SceneVideoSource
+import com.vivid.core.data.StreamScene
+import com.vivid.core.data.UiMode
 import com.vivid.core.ui.LocalWindowWidthClass
 import com.vivid.core.ui.adaptiveControlsMaxWidth
+import com.vivid.core.ui.components.VividFilledIconButton
+import com.vivid.core.ui.components.VividIconButton
+import com.vivid.core.ui.theme.VividSizes
+import com.vivid.core.ui.theme.VividSpacing
 import com.vivid.feature.chat.twitch.TwitchChannelViewModel
 import com.vivid.feature.chat.twitch.TwitchStreamInfo
+import com.vivid.feature.streaming.CameraModeNotice
+import com.vivid.feature.streaming.CameraModeStatus
 import com.vivid.feature.streaming.FocusMode
-import com.vivid.feature.streaming.ReplayState
 import com.vivid.feature.streaming.PreflightFinding
 import com.vivid.feature.streaming.PreflightFix
 import com.vivid.feature.streaming.PreflightPermissions
 import com.vivid.feature.streaming.PreflightPreconditions
 import com.vivid.feature.streaming.PreflightSession
-import com.vivid.feature.streaming.preflightFindings
-import com.vivid.feature.streaming.preflightPrompt
+import com.vivid.feature.streaming.R
+import com.vivid.feature.streaming.ReplayState
 import com.vivid.feature.streaming.StreamTargetState
 import com.vivid.feature.streaming.StreamTargetStatus
+import com.vivid.feature.streaming.StreamingEngine
 import com.vivid.feature.streaming.StreamingState
 import com.vivid.feature.streaming.StreamingViewModel
 import com.vivid.feature.streaming.compositor.capture.SceneUsbPermissionActivity
+import com.vivid.feature.streaming.preflightFindings
+import com.vivid.feature.streaming.preflightPrompt
 import com.vivid.feature.streaming.source.VideoSourceKind
-import com.vivid.feature.streaming.R
+import com.vivid.feature.streaming.ui.scene.SceneEditorScreen
 import kotlin.math.abs
 
 /**
@@ -210,8 +209,10 @@ fun StreamingScreen(
     // Auch im Failed-Zustand: dort steht die Encoder-Zeile noch, die den
     // CBR/VBR-Widerspruch des zuletzt vorbereiteten Encoders erklaert (#429).
     val showPreflight = preflightOpen && preflight.isNotEmpty() &&
-        (streamingState is StreamingState.Idle || streamingState is StreamingState.Preparing ||
-            streamingState is StreamingState.Failed)
+        (
+            streamingState is StreamingState.Idle || streamingState is StreamingState.Preparing ||
+                streamingState is StreamingState.Failed
+            )
     StreamSessionFeedback(cameraModeStatus, targetStates, streamingState, startAttempt) { text, error ->
         showNotice(text, error, "session")
     }
@@ -222,10 +223,12 @@ fun StreamingScreen(
     val privacyEnabled by viewModel.privacyEnabled.collectAsStateWithLifecycle(false)
     if (appSettings.uiMode == UiMode.STUDIO) {
         sceneEditor?.let { editor ->
-            SceneEditorScreen(editor, streamingEngine, activeSourceKind, sceneSourceStates,
+            SceneEditorScreen(
+                editor, streamingEngine, activeSourceKind, sceneSourceStates,
                 scenes.flatMap { it.composition?.sources.orEmpty() }, privacyEnabled,
                 viewModel::editScene, viewModel::saveSceneEditor, viewModel::cancelSceneEditor,
-                viewModel::grantSceneProjection)
+                viewModel::grantSceneProjection,
+            )
             return
         }
     }
@@ -244,8 +247,9 @@ fun StreamingScreen(
 
     val permissionMessage = stringResource(R.string.streaming_permission_required)
     LaunchedEffect(permissionDenied, startAttempt) {
-        if (permissionDenied) showNotice(permissionMessage, true, "permission")
-        else if (notice?.source == "permission") notice = null
+        if (permissionDenied) {
+            showNotice(permissionMessage, true, "permission")
+        } else if (notice?.source == "permission") notice = null
     }
     val requestPermissionsAndRecord = rememberRecordingAction(viewModel) { message ->
         showNotice(message, true, "recording")
@@ -378,7 +382,6 @@ fun StreamingScreen(
                         .padding(start = VividSpacing.x4, top = ControlPanelTopInset),
                 )
             }
-
         }
     }
 }
@@ -579,8 +582,11 @@ private fun MenuSystemBarsEffect() {
         ?: LocalActivity.current?.window
     DisposableEffect(view, window) {
         fun showBars() {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) showMenuSystemBars(view)
-            else window?.let { showLegacyMenuSystemBars(view, it) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                showMenuSystemBars(view)
+            } else {
+                window?.let { showLegacyMenuSystemBars(view, it) }
+            }
         }
         val listener = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
             if (focused) showBars()
@@ -653,7 +659,10 @@ private fun BoxScope.StreamingControlsMenu(
                 HorizontalDivider()
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.scene_editor_open)) },
-                    onClick = { dismissControls(); onEditScene() },
+                    onClick = {
+                        dismissControls()
+                        onEditScene()
+                    },
                 )
                 RecordingMenuItem(streamingEngine, onRecord)
                 CameraToggleItems(streamingEngine, navController, ::dismissControls)
@@ -748,16 +757,34 @@ private fun RecordingMenuItem(streamingEngine: StreamingEngine, onRecord: () -> 
         modifier = Modifier.testTag("replay_record"),
         enabled = replayState is ReplayState.Recording || canRecord,
         onClick = {
-            if (replayState is ReplayState.Recording) streamingEngine.stopReplay()
-            else onRecord()
+            if (replayState is ReplayState.Recording) {
+                streamingEngine.stopReplay()
+            } else {
+                onRecord()
+            }
         },
         leadingIcon = {
-            Icon(Icons.Filled.FiberManualRecord, contentDescription = null,
-                tint = if (replayState is ReplayState.Recording) MaterialTheme.colorScheme.error
-                else LocalContentColor.current)
+            Icon(
+                Icons.Filled.FiberManualRecord,
+                contentDescription = null,
+                tint = if (replayState is ReplayState.Recording) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    LocalContentColor.current
+                },
+            )
         },
-        text = { Text(stringResource(if (replayState is ReplayState.Recording)
-            R.string.streaming_replay_stop else R.string.streaming_replay_record)) },
+        text = {
+            Text(
+                stringResource(
+                    if (replayState is ReplayState.Recording) {
+                        R.string.streaming_replay_stop
+                    } else {
+                        R.string.streaming_replay_record
+                    },
+                ),
+            )
+        },
     )
 }
 
@@ -914,7 +941,7 @@ private fun ExposureMenuItems(streamingEngine: StreamingEngine) {
     val exposureRange by streamingEngine.exposureRange.collectAsStateWithLifecycle()
     val autoExposureEnabled by streamingEngine.autoExposureEnabled.collectAsStateWithLifecycle()
     val autoWhiteBalanceEnabled by streamingEngine.autoWhiteBalanceEnabled.collectAsStateWithLifecycle()
-        val hasWhiteBalance = streamingEngine.hasWhiteBalanceControl()
+    val hasWhiteBalance = streamingEngine.hasWhiteBalanceControl()
     if (exposureRange != null || hasWhiteBalance) {
         Column(
             modifier = Modifier
@@ -1019,7 +1046,10 @@ private fun StreamStartButton(streamingState: StreamingState, onStop: () -> Unit
             text = { Text(stringResource(R.string.streaming_stop_confirm_message)) },
             confirmButton = {
                 TextButton(
-                    onClick = { confirmStop = false; onStop() },
+                    onClick = {
+                        confirmStop = false
+                        onStop()
+                    },
                     modifier = Modifier.testTag("confirm_stop_stream"),
                 ) { Text(stringResource(R.string.streaming_stop_confirm)) }
             },
@@ -1050,7 +1080,6 @@ private fun StreamStartButton(streamingState: StreamingState, onStop: () -> Unit
         }
         Text(buttonText)
     }
-
 }
 
 /**
@@ -1184,8 +1213,11 @@ internal fun TransientPreviewMessage(notice: PreviewNotice, onDismiss: () -> Uni
             color = if (notice.isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = if (notice.isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
         ) {
-            Text(notice.text, style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = VividSpacing.x4, vertical = VividSpacing.x25))
+            Text(
+                notice.text,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = VividSpacing.x4, vertical = VividSpacing.x25),
+            )
         }
     }
 }
@@ -1318,19 +1350,24 @@ private fun StreamSessionFeedback(
     onMessage: (String, Boolean) -> Unit,
 ) {
     val cameraMessage = cameraStatus.notice?.let { notice ->
-        stringResource(when (notice) {
-            CameraModeNotice.UNSUPPORTED -> R.string.camera_mode_fallback_unsupported
-            CameraModeNotice.PREPARATION_FAILED -> R.string.camera_mode_fallback_preparation
-            CameraModeNotice.CAPTURE_FAILED -> R.string.camera_mode_capture_failed
-            CameraModeNotice.RECORDING_FAILED -> R.string.camera_mode_recording_failed
-        })
+        stringResource(
+            when (notice) {
+                CameraModeNotice.UNSUPPORTED -> R.string.camera_mode_fallback_unsupported
+                CameraModeNotice.PREPARATION_FAILED -> R.string.camera_mode_fallback_preparation
+                CameraModeNotice.CAPTURE_FAILED -> R.string.camera_mode_capture_failed
+                CameraModeNotice.RECORDING_FAILED -> R.string.camera_mode_recording_failed
+                CameraModeNotice.DEVICE_FALLBACK -> R.string.camera_device_fallback
+                CameraModeNotice.DEVICE_FAILED -> R.string.camera_device_failed
+            },
+        )
     }
     LaunchedEffect(cameraMessage) { cameraMessage?.let { onMessage(it, false) } }
     val failedTarget = targets.firstOrNull { it.status == StreamTargetStatus.FAILED }
     val failure = when {
-        state is StreamingState.Failed -> state.reasonRes
-            ?.let { stringResource(it) }
-            ?: state.reason.orEmpty()
+        state is StreamingState.Failed ->
+            state.reasonRes
+                ?.let { stringResource(it) }
+                ?: state.reason.orEmpty()
         state is StreamingState.Streaming && failedTarget != null -> failedTarget.failureReason.orEmpty()
         else -> null
     }
@@ -1349,7 +1386,6 @@ private fun RefreshTwitchStatus(streamingState: StreamingState, twitchViewModel:
             }
         }
     }
-
 }
 
 @Composable
@@ -1362,12 +1398,17 @@ private fun rememberSceneSelectionAction(
     var pendingId by rememberSaveable { mutableStateOf<String?>(null) }
     var previousSource by rememberSaveable { mutableStateOf(VideoSourceKind.CAMERA.name) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val scene = latestScenes.find { it.id == pendingId && it.enabled &&
-            it.videoSource == com.vivid.core.data.SceneVideoSource.SCREEN_CAPTURE }
+        val scene = latestScenes.find {
+            it.id == pendingId && it.enabled &&
+                it.videoSource == com.vivid.core.data.SceneVideoSource.SCREEN_CAPTURE
+        }
         pendingId = null
         val granted = engine.onScreenCaptureConsentResult(result.resultCode, result.data)
-        if (granted && scene != null) viewModel.applyScene(scene)
-        else engine.switchSource(VideoSourceKind.valueOf(previousSource))
+        if (granted && scene != null) {
+            viewModel.applyScene(scene)
+        } else {
+            engine.switchSource(VideoSourceKind.valueOf(previousSource))
+        }
     }
     return { scene ->
         if (scene.videoSource == com.vivid.core.data.SceneVideoSource.SCREEN_CAPTURE) {
@@ -1377,9 +1418,13 @@ private fun rememberSceneSelectionAction(
                 if (intent != null) {
                     pendingId = scene.id
                     launcher.launch(intent)
-                } else engine.switchSource(VideoSourceKind.valueOf(previousSource))
+                } else {
+                    engine.switchSource(VideoSourceKind.valueOf(previousSource))
+                }
             }
-        } else viewModel.applyScene(scene)
+        } else {
+            viewModel.applyScene(scene)
+        }
     }
 }
 
@@ -1455,7 +1500,6 @@ private fun RefreshStreamingScreenOnResume(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-
 }
 
 /** Permission dialogs are owned by the visible Activity, never by the encoder display. */
@@ -1472,7 +1516,10 @@ private fun SceneLocationPermission(viewModel: SceneWidgetsOverlayViewModel = hi
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(needsLocation) {
         if (needsLocation && ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) !=
-            PackageManager.PERMISSION_GRANTED) launcher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            launcher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
     }
 }
 
