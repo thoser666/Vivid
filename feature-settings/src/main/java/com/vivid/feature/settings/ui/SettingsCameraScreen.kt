@@ -1,10 +1,5 @@
 package com.vivid.feature.settings.ui
 
-import com.vivid.core.data.CameraMode
-import com.vivid.core.ui.theme.VividSpacing
-import com.vivid.feature.streaming.CameraModeNotice
-import androidx.compose.ui.platform.testTag
-import com.vivid.feature.settings.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,17 +15,22 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import com.vivid.core.data.CameraControlSettings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.vivid.core.data.CameraControlSettings
+import com.vivid.core.data.CameraMode
+import com.vivid.core.ui.theme.VividSpacing
+import com.vivid.feature.settings.R
+import com.vivid.feature.streaming.CameraModeNotice
 
 /**
  * Einstellungen für die manuelle Kamera-Steuerung.
@@ -191,9 +191,14 @@ fun SettingsCameraRoute(onBack: () -> Unit) {
     val state by modeViewModel.uiState.collectAsState()
     val controlsViewModel: SettingsCameraControlsViewModel = hiltViewModel()
     val controls by controlsViewModel.uiState.collectAsState()
-    SettingsCameraScreen(onBack = onBack, onSave = onBack, cameraModeUi = state,
-        onCameraModeChange = modeViewModel::selectMode, controlsUi = controls,
-        onControlsChange = controlsViewModel::update)
+    SettingsCameraScreen(
+        onBack = onBack,
+        onSave = onBack,
+        cameraModeUi = state,
+        onCameraModeChange = modeViewModel::selectMode,
+        controlsUi = controls,
+        onControlsChange = controlsViewModel::update,
+    )
 }
 
 @Composable
@@ -214,21 +219,39 @@ internal fun CameraModeSection(state: CameraModeUiState, onChange: (CameraMode) 
             if (state.locked) Text(stringResource(R.string.camera_mode_locked), style = MaterialTheme.typography.bodySmall)
             if (!state.experimentalSupported) Text(stringResource(R.string.camera_mode_unsupported), style = MaterialTheme.typography.bodySmall)
             state.status.applied?.let { mode ->
-                Text(stringResource(R.string.camera_mode_applied, stringResource(
-                    if (mode == CameraMode.STANDARD) R.string.camera_mode_standard else R.string.camera_mode_experimental)),
-                    style = MaterialTheme.typography.bodySmall)
+                Text(
+                    stringResource(
+                        R.string.camera_mode_applied,
+                        stringResource(
+                            if (mode == CameraMode.STANDARD) R.string.camera_mode_standard else R.string.camera_mode_experimental,
+                        ),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
-            Text(if (state.measuredFps == null) stringResource(R.string.camera_mode_fps_pending)
-                else stringResource(R.string.camera_mode_measured_fps, state.measuredFps), style = MaterialTheme.typography.bodySmall)
+            Text(
+                if (state.measuredFps == null) {
+                    stringResource(R.string.camera_mode_fps_pending)
+                } else {
+                    stringResource(R.string.camera_mode_measured_fps, state.measuredFps)
+                },
+                style = MaterialTheme.typography.bodySmall,
+            )
             state.status.notice?.let {
-                Text(stringResource(when (it) {
-                    CameraModeNotice.UNSUPPORTED -> R.string.camera_mode_fallback_unsupported
-                    CameraModeNotice.PREPARATION_FAILED -> R.string.camera_mode_fallback_preparation
-                    CameraModeNotice.CAPTURE_FAILED -> R.string.camera_mode_capture_failed
-                    CameraModeNotice.RECORDING_FAILED -> R.string.camera_mode_recording_failed
-                    CameraModeNotice.DEVICE_FALLBACK -> R.string.camera_device_fallback
-                    CameraModeNotice.DEVICE_FAILED -> R.string.camera_device_failed
-                }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                Text(
+                    stringResource(
+                        when (it) {
+                            CameraModeNotice.UNSUPPORTED -> R.string.camera_mode_fallback_unsupported
+                            CameraModeNotice.PREPARATION_FAILED -> R.string.camera_mode_fallback_preparation
+                            CameraModeNotice.CAPTURE_FAILED -> R.string.camera_mode_capture_failed
+                            CameraModeNotice.RECORDING_FAILED -> R.string.camera_mode_recording_failed
+                            CameraModeNotice.DEVICE_FALLBACK -> R.string.camera_device_fallback
+                            CameraModeNotice.DEVICE_FAILED -> R.string.camera_device_failed
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
         }
     }
