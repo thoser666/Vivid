@@ -1238,6 +1238,8 @@ jobs:
         run: bash scripts/test_fdroid_metadata.sh
       - name: Run F-Droid build-block updater self-test
         run: ruby scripts/test_fdroid_metadata_update.rb
+      - name: Run F-Droid repo update self-test
+        run: bash scripts/test_fdroid_repo_update.sh
 
   # ✅ Regressionstest: der nightly-Verify-Job (verify-reproducibility) muss
   # die flavor-korrekten Asset-Namen/Rebuild-Pfade nutzen (Vorfall 06.09.2026:
