@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Selbsttest: Release-Health-Workflow (automation-release-health.yml) — offline,
 # Struktur über YAML (lib_workflow_yaml.sh), kein Netz, keine GitHub-Aufrufe.
-#   W1  Skripte/Tests existieren, ausführbar, Syntax ok, Workflow vorhanden
+#   W1  Skripte/Tests existieren, ausführbar (inkl. Git-Index-Modus 100755), Syntax ok, Workflow vorhanden
 #   W2  YAML gültig
 #   W3  Trigger: release published, 6h-Cron, workflow_dispatch mit pilot-Input
 #   W4  Minimalprivilegien: permissions {} top-level, Job exakt contents+issues
@@ -37,6 +37,14 @@ check "W1 Guard-Skript ausführbar + Syntax ok" \
   bash -c '[ -x scripts/check_release_health.sh ] && bash -n scripts/check_release_health.sh'
 check "W1 Selbsttest-Skripte ausführbar" \
   bash -c '[ -x scripts/test_release_health.sh ] && [ -x scripts/test_release_health_workflow.sh ]'
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  for f in "$SCRIPT" scripts/test_release_health.sh scripts/test_release_health_workflow.sh; do
+    check "W1 Git-Modus 100755 für $f" \
+      bash -c '[[ "$(git ls-files -s "$1" | cut -d" " -f1)" == "100755" ]]' _ "$f"
+  done
+else
+  echo "  (kein Git-Repo — Git-Modus-Prüfung übersprungen)"
+fi
 check "W1 Workflow existiert" [ -f "$WF" ]
 
 # W2
