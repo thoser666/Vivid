@@ -80,7 +80,7 @@ Sektionen gespeichert sind, springt das Passing-Badge auf grün.
 | ✅ | `description_good` | Website beschreibt knapp, was die Software tut | README.md („Android version of the open-source Moblin IRL streaming app") + GitHub Pages (docs/index.md) |
 | ✅ | `interact` | Website erklärt: Beziehen, Feedback, Beiträge | Beziehen ✅ (README + F-Droid-Repo), Feedback ✅ (Issues/Discussions), Beiträge ✅ ([CONTRIBUTING.md](../CONTRIBUTING.md)) |
 | ✅ | `contribution` | Beitragsprozess erklärt (z. B. PR-Flow) | ✅ [CONTRIBUTING.md](../CONTRIBUTING.md): PR-Flow gegen `develop`, Required Checks, Pre-Push-Gate, Commit-Stil (DE + EN) |
-| ✅ | `contribution_requirements` | Anforderungen an Beiträge dokumentiert (Coding-Standards) | ✅ CONTRIBUTING.md: Modulstruktur, i18n-Regeln (de/en/fr-Parität, I18n-Guard), Lint `warningsAsErrors`, Testpflicht, Commit-Stil |
+| ✅ | `contribution_requirements` | Anforderungen an Beiträge dokumentiert (Coding-Standards) | ✅ CONTRIBUTING.md: Modulstruktur, i18n-Regeln (de/en/fr/ru-Parität, I18n-Guard), Lint `warningsAsErrors`, Testpflicht, Commit-Stil |
 
 ### FLOSS-Lizenz
 

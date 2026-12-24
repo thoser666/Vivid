@@ -36,7 +36,7 @@
 
 ### 🎛️ Steuerung & Widgets
 - **OBS-Steuerung** per WebSocket (+ QR-Import), **Web-Remote-Control** im LAN
-- **Widgets** (Zeit/GPS/Geschwindigkeit), **Darstellung**: Hell/Dunkel/AMOLED + Akzentfarben, **I18n** in de/en/fr
+- **Widgets** (Zeit/GPS/Geschwindigkeit), **Darstellung**: Hell/Dunkel/AMOLED + Akzentfarben, **I18n** in de/en/fr/ru
 
 ---
 

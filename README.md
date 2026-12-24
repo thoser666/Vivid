@@ -82,7 +82,7 @@ Vivid is not a port: it is an independent Android codebase written from scratch,
 
 Vivid is an Android implementation of the open-source [Moblin](https://github.com/eerimoq/moblin) IRL streaming app. The **end goal** is to be **at least functionally equivalent to Moblin** — every feature Moblin offers should work in Vivid, adapted to the Android platform.
 
-This README tracks that progress honestly: the [Features](#-features) section marks what is already implemented, what is in progress, and what is still planned. The [Parity Status](#-parity-status) table gives the per-feature status at a glance — the detailed work list lives in [PARITY.md](PARITY.md).
+This README tracks that progress honestly: the [Features](#-features) section marks what is already implemented, what is in progress, and what is still planned. The [Parity Status](#-parity-status) table gives the category totals at a glance — the detailed per-feature work list lives in [PARITY.md](PARITY.md).
 
 > ⚠️ **Note:** Features marked as *planned* are not shipped yet — don't rely on them for production streaming until they land.
 
@@ -198,10 +198,13 @@ Die Überprüfung auf dem Über-Bildschirm folgt denselben Regeln wie in [RELEAS
 - ✅ **Go-Live Self-Check** - Before starting the stream, Vivid validates the configured URL and stream key (missing/invalid URL, unsupported protocol, missing key) and shows clear, actionable German messages directly on the streaming screen — blocking errors prevent starting, warnings (e.g. missing key) are shown but don't block
 - 🔍 **Focus Lock** - Toggle autofocus ⇄ infinity lock on the streaming camera to prevent focus hunting (rain drops, dirt on the windshield) during drive/train streams — Moblin #377; works on the actual RootEncoder camera (not just the preview) and can be set before going live
 - 👆 **Camera Controls on the Streaming Preview** - **Tap-to-focus** (single tap), **pinch to zoom** (clamped to the camera's zoom range) and **zoom reset** (double tap) directly on the live preview — gestures drive the real RootEncoder camera, not the preview only. Plus a **stabilization toggle** (optical stabilization preferred, EIS fallback) and a **torch/flashlight toggle** (RootEncoder lantern API, also available as `!torch` owner bot command) next to the focus-lock button
-- 🎨 **Video Effects** - 11 OpenGL filters (Grayscale, Sepia, Noise, Negative, Edge Detection, Cartoon, Pixelated, Blur, Beauty, Duotone + No Filter) via RootEncoder's `setFilter`/`GlFilter` API — effects apply to both the live preview and the encoded stream. A cycle button in the streaming screen switches between filters with the current filter name displayed; the owner can also switch filters from chat with `!filter <name>` (or `!filter` / `!fx` to cycle). Localized in all three app languages (de/en/fr)
-- 💬 **Twitch Chat Integration** - Full Twitch chat data layer via **EventSub (read) + Helix (send), no IRC** — `TwitchChatEventSubReader` (WebSocket `channel.chat.message`) + Helix `POST /helix/chat/messages`; on top of it the chat overlay, the AI chat bot and a full settings screen (see below). Formally ✅ with **Twitch scope** (Beta-Gate): **Kick/YouTube/SOOP + Twitch OAuth browser flow (sending & moderation) = post-beta roadmap**
+- 🎨 **Video Effects** - 11 OpenGL filters (Grayscale, Sepia, Noise, Negative, Edge Detection, Cartoon, Pixelated, Blur, Beauty, Duotone + No Filter) via RootEncoder's `setFilter`/`GlFilter` API — effects apply to both the live preview and the encoded stream. A cycle button in the streaming screen switches between filters with the current filter name displayed; the owner can also switch filters from chat with `!filter <name>` (or `!filter` / `!fx` to cycle). Localized in all four app languages (de/en/fr/ru)
+- 📼 **Replays & Recording** - Record MP4 to disk while streaming, replay library (list, inline playback, delete, share), audio mode (ALL/VIDEO_ONLY), thumbnails and replay-as-scene-source (looping)
+- 🎬 **Scenes & Video Sources** - Save and switch complete stream configurations (video source, widget state, stream target) with a time-based auto scene switcher; screen capture (MediaProjection) and video player are additional stream sources
+- 🧩 **Overlays & Widgets** - Text/info widget with template variables (`{time}`, `{speed}`, `{altitude}`, `{road}`, `{city}`, …), image, QR code, battery (+ low-battery chat warning), grid, slideshow, Pomodoro timer, browser widget (URL/viewport; JS bridge open) and speech-to-text subtitles
+- 💬 **Twitch Chat Integration** - Full Twitch chat data layer via **EventSub (read) + Helix (send), no IRC** — `TwitchChatEventSubReader` (WebSocket `channel.chat.message`) + Helix `POST /helix/chat/messages`; on top of it the chat overlay, the AI chat bot and a full settings screen (see below). Formally ✅ with **Twitch scope** (Beta-Gate). **Twitch OAuth browser flow (PKCE) and Kick/YouTube chat readers are implemented; SOOP and OAuth sending/moderation remain post-beta roadmap.**
 - 💬 **Twitch Chat Overlay** - Show the chat of any Twitch channel over the live preview (read via Twitch EventSub, no IRC). Configure the channel and toggle the overlay in Settings → **Chat-Overlay**; the latest messages appear bottom-left with each user's Twitch color, **Twitch badges** (Broadcaster/Moderator/Subscriber, fetched via the Helix Chat-Badges API and rendered as CDN images before the username), **inline Twitch emotes** (rendered as CDN images via Coil) and **event alerts** (follows, subscriptions, gift subs, resubs and raids — shown as colored banner lines above the chat, auto-dismissed after a few seconds; the bot token needs `moderator:read:followers` for follows, i.e. the bot must be a moderator, and `channel:read:subscriptions` for subs/gifts/resubs). A test alert can be triggered locally via the `triggerTestAlert` API (or the owner command `!testalert follow|sub|gift|resub|raid`) to verify the overlay before going live. The connection auto-reconnects, and the overlay hides itself as soon as it is disabled in the settings
-- 📊 **Twitch-Kanalsteuerung** - Die Streaming-Ansicht zeigt die aktuelle Viewerzahl (automatische Aktualisierung alle 30 Sekunden). Unter **Settings → Streaming & OBS → Twitch-Kanalsteuerung** lassen sich Titel und Kategorie über Twitch Helix setzen. Dafür werden Kanal, Twitch-App-Client-ID und ein Broadcaster-OAuth-Token mit `channel:manage:broadcast` benötigt; fehlt der Broadcaster-Token, wird abwärtskompatibel der Chat-Bot-Token verwendet. OAuth-Tokens (Access + Refresh) werden nach dem PKCE-Login AES-256/GCM-verschlüsselt im Android Keystore gespeichert und bei einem `401` automatisch über den Refresh-Token erneuert — der Klartext-Settings-Fallback bleibt für bestehende Installationen erhalten. Kategorien werden vor dem Update über die Twitch-Suche in eine Game-ID aufgelöst; Start-Ads und Hype-Train-Steuerung sind weiterhin offen.
+- 📊 **Twitch-Kanalsteuerung** - Die Streaming-Ansicht zeigt die aktuelle Viewerzahl (automatische Aktualisierung alle 30 Sekunden). Unter **Settings → Streaming & OBS → Twitch-Kanalsteuerung** lassen sich Titel und Kategorie über Twitch Helix setzen. Dafür werden Kanal, Twitch-App-Client-ID und ein Broadcaster-OAuth-Token mit `channel:manage:broadcast` benötigt; fehlt der Broadcaster-Token, wird abwärtskompatibel der Chat-Bot-Token verwendet. OAuth-Tokens (Access + Refresh) werden nach dem PKCE-Login AES-256/GCM-verschlüsselt im Android Keystore gespeichert und bei einem `401` automatisch über den Refresh-Token erneuert — der Klartext-Settings-Fallback bleibt für bestehende Installationen erhalten. Kategorien werden vor dem Update über die Twitch-Suche in eine Game-ID aufgelöst; Start-Ads und die Hype-Train-Anzeige sind implementiert.
 - 🤖 **AI Chat Bot** - A fully automated, in-app chat bot (inspired by cloud services like Stream Chat AI): it connects to your Twitch chat when you go live, answers viewers through an LLM of your choice (any OpenAI-compatible endpoint — OpenAI, Gemini, Groq, DeepSeek, or a local Ollama server) and shuts down cleanly when the stream ends. A **mode switch** in the settings picks between **„Bot (wie Moblin)“** (deterministic `!`-commands like `!help`/`!uptime`/`!tts`/`!bot`, no LLM needed) and **„KI autonom“** (the AI decides itself whether and how to reply, including staying silent). `!tts` toggles chat text-to-speech (owner-only, reads chat messages aloud on the streamer's device, like Moblin's bot). Media commands (`!next`/`!pause`/`!play`/`!prev`) control the music player (owner + moderators). Mentions-only mode, a reply cooldown and a per-minute rate limit keep it from spamming; configurable **limits** protect against spam and LLM cost: a per-viewer cooldown (default 60 s), a per-viewer reply cap per stream, and an hourly reply budget (0 = off for each) — platform-neutral via user id, moderators bypass the per-viewer limits; a **quick-start preset bar** (Locker/Balanced/Streng/Eigene, the last choice is persisted and restored on app start) fills the three limits in one tap, and a **live usage readout** (replies this hour vs. budget, per-stream total, top viewers) lets the streamer watch the cost budget in the settings screen. A **coexistence mode** lets it run side by side with another tool's bot (e.g. Rivulet): other bot logins can be ignored and a command scope (`@vividbot` mention or a custom prefix like `!v!help`) prevents double replies and double actions. An **owner mode (streamer only)** adds exclusive commands — `!start`/`!stop`/`!diag`/`!ask`/`!fix`/`!torch`/`!filter` — that can start/stop the stream, run a diagnostic with recommendations, query a separate, more powerful owner LLM, toggle the flashlight, and cycle through video effects, only the channel owner (broadcaster badge) and explicitly listed logins (e.g. a second account) can use them, viewers get a hint instead. Auto-connect/auto-shutdown is wired into the streaming foreground service — see [docs/ai-chat-bot.md](docs/ai-chat-bot.md)
 - ⚙️ **Persisted Stream Settings** - Stream URL/key (incl. optional secondary target for multi-streaming) and OBS connection details are stored and reused across sessions
 - 🔄 **In-App Update Check** - Settings shows the installed version + an „Update verfügbar“ badge; the About screen (Settings → "About Vivid & Updates") adds a manual check against GitHub Releases — ideal for verifying Obtainium updates. Results are cached for 1 hour (DataStore), so opening Settings does not hammer the GitHub API rate limit; the manual check in About always refreshes and shows the **release notes** of the newest build
@@ -209,38 +212,37 @@ Die Überprüfung auf dem Über-Bildschirm folgt denselben Regeln wie in [RELEAS
 - 🕹️ **Web Remote Control** - A small LAN server (port 8080, token-protected) exposes the streaming status via `http://<phone-ip>:8080/status` and allows starting/stopping the stream from any browser in the same network — see [Installation](#-installation)
 - 🔋 **Background Streaming (Foreground Service)** - The stream keeps running when the app is in the background (home button, screen off) **and even if the Activity is destroyed** (recents swipe, rotation): a foreground service with a persistent notification (live status + stop action) and a partial wake lock keeps the encoder and camera alive, and the encoder runs on a view-independent GL pipeline (RootEncoder Context-constructor) so it never depends on the camera preview surface
 - 🔓 **Open Source** - Completely free and open source
-- 🌍 **I18n Support** — all UI strings externalized into per-module `strings.xml` (German default, full English `values-en` and full French `values-fr` — three complete languages), including validator/notification/update-check messages; CI gates enforce externalization and `values` ↔ `values-en` ↔ `values-fr` completeness ([docs/i18n-plan.md](docs/i18n-plan.md)). Bot/`!diag` texts are intentionally not localized (streamer language).
+- 🌍 **I18n Support** — all UI strings externalized into per-module `strings.xml` (German default, full English `values-en`, full French `values-fr` and full Russian `values-ru` — four complete languages), including validator/notification/update-check messages; CI gates enforce externalization and `values` ↔ `values-en` ↔ `values-fr` ↔ `values-ru` completeness ([docs/i18n-plan.md](docs/i18n-plan.md)). Bot/`!diag` texts are intentionally not localized (streamer language).
 
 ### 📋 Planned (Roadmap to Moblin parity)
 
 - 📡 **Multi-Network Bonding (SRTLA)** - Combine WiFi and mobile data for rock-solid streams
-- 💬 **Chat Extensions** - Emotes (BTTV/FFZ/7TV) plus chat polish: **chat polls are implemented** (`!poll`/`!vote`/`!pollend`), and chat display details (hide/gray out deleted messages, replies, `/me` styling, cheered bits, adjustable overlay layout) — **Viewer count and setting the Twitch stream title/category are implemented**; note: moderation (`!ban`/`!timeout`/`!delete`), chat-bot **media player control** via MediaSession (Apple Music, Spotify, etc.; adapted from Moblin 33.12.0) and the **AI chat bot** itself are already implemented (see above)
-- 🎨 **Overlays & Widgets** - Follower/donation alerts, custom graphics and branding; text widgets incl. weather, timer/stopwatch, distance, G-force and road/route variables (altitude, GPS and speed are already implemented — see above); implemented widgets include the image widget, QR-code widget, battery indicator (with low-battery chat warning) and grid overlay for positioning; further widget types and speech-to-text subtitles remain planned
-- 📹 **High-Quality Streaming** - Up to 4K resolution at 60fps with H.264/AVC and H.265/HEVC
-- 🔒 **Extended Protocols** - SRTLA, RIST, and WHIP (WebRTC) — RTMPS is already implemented (see below); RTMP-Pull/ingest server mode (community request #407); adaptive bitrate for SRT(LA) + per-connection upload statistics
-- 🎬 **Scenes & Video Sources** - ✅ **Basic scenes implemented** — save and switch complete stream configurations (video source, widget state, stream target) incl. a time-based auto scene switcher; **screen capture ✅ and video player ✅** as additional stream sources (multi-cam) — the full „Screen Capture + Video Player“ bucket is done
-- 🎛️ **Pro Camera Controls** - Manual exposure bias, white balance, ISO and focus; back-camera lens selection (ultra-wide/wide/tele); torch and low-light boost
-- 📼 **Replays** - Record to disk (MP4) while streaming and save/play replays
+- 💬 **Chat Extensions** - Emote picker and emote stickers; SOOP chat and OAuth sending/moderation on Kick/YouTube/Twitch. Third-party emotes (BTTV/FFZ/7TV) render in the overlay; Twitch OAuth, Kick/YouTube readers, chat polls, chat display details, moderation, media-player control and the AI chat bot are implemented
+- 🎨 **Overlays & Widgets** - Weather and further text-widget fields, map widget, scoreboards (Padel, Golf, Volleyball), chat emote combo, Wheel of Luck, Bingo card and crop widget; the browser widget supports URL/viewport already — its JS/postMessage bridge remains open. Text/info widgets, template variables, image, QR-code, battery, grid, slideshow, Pomodoro timer, chat overlay/event alerts and speech-to-text subtitles are implemented
+- 📹 **High-Quality Streaming** - Up to 4K resolution at 60fps with H.264/AVC and H.265/HEVC — encoder presets and HEVC-first codec fallback are implemented; hardware 60-fps verification, SDR/HDR metadata and broader AV1 support remain open
+- 🔒 **Extended Protocols** - SRTLA, RIST, WHIP (WebRTC) and RTMP-Pull/ingest server mode (community request #407) — RTMPS, adaptive bitrate and per-target upload statistics are implemented; SRT/SRTLA bonding statistics remain open
+- 🎬 **Scenes & Video Sources** - Basic scenes, time-based auto scene switcher, screen capture and video player are implemented; rule-based scene switching, live source switching during a stream and per-scene encoder settings remain open
+- 🎛️ **Pro Camera Controls** - Manual focus, lens selection (ultra-wide/wide/tele), exposure and auto white balance are implemented, plus torch and low-light boost; white-balance color temperature and ISO control remain open
 - 🖥️ **Externes Display / Streamer-Browser** - Video on an external display (Android Cast / Presentation) and a built-in browser visible only to the streamer (Moblin feature)
 - 📱 **Landscape & Portrait** - Landscape in both orientations (video always gravity-down) and a portrait UI with landscape video (Vivid is currently portrait-only)
 - ❤️ **BLE Fitness Sensors** - Heart-rate belt and cycling power monitor (BLE) shown in the text widget — related to the Oura-ring cloud row
-- 🕹️ **Remote & Companion Features** - Web remote control (incl. talkback mic selection, mic/bitrate/zoom control, logs), game controller support, deep linking
+- 🕹️ **Remote & Companion Features** - Web remote control (status, start/stop, redacted logs) is implemented; talkback mic selection, mic/bitrate/zoom control, game controller support, deep linking, keyboard shortcuts, Stream Deck, Cat Printer and selfie-stick button remain planned
 - 📸 **Photo Shoot Quick Button** - Periodically capture high-resolution clean pictures to the gallery; manual snapshots with optional Discord auto-upload (new in Moblin 33.12.0)
 
 ## 🛣️ Roadmap
 
-**Current stage: Beta** — the [Beta-Gate is formally reached](RELEASE.md) (17/17 Moblin parity ✅, Twitch chat ✅ with scope, ≥1 widget ✅); current: `v0.5.8-beta.1` with F-Droid repo. M1 is functionally complete: Slideshow Widget, Twitch OAuth browser flow (PKCE) and optional Twitch start ads are implemented. OAuth callbacks validate the custom scheme, state and PKCE flow before accepting a code; the app exchanges the authorization code with Twitch over HTTPS using the PKCE verifier. The Roborazzi JVM lane remains intentionally disabled under AGP 9/JDK 25; visual coverage currently runs through the emulator Screengrab lane. Snyk now uses the supported CLI setup instead of the deprecated `gradle-jdk17` action, with bounded scans, valid directory exclusions and guarded SARIF upload. Tokens must not be logged or embedded in source. The next focus is production hardening, Hype Train support and multi-platform chat.
+**Current stage: Beta** — the [Beta-Gate is formally reached](RELEASE.md) (17/17 Moblin parity ✅, Twitch chat ✅ with scope, ≥1 widget ✅); current release: `v0.5.51-beta` (2026-11-27) with F-Droid repo. M1 is complete and shipped in the `v0.5.12-beta` patch line: Slideshow Widget, Twitch OAuth browser flow (PKCE) and optional Twitch start ads are implemented. OAuth callbacks validate the custom scheme, state and PKCE flow before accepting a code; the app exchanges the authorization code with Twitch over HTTPS using the PKCE verifier. M2/M3 work is already partially shipped as patch betas (Speech-to-Text, OBS snapshot/audio controls, replays, color spaces/3D-LUTs, adaptive bitrate, Kick/YouTube chat readers). The Roborazzi JVM lane remains intentionally disabled under AGP 9/JDK 25; visual coverage currently runs through the emulator Screengrab lane. Snyk now uses the supported CLI setup instead of the deprecated `gradle-jdk17` action, with bounded scans, valid directory exclusions and guarded SARIF upload. Tokens must not be logged or embedded in source. The next focus is production hardening and the remaining multi-platform/streaming work: SOOP, OAuth sending/moderation, SRTLA bonding and the streamer browser.
 
 ### 🎯 Milestones
 
 | Milestone | Version | Ziel | Features |
 |-----------|---------|------|----------|
-| **M1: Core Streaming Enhancement** | v0.6.0 | Interaktive Chat- und Overlay-Features | ✅ Abgeschlossen: Slideshow-Widget, Twitch-OAuth-Browser-Flow und optionale Start-Ads |
-| **M2: Advanced Camera & Video** | v0.7.0 | Pro-Kamera-Steuerung + verbesserte Videoqualität | Untertitel (Speech-to-Text), OBS Audio-Levels, 4K/60fps + HEVC, Replays (Record-to-Disk) |
-| **M3: Multi-Platform & Pro Features** | v0.8.0 | Multi-Plattform-Chat + erweiterte Streaming-Features | Multi-Platform Chat (Kick, YouTube, SOOP), Adaptive Bitrate, SRTLA Bonding, Streamer-Browser |
-| **M4: Polish & Ecosystem** | v0.9.0 | UI/UX-Verbesserungen + Integrationen | Landscape/Portrait, VTuber/PNGTuber, Externes Display/Cast, BLE-Sensoren |
+| **M1: Core Streaming Enhancement** | ✅ v0.5.12-beta | Interaktive Chat- und Overlay-Features | ✅ Abgeschlossen: Slideshow-Widget, Twitch-OAuth-Browser-Flow (PKCE) und optionale Start-Ads |
+| **M2: Advanced Camera & Video** | v0.7.0 (Patch-Betas) | Pro-Kamera-Steuerung + verbesserte Videoqualität | Teilweise ausgeliefert: Untertitel ✅, OBS Audio-Levels ✅, Replays ✅; 4K/60fps + HEVC 🚧 |
+| **M3: Multi-Platform & Pro Features** | v0.8.0 | Multi-Plattform-Chat + erweiterte Streaming-Features | Multi-Platform Chat 🚧 (Kick/YouTube-Lesen ✅, SOOP/OAuth-Senden+Moderation offen), Adaptive Bitrate ✅, SRTLA Bonding 📋, Streamer-Browser 📋 |
+| **M4: Polish & Ecosystem** | v0.9.0 | UI/UX-Verbesserungen + Integrationen | Landscape/Portrait 📋, VTuber/PNGTuber 📋, Externes Display/Cast 📋, BLE-Sensoren 📋 |
 
-> **Aktueller Stand:** 39 ✅ / 2 🚧 / 26 📋 von 67 Features. **M1 ist abgeschlossen und ausgeliefert** (via v0.5.12-beta): Slideshow-Widget, Twitch-OAuth und optionale Start-Ads sind implementiert.
+> **Aktueller Stand:** 44 ✅ / 7 🚧 / 38 📋 von 89 Features (84 Moblin-Features + 5 Vivid-Extras; 1 n/a; Stand 2026-12-24, aktueller Release `v0.5.51-beta`). **M1 ist abgeschlossen und ausgeliefert** (via v0.5.12-beta): Slideshow-Widget, Twitch-OAuth und optionale Start-Ads sind implementiert.
 
 ### Offene Checklists
 
@@ -249,8 +251,9 @@ Die Überprüfung auf dem Über-Bildschirm folgt denselben Regeln wie in [RELEAS
 
 ### Post-Beta Roadmap Buckets
 
-- 💬 **[Multi-Plattform-Chat (Kick, YouTube, SOOP)](PARITY.md#-roadmap-bucket-multi-plattform-chat-kick-youtube-soop)** — platform adapters + OAuth login
-- 🎨 **[Color-Spaces + 3D-LUTs](PARITY.md#-roadmap-bucket-color-spaces--3d-luts)** — PoC: sRGB/P3/Apple Log + 3D-LUT shader
+- 💬 **[Multi-Plattform-Chat (Kick, YouTube, SOOP)](PARITY.md#-roadmap-bucket-multi-plattform-chat-kick-youtube-soop)** — Kick/YouTube readers implemented; SOOP and OAuth sending/moderation open
+- ✅ **[Color-Spaces + 3D-LUTs](PARITY.md#-roadmap-bucket-color-spaces--3d-luts)** — implemented (sRGB/P3/Apple Log + 3D-LUT shader)
+- 🚧 **[Datenschutz-Anonymisierung](PARITY.md#-roadmap-bucket-datenschutz-anonymisierung-auto-gesichter--zonen)** — in progress: zones, face blur, full-frame and outline protection; device verification open
 - 📋 **Remaining Moblin-parity features** — see [PARITY.md](PARITY.md) for full detail
 
 Release stages & criteria: **[RELEASE.md](RELEASE.md)**.
@@ -514,7 +517,7 @@ Bild läuft, aber Zuschauer hören nichts? Das sind die häufigsten Ursachen:
 
 **Symptom:** Obtainium meldet „Installierte Version ist 0.5.3-beta“, aber „Neueste Version ist v0.2.5“ (oder eine andere Version, die es in Vivid nie gab).
 
-**Ursache:** Vivid veröffentlicht ausschließlich unter `vX.Y.Z-alpha`/`-beta` (aktuell `v0.5.4-beta`), Nightly-Builds als Pre-Release. Eine „v0.2.5“ existiert weder als Release noch als Tag. Die Anzeige stammt dann aus einem **veralteten Cache** des Obtainium-Eintrags oder der Eintrag zeigt auf eine **falsche/alte Quelle**.
+**Ursache:** Vivid veröffentlicht ausschließlich unter `vX.Y.Z-alpha`/`-beta` (aktuell `v0.5.51-beta`), Nightly-Builds als Pre-Release. Eine „v0.2.5“ existiert weder als Release noch als Tag. Die Anzeige stammt dann aus einem **veralteten Cache** des Obtainium-Eintrags oder der Eintrag zeigt auf eine **falsche/alte Quelle**.
 
 **Lösung:**
 
@@ -552,48 +555,23 @@ Status: ✅ implemented · 🚧 in progress · 📋 planned
 
 > 📋 Full per-feature tracking (responsible module + open tasks) lives in [PARITY.md](PARITY.md).
 
-| Moblin Feature | Vivid | Notes |
-|----------------|-------|-------|
-| OBS WebSocket Control | ✅ | Scenes, recording, stream start/stop |
-| OBS Config via QR Code | ✅ | Import `obsws://` / `obswebsocket` connect info (host, port, password) from the OBS QR code |
-| Streaming (RTMP / SRT) | ✅ | Configurable URL/key via settings |
-| RTMPS (TLS ingest) | ✅ | `rtmps://` via RootEncoder 2.7.5, port 443, TLS verified |
-| Background Streaming (Foreground Service) | ✅ | Stream continues in background: notification + wake lock, stop action |
-| Go-Live Self-Check | ✅ | Validates URL/key before starting, clear error messages |
-| Focus Lock (∞) | ✅ | Autofocus ⇄ infinity lock toggle on the streaming camera (Moblin #377) |
-| Persisted Stream Settings | ✅ | Stream & OBS config across sessions |
-| I18n Support | ✅ | All UI strings externalized (per-module `strings.xml`, German default + full English `values-en` + full French `values-fr`); CI gates: externalization + `values`↔`values-en`↔`values-fr` completeness + hint-content guard — [docs/i18n-plan.md](docs/i18n-plan.md) |
-| H.264/H.265, up to 4K/60fps | 🚧 | Encoder presets (2160p60…480p30) + codec preference (HEVC-first auto fallback) implemented |
-| Multi-Network Bonding (SRTLA) | 📋 | SRTLA algorithm to be ported |
-| Chat (Twitch) + Emotes + Moderation | ✅ Twitch-Scope | `feature-chat` — Twitch EventSub reader (`channel.chat.message`) + Helix send (`POST /helix/chat/messages`) + chat overlay over the live preview + **inline Twitch emotes** (CDN rendering via Coil) + **moderation done** (`!ban`/`!timeout`/`!delete`) + AI chat bot done (IRC removed); **third-party emotes (BTTV/FFZ/7TV) partially implemented** (API clients + cache + overlay rendering); **Kick/YouTube/SOOP + OAuth (sending/moderation) = post-beta roadmap** |
-| AI Chat Bot (Vivid extra) | ✅ | Fully automatic LLM chat bot: auto-connect on go-live, clean shutdown on stream end; OpenAI-compatible LLM providers; **owner mode** (`!start`/`!stop`/`!diag`/`!ask`, streamer-only via broadcaster badge + allow-list, separate owner LLM) |
-| UI Color Schemes (Vivid extra) | ✅ | Material-3 palette (seed `#3DDC84`) replaces the template colors; **appearance settings category „Darstellung“**: user toggle System/Light/Dark/AMOLED (pure-black surfaces for OLED) + 6 curated accent colors (M3 TonalSpot palettes, Vivid Green stays the default) — applies live, no restart. Typography follows the current Material-3 baseline of the bundled `material3` (no template overrides) |
-| Chat-Bot Media Player Control | ✅ | Generic media control via MediaSession (Apple Music, Spotify, …); Android adaptation of Moblin 33.12.0 — commands `!song`/`!next`/`!pause`/`!play`/`!prev` (needs notification access) |
-| Overlays & Widgets | 🚧 | `feature-widgets`: **text/info widget** (time, GPS coordinates, speed, altitude) live as overlay — time/date ticker, `LocationProvider` (LocationManager), settings toggles, permission flow; **template variables** (`{time}`, `{date}`, `{speed}`, `{altitude}`, `{lat}`, `{lon}`, `{road}`, `{city}`, `{country}` — placenames via Android Geocoder with a TTL+distance cache) via `WidgetVariableResolver` + `widgetTemplate` setting; **image, QR-code, battery and grid widgets implemented**; further widget types and speech-to-text subtitles remain planned (Twitch chat overlay + event alerts already implemented in `feature-chat`) |
-| Audio Tools (levels, muting, talk-back) | 📋 | |
-| Extended Protocols (RIST, WHIP) | 📋 | |
-| RTMP-Pull / Ingest (Server mode) | 📋 | Community request #407; Moblin offers ingests (RTMP, SRT(LA), RIST, RTSP, WHIP) |
-| Web Remote Control | ✅ | LAN server (port 8080) with token auth: status, start/stop |
-| Photo Shoot Quick Button | 📋 | Periodic high-res photos to the gallery; new in Moblin 33.12.0 |
-| Game Controller Support | 📋 | |
-| Deep Linking (`moblin://`) | 📋 | |
-| Scenes (basic) + Auto Scene Switcher | ✅ | `StreamScene` + `SceneRepository` (persisted, active scene) + `SceneController` (applies source/widget/stream target) + time-based `AutoSceneSwitcher` (interval ≥ 5 s); scene bar in the streaming screen (chips, save, delete, auto toggle — de/en/fr) — open: rule-based switcher, settings section, scene/source widget, live source switching while streaming |
-| Pro Camera Controls + Lens Selection | 🚧 | Manual focus distance + lens selection (wide/ultra-wide/tele) implemented with UI (Settings screen); exposure/white balance lock pending RootEncoder upgrade |
-| Screen Capture + Video Player as source | ✅ | MediaProjection + basic video player as stream source — **bucket done**: `VideoSourceKind`/`VideoSource`/`VideoSourceRegistry` (S1), RootEncoder `MultiDisplay` + consent flow + source toggle (S2), RootEncoder `MultiFromFile` + SAF video picker (S3); all three sources switchable in the streaming screen |
-| Record to Disk (MP4) + Replays | ✅ | MP4-Recording parallel zum Stream, Replay-Bibliothek (Liste, Inline-Wiedergabe, Löschen, Teilen), Audio-Konfiguration (`ReplayAudioMode` ALL/VIDEO_ONLY) + Thumbnail-Vorschauen, Replay als Szenen-Quelle (Dauerschleife, „Als Stream-Quelle verwenden“ in der Bibliothek) (09.09.) |
-| Video Effects (Grayscale, Sepia, Noise, …) | ✅ | 11 OpenGL filters via RootEncoder `setFilter`/`GlFilter`, cycle button in streaming screen, `!filter` owner bot command, i18n de/en/fr |
-| Torch / Low-Light Boost | ✅ | Torch: RootEncoder lantern API + `!torch` bot command. Low-Light Boost: software brightness filter (1.5x gain via GLSL) + `!boost` bot command — works on all video sources |
-| External Display (Cast / HDMI-out) | 📋 | Video on an external display via Android Cast/Presentation |
-| VTuber / PNGTuber | 📋 | Basic avatar instead of the camera |
-| Image / QR / Battery / Grid Widgets | 🚧 | Image, QR code, battery indicator (+ low-battery chat warning) and grid overlay are implemented; additional widget types remain planned |
-| Speech-to-Text Subtitles | 📋 | Live subtitles from the mic as overlay |
-| Twitch: Viewer Count, Title/Category, Ads | ✅ | `feature-chat`, `feature-settings`, `feature-streaming` | Viewerzahl via Helix `GET /streams` (alle 30 s während des Streams) und Titel/Kategorie via `PATCH /channels` mit Kategorieauflösung über `GET /search/categories` sind implementiert und getestet; OAuth-Token-Persistenz verschlüsselt im Keystore mit automatischem `401`-Refresh ist implementiert; Start-Ads laufen über Helix. **Hype-Train-Anzeige ✅ (08.09.):** EventSub `channel.hype_train.begin/progress/end` (Scope `channel:read:hype_train`), Banner im Chat-Overlay mit Level + Fortschritt, wird per end beendet, Settings-Toggle + `!testalert hype` |
-| Chat Display Details (deleted msgs, replies, /me, bits) | 📋 | Hide/gray out deleted messages, show replies, `/me` styling, cheered bits, adjustable layout |
-| Chat Poll | ✅ | `feature-chat` | Owner startet mit `!poll Frage \| Option A \| Option B` (2–4 Optionen), Viewer stimmen einmalig mit `!vote <Nummer>` oder `!vote <Text>` ab; `!pollend` gibt das Ergebnis aus. Flüchtiger, validierter Poll-Zustand pro Stream. |
-| Adaptive Bitrate (SRT/SRTLA) + Upload Stats | ✅ | `feature-streaming`, `core` | AIMD-Controller (kamera-seitig, adaptive Bitrate on-the-fly), gemessene Upload-Bitrate live im Ziel-Status (Mbit/s/kbps), Settings-Toggle. SRT/SRTLA-Bonding-Statistiken offen. |
-| Streamer Browser | 📋 | Built-in browser, visible to the streamer only |
-| Landscape / Portrait | 📋 | Landscape 0/180 (gravity-down video) + portrait UI with landscape video |
-| BLE Fitness Sensors (HR, Cycling Power) | 📋 | Heart-rate belt + cycling power monitor (related to the Oura-ring row) |
+**Tracker totals (2026-12-24): 44 ✅ / 7 🚧 / 38 📋 — 89 feature rows (84 Moblin features + 5 Vivid extras; 1 n/a). Current release: `v0.5.51-beta`.**
+
+| Category | ✅ | 🚧 | 📋 | Total |
+|----------|----|----|----|-------|
+| Streaming & protocols | 6 | 1 | 3 | 10 |
+| Network bonding | 0 | 0 | 1 | 1 |
+| OBS control | 4 | 0 | 0 | 4 |
+| Chat & moderation | 6 | 1 | 0 | 7 |
+| Overlays & widgets | 9 | 2 | 6 | 17 |
+| Camera & video | 9 | 2 | 12 | 23 |
+| Audio | 0 | 0 | 4 | 4 |
+| Remote & companion | 1 | 0 | 7 | 8 |
+| Platform & foundations | 6 | 0 | 3 | 9 |
+| Vivid extras | 3 | 1 | 2 | 6 |
+| **Total** | **44** | **7** | **38** | **89**† |
+
+† Excludes one n/a row (Apple Watch companion); 90 rows total = 84 applicable Moblin features + 5 Vivid extras + 1 n/a.
 
 ---
 
