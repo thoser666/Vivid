@@ -55,6 +55,7 @@ Vivid is an open-source IRL streaming app. Security issues particularly relevant
 | **Manual Init** | ✅ | Auto-Init im Manifest deaktiviert; `SentryAndroid.init()` in `VividApplication` |
 | **sendDefaultPii=false** | ✅ | Keine IP-Adresse, kein Gerätename wird erhoben |
 | **beforeSend Opt-out** | ✅ | `applySentryOptOut()` verwirft alle Events wenn Nutzer das Toggle in Settings ausschaltet; live gelesen pro Event |
+| **Session-Opt-out** | ✅ | `SentryOptOutTransportFactory` (`SentrySessionOptOut.kt`) verwirft Session-Envelopes bei deaktivierten Fehlerberichten live pro Envelope, bevor sie den SDK-Transport erreichen |
 | **FOSS-Build deaktiviert Sentry** | ✅ | `BuildConfig.FOSS_BUILD=true` → kein Sentry-Init, kein Tracking, kein Telemetry (F-Droid-Konformität) |
 | **Screenshot-Attach deaktiviert** | ✅ | `attachScreenshot=false` — keine Bildschirmfotos in Crash-Reports |
 | **Mapping-Check in CI** | ✅ | `check_sentry_optout_mapping.sh` beweist per R8-Mapping, dass die Opt-out-Logik im Release-Build enthalten ist (Pre-Push-Gate + Fastlane-CI) |
