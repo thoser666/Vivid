@@ -11,7 +11,7 @@
 - 🎥 **Professionelles IRL-Streaming** — Multi-Kamera, stabiles RTMP/RTMPS, zuverlässig in Bewegung und auf Akku
 - 🤖 **Automatisierung** — KI-Chat-Bot und Owner-Befehle: der Streamer streamt, statt die App zu bedienen
 - 🔓 **Open Source & FOSS-first** — der `foss`-Flavor ist komplett quelloffen (F-Droid); Supply-Chain-Transparenz via [OpenSSF Scorecard](../SECURITY.md) und [CII Best Practices](cii-best-practices-badge.md)
-- 🌍 **Lokalisiert** — Deutsch, Englisch, Französisch (de/en/fr)
+- 🌍 **Lokalisiert** — Deutsch, Englisch, Französisch, Russisch (de/en/fr/ru)
 - 📱 **Android-idiomatisch** — Material 3, System-APIs (Kamera, Akku, Sensoren), SAF statt Speicher-Root, Accessibility
 
 ## Feature-Kriterien (der 5-Fragen-Check)

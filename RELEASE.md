@@ -71,16 +71,16 @@ Ein Tag kann auf Remote landen, ohne dass ein GitHub-Release existiert (Tag-Push
 
 ## 🗺️ Roadmap (Version → Features)
 
-Welche offenen PARITY-Punkte in welcher Version released werden — Zählerstand: ✅ **27** (Stand 2026-08-25, [PARITY.md](PARITY.md)). **Gap-Analyse 21.08.:** Abgleich gegen die Moblin-README hat **20 fehlende Features** aufgedeckt (Szenen, Pro-Kamera-Steuerung, Videoquellen, Replays, Bild-/QR-/Akku-/Grid-Widgets, Untertitel-STT, Landscape/Portrait, Viewer-Zähler, Titel/Kategorie, Chat-Anzeige-Details, Poll, Streamer-Browser, adaptive Bitrate, BLE-Sensoren …) — anwendbare Moblin-Features jetzt **62**, alle neuen Punkte sind in die Buckets unten einsortiert. Reihenfolge nach dem Prinzip: **erst Gate-Pflichten, dann Nutzer-Sichtbares, dann Streaming-Komfort, zuletzt Protokoll-Ausbau & Plattform** — jedes Release bleibt für sich testbar und läuft über die jeweilige Fastlane-Lane.
+Welche offenen PARITY-Punkte in welcher Version released werden — Zählerstand: **44 ✅ / 7 🚧 / 38 📋** von 89 Features (84 anwendbare Moblin-Features + 5 Vivid-Extras; 1 n/a) — Stand 2026-12-24, aktueller Release `v0.5.51-beta` ([PARITY.md](PARITY.md)). Reihenfolge nach dem Prinzip: **erst Gate-Pflichten, dann Nutzer-Sichtbares, dann Streaming-Komfort, zuletzt Protokoll-Ausbau & Plattform** — jedes Release bleibt für sich testbar und läuft über die jeweilige Fastlane-Lane.
 
-| Version | Inhalt (PARITY-Punkte) | ✅ nach Release | Gate |
-|---------|------------------------|-----------------|------|
-| `v0.4.x-alpha` | (läuft bereits — aktuell `v0.4.2-alpha`, enthält den Scroll-Fix) | 20 | alpha-Gate aktiv |
-| `v0.5.0-beta` | **Chat & Moderation (4):** Plattform-Chat, Emotes, Moderation/Chat-Bot/TTS, Media-Player-Bot · **erstes Overlay:** Text-/Info-Widgets (Sensor-/GPS-Daten) · **Vivid-Zusatz:** KI-Chat-Bot (LLM-Antworten, bereits in alpha implementiert) | **23** | **Beta-Gate 3/3 erreicht** (≥17 ✅ · Chat-✅ Twitch-Scope · ≥1 Widget ✅) — offen nur noch: Play-Unterlagen + ≥2 Tester · versionCode 5002 (über 0.5.0-alpha/5001) |
-| `v0.4.0-beta` | **Overlays & Widgets (10):** Text-/Info-Widgets komplett (Höhenmeter ✅), Text-Widget-Variablen, Karten-Widget, Browser-Widget, Scoreboards, Bild-Widget, QR-Code-Widget, Akku-Anzeige (+ Low-Battery-Warnung), Grid-Overlay, Untertitel (Speech-to-Text) — Chat-Overlay/Event-Alerts sind ✅ bereits implementiert | **33** | Beta #2 |
-| `v0.5.0-beta` | **Kamera & Video (11):** Color-Spaces/3D-LUTs, Video-Effekte (**✅ 27.08.**), Externes Zubehör, Photo-Shoot, Szenen + Auto-Scene-Switcher (**✅ Basic Scenes fertig**: `StreamScene`/`SceneRepository`/`SceneController` + zeitbasierter `AutoSceneSwitcher` — umschaltbare komplette Stream-Konfigurationen inkl. Szenen-Leiste im Streaming-Screen; regelbasierter Switcher/Settings-Sektion offen), Pro-Kamera-Steuerung + Linsen-Auswahl, Screen-Capture/Video-Player-Quelle (**Bucket komplett ✅**: S1 Source-Abstraktion `VideoSourceKind`/`VideoSource`/`VideoSourceRegistry` + Engine-Anbindung, S2 Screen-Capture RootEncoder `MultiDisplay` mit MediaProjection-Consent + Source-Toggle, S3 Video-Player RootEncoder `MultiFromFile` mit SAF-Datei-Picker + Source-Toggle — alle drei Quellen im Streaming-Screen umschaltbar), Replays (Record-to-Disk), Low-Light-Boost, Externes Display/Cast, VTuber/PNGTuber · **Audio (3):** Mic-Verwaltung, Level-Meter/Muting/Sync, Talk-Back · Oura-Ring- + BLE-Sensoren | **49** | Beta #3 |
-| `v0.6.0-beta` | **Streaming-Erweiterung (6):** RIST, WHIP, RTMP-Pull/Ingest, 4K/HEVC, SRTLA-Bonding, Adaptive Bitrate + Upload-Statistik · OBS Snapshot/Audio-Levels/Mute · Game-Controller, Deep-Linking/Konfig-Import, Streamer-Browser · Landscape/Portrait | **61** | Beta #4 |
-| `v1.0.0-stable` | **Chat-Rest (4):** Emotes (BTTV/FFZ/7TV), Twitch-Integration (Viewer, Titel/Kategorie), Chat-Anzeige-Details, Chat-Poll · I18n (✅, 3 Sprachen: de/en/fr) + Play-Store-Unterlagen (Icon, Screenshots, Listing) | **65 (100 %)** | Stable-Gate (≥90 %) |
+| Version | Inhalt (PARITY-Punkte) | Gate |
+|---------|------------------------|------|
+| `v0.5.51-beta` (aktuell, 2026-11-27) | Laufende Patch-Beta-Linie: Chat-Overlay, KI-Chat-Bot, OBS-Steuerung, Szenen, Replays, Widgets, Untertitel, Adaptive Bitrate, Kick/YouTube-Leser, Multi-Streaming — 44 ✅ / 7 🚧 / 38 📋 | Beta-Kanal (Feldtester) |
+| `v0.6.0-beta` | **Streaming-Erweiterung:** RIST, WHIP, RTMP-Pull/Ingest, 4K/HEVC, SRTLA-Bonding, Adaptive-Bitrate-/Upload-Statistik · OBS Snapshot/Audio-Levels/Mute · Game-Controller, Deep-Linking/Konfig-Import, Streamer-Browser · Landscape/Portrait | Beta #4 — **Nummer reserviert**, Tag wird abgelehnt, solange das Bucket in PARITY.md nicht vollständig ✅ ist (Safety 5) |
+| `v0.7.0` | **M2: Advanced Camera & Video** — Pro-Kamera-Steuerung, 4K/60fps + HEVC, Foto-Shoot, Externes Display/Cast, VTuber/PNGTuber (teilweise als Patch-Betas: Untertitel ✅, Replays ✅, 3D-LUTs ✅) | M2 |
+| `v0.8.0` | **M3: Multi-Platform & Pro** — Multi-Plattform-Chat (Kick/YouTube-Lesen ✅; SOOP und OAuth-Senden/-Moderation offen), SRTLA-Bonding, Streamer-Browser | M3 |
+| `v0.9.0` | **M4: Polish & Ecosystem** — Landscape/Portrait, VTuber/PNGTuber, Externes Display/Cast, BLE-Sensoren | M4 |
+| `v1.0.0-stable` | Restliche offene PARITY-Punkte (Chat-Anzeige-Details, Audio, Remote) · I18n (✅, 4 Sprachen: de/en/fr/ru) + Play-Store-Unterlagen (Icon, Screenshots, Listing) | Stable-Gate (≥90 % der 84 Moblin-Features ≈ ≥76) |
 
 > **Pflege:** Bei jeder Änderung an PARITY.md prüfen — neue Features wandern in den nächsten passenden Versions-Bucket; die Grenzen sind flexibel (ein Feature darf vorziehen, wenn es erst das Gate der nächsten Version schließbar macht).
 >
@@ -1794,7 +1794,7 @@ bundle exec fastlane release_alpha
 >   - Data Safety Section (welche Daten sammelt die App?)
 
 **Kriterien (alle müssen erfüllt sein):**
-- [x] ≥17 ✅ Feature-Parität in PARITY.md (17/62 ≈ 27 % — Nenner aktualisiert nach Gap-Analyse 21.08.)
+- [x] ≥17 ✅ Feature-Parität in PARITY.md (44/84 ≈ 52 % — Stand 2026-12-24, 84 anwendbare Moblin-Features + 5 Vivid-Extras)
 - [x] Chat implementiert & getestet (Twitch-Scope ✅, PARITY Row 77; Kick/YouTube/OAuth Post-Beta)
 - [x] Mindestens ein Overlay/Widget funktioniert (Text-/Info-Widget Zeit/GPS/Geschwindigkeit ✅, PARITY Row 87)
 - [ ] Kamera-Vorschau stabil (🚧 in PARITY.md)
@@ -1813,7 +1813,7 @@ bundle exec fastlane release_beta
 > **🧠 Erinnerung: Sobald diese Kriterien erfüllt sind → `release_stable`-Lane schreiben und v1.0.0 taggen.**
 
 **Kriterien (alle müssen erfüllt sein):**
-- [ ] ≥90 % Feature-Parität (≈56 von 62, 62 = 100 %)
+- [ ] ≥90 % Feature-Parität (≈76 von 84, 84 = 100 %)
 - [ ] Alle entwickelten Features in PARITY.md auf ✅
 - [ ] Vollständige CI-Test-Suite (Unit + UI + Integration)
 - [ ] Performance-Test bestanden (Streaming-Latenz <2 s, App-Start <1 s)
