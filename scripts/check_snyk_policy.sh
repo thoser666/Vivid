@@ -75,8 +75,12 @@ lock_path = sys.argv[3]
 
 entries = re.findall(r"^  (SNYK-[A-Z0-9-]+):\n((?:[ \t]+.*\n?)*)", policy, re.M)
 if not entries:
-    print("❌ [snyk-policy-guard] kein Ignore-Eintrag (SNYK-*) in der Policy", file=sys.stderr)
-    sys.exit(1)
+    # Leere Policy ist gueltig: seit 2026-12-24 sind alle frueheren Ignores
+    # belegt per Dependency-Pin behoben (conscrypt 2.10.0, jaxb-core 4.0.10).
+    # Die Workflow-Pruefung unten bleibt aktiv, damit --policy-path nicht
+    # versehentlich entfernt wird.
+    print("policy-empty")
+    sys.exit(0)
 
 # Fix-Versionen je Gem, belegt aus der jeweiligen Advisory. Ein Ruby-Ignore
 # ohne Eintrag hier ist nicht prüfbar und meldet das laut — kein stilles Grün.

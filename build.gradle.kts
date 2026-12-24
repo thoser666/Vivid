@@ -20,6 +20,12 @@ allprojects {
                 "org.bouncycastle" to "bcpkix-jdk18on",
                 "org.bouncycastle" to "bcutil-jdk18on",
                 -> useVersion("1.86")
+                // conscrypt-openjdk-uber: CVE-2026-132784 / GHSA-h3wp-2gww-26c4
+                // (Improper Certificate Validation, High; Fix in 2.10.0).
+                // Robolectric 4.18.1 zieht 2.8.0 in die JVM-Test-Runtime;
+                // das Artefakt landet nie im APK. Pin entfällt, sobald
+                // Robolectric selbst >= 2.10.0 mitbringt.
+                "org.conscrypt" to "conscrypt-openjdk-uber" -> useVersion("2.10.0")
             }
         }
     }
@@ -40,22 +46,21 @@ allprojects {
 //
 // ── JAXB-Runtime: Pin nur im Lint-Classpath ────────────────────────────────
 // CVE-2026-12603 / SNYK-JAVA-ORGGLASSFISHJAXB-24334069 (Uncontrolled Recursion
-// in DOMScanner.visit, High) in 2.3.2. Das Artefakt kommt ausschliesslich über
-// AGPs Lint-Tooling (`androidLintTool` → com.android.tools:repository:32.5.3
+// in DOMScanner.visit, High) in 2.3.2 und die XXE CVE-2026-92877 in
+// jaxb-core < 4.0.10. Das Artefakt kommt ausschliesslich über AGPs
+// Lint-Tooling (`androidLintTool` → com.android.tools:repository:32.5.3
 // → org.glassfish.jaxb:jaxb-runtime:2.3.2) und liegt in keiner App-Runtime-
-// Konfiguration. Der Pin hebt gezielt nur `androidLintTool` auf 4.0.9
+// Konfiguration. Der Pin hebt gezielt nur `androidLintTool` auf 4.0.10
 // (gleiches Muster wie FastInfoset): CVE-2026-12603 steckt in jaxb-runtime
 // < 3.0.0-M2 und in jaxb-core < 4.0.8, 4.0.8+ ist die einzige Linie ohne
-// diesen Befund. Der verbleibende XXE-Befund in jaxb-core 4.x
-// (CVE-2026-92877, Snyk: Fix auf master, noch nicht veröffentlicht) steht
-// als befristeter Ignore in `.snyk` und im Suppressions-Register.
+// diesen Befund; 4.0.10 behebt zusaetzlich die XXE in jaxb-core.
 // Beleg: `:app:dependencyInsight --configuration androidLintTool` und
 // `:app:lintStandardDebug` laufen mit dieser Auflösung durch.
 subprojects {
     configurations.configureEach {
         if (name == "androidLintTool") {
             resolutionStrategy.force("com.sun.xml.fastinfoset:FastInfoset:2.1.2")
-            resolutionStrategy.force("org.glassfish.jaxb:jaxb-runtime:4.0.9")
+            resolutionStrategy.force("org.glassfish.jaxb:jaxb-runtime:4.0.10")
         }
     }
 }
