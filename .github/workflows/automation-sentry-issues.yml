@@ -15,6 +15,11 @@
 # yml, Trigger issues.opened) automatisch gelabelt (severity:*/crash) — keine
 # Label-Erieselung nötig, Loop-Schutz über die Triggertypen.
 #
+# Auto-Close: Derselbe Lauf schließt offene GitHub-Issues mit Dedup-Marker,
+# sobald alle verknüpften Sentry-Gruppen resolved oder ignored sind. Dafür
+# zieht der Guard zusätzlich is:resolved und is:ignored; das Kamera-Sammel-Issue
+# schließt nur, wenn alle Body- und Kommentar-Marker erledigt sind.
+#
 # Verdicts des Guards sind bewusst keine Gate-Blocker: fehlt das Sentry-Token,
 # ist das neutral (SKIP).
 #
@@ -49,7 +54,7 @@ on:
         required: false
         type: string
       dry_run:
-        description: 'Read-only preview: list the Sentry groups that would get a GitHub issue (CANDIDATE lines) — creates nothing'
+        description: 'Read-only preview: list new GitHub issues (CANDIDATE) and auto-closes (CLOSE) — changes nothing'
         required: false
         type: boolean
         default: false
@@ -62,7 +67,7 @@ concurrency:
 
 jobs:
   watchdog:
-    name: Create issues for new Sentry reports
+    name: Create and close issues for Sentry reports
     runs-on: ubuntu-latest
     permissions:
       issues: write
@@ -70,7 +75,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Sentry-Issues-Watchdog (neue Reports als GitHub-Issues)
+      - name: Sentry-Issues-Watchdog (neue Reports erfassen, resolved/ignored schließen)
         env:
           SENTRY_ISSUES_TOKEN: ${{ secrets.SENTRY_ISSUES_TOKEN }}
           # PAT statt GITHUB_TOKEN: erzeugte 'issues.opened'-Ereignisse müssen
