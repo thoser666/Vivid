@@ -71,3 +71,16 @@ for marker in \
     fail "Lint-Classpath-Pin fehlt im androidLintTool-Block: $marker"
 done
 echo "✅ [dependency-security-test] FastInfoset- und JAXB-Runtime-Pin sitzen nur auf androidLintTool."
+
+# Kotlin-Metadaten-Kompatibilität: Kotlin 2.5.0 erzeugt Metadata 2.5.0; Hilt 2.61
+# bringt im Annotation-Processor kotlin-metadata-jvm 2.3.21 mit (max. Metadata
+# 2.4.0). Der Pin auf 2.5.0 muss im allprojects-Block stehen, damit auch die
+# Hilt-Processor-Konfigurationen ihn sehen.
+for marker in \
+  '"org.jetbrains.kotlin" to "kotlin-metadata-jvm"' \
+  'useVersion("2.5.0")' \
+  'Provided Metadata instance has version 2.5.0'; do
+  grep -Fq "$marker" <<<"$allprojects_block" || \
+    fail "Kotlin-Metadaten-Pin fehlt im allprojects-Block: $marker"
+done
+echo "✅ [dependency-security-test] kotlin-metadata-jvm-Pin (2.5.0) im allprojects-Block verankert."

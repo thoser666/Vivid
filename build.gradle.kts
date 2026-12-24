@@ -20,6 +20,14 @@ allprojects {
                 "org.bouncycastle" to "bcpkix-jdk18on",
                 "org.bouncycastle" to "bcutil-jdk18on",
                 -> useVersion("1.86")
+                // Kotlin-Metadaten: Kotlin 2.5.0 erzeugt Metadata 2.5.0, aber
+                // Hilt 2.61 (Latest) zieht fuer seinen Annotation-Processor
+                // kotlin-metadata-jvm 2.3.21 (max. unterstuetzte Metadata
+                // 2.4.0) — :app:hiltJavaCompileStandardDebug bricht sonst mit
+                // "Provided Metadata instance has version 2.5.0" ab. Der Pin
+                // auf 2.5.0 haelt Hilt mit Kotlin 2.5 kompatibel; er faellt,
+                // sobald Hilt selbst kotlin-metadata-jvm >= 2.5.0 mitbringt.
+                "org.jetbrains.kotlin" to "kotlin-metadata-jvm" -> useVersion("2.5.0")
             }
         }
     }

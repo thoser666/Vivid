@@ -87,7 +87,6 @@ class StartupSmokeTest {
     private fun isDisplayed(node: SemanticsNodeInteraction): Boolean {
         return try {
             node.isDisplayed()
-            true
         } catch (_: AssertionError) {
             false
         }
