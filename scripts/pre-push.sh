@@ -121,6 +121,9 @@ echo "▶ [pre-push] Bot-PR-Credential-Selbsttest (scripts/test_bot_pr_credentia
 bash scripts/test_bot_pr_credentials.sh
 echo "▶ [pre-push] PyPI-Drift-Workflow-Selbsttest (scripts/test_pypi_drift_workflow.sh)"
 bash scripts/test_pypi_drift_workflow.sh
+
+echo "▶ [pre-push] Kotlin-2.5-Upstream-Wächter-Selbsttest (scripts/test_kotlin25_upstream.sh)"
+bash scripts/test_kotlin25_upstream.sh
 echo "▶ [pre-push] Play-Guard-Selbsttest (scripts/test_play_guard.sh)"
 bash scripts/test_play_guard.sh
 echo "▶ [pre-push] Sentry-Stats-Guard-Selbsttest (scripts/test_sentry_stats.sh)"

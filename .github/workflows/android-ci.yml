@@ -344,6 +344,12 @@ jobs:
       - name: Test PyPI-Drift-Workflow
         run: bash scripts/test_pypi_drift_workflow.sh
 
+      # Kotlin-2.5-Upstream-Wächter (automation-kotlin25-watchdog.yml):
+      # Offline-Fixtures für CodeQL-Issue/PR/Release, Hilt-Metadata/POM,
+      # Kommentar-Idempotenz (Tracking #605, #504) und Workflow-Vertrag.
+      - name: Test Kotlin 2.5 upstream watchdog
+        run: bash scripts/test_kotlin25_upstream.sh
+
       # Geteilte Release-Safety (Ruby) — Selbsttest: versionCode-Ableitung,
       # Track-Monotonie (kein Downgrade) und Quer-Track-Vergleich; strukturell
       # wird geprüft, dass release_alpha UND release_beta dieselben Funktionen
