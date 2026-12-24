@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Sentry-Mapping-Upload-Guard (Vivid):
+# Sentry-Mapping- und Native-Symbol-Upload-Guard (Vivid):
 # Prüft, dass JEDER Job, der ein ausgeliefertes Release-Artefakt baut, die
 # Sentry-Zugangsdaten mitbekommt — sonst überspringt das Gradle-Plugin den
-# ProGuard-Mapping-Upload (autoUploadProguardMapping in app/build.gradle.kts
-# haengt an SENTRY_AUTH_TOKEN) und Sentry kann die Events dieses Builds nicht
-# deobfuscieren.
+# ProGuard-Mapping- und Native-Symbol-Upload (autoUploadProguardMapping,
+# uploadNativeSymbols und autoUploadNativeSymbols in app/build.gradle.kts
+# haengen an SENTRY_AUTH_TOKEN) und Sentry kann weder Events deobfuscieren
+# noch native Frames (z. B. SIGABRT #489) symbolisieren.
 #
 # Anlass (01.11.2026): die Events der Kamera-Familie (0.5.68-beta+5684,
 # 0.5.74-beta+5746, V2454A) tragen App-Frames als `G`, `q0`, `u`, `l` — der
@@ -27,6 +28,9 @@
 #       (Nightly-APK via fastlane release_github) setzt dieselben drei Werte
 #   M4  release-pipeline.yml / build-release / "Build Release APK" setzt den Token
 #   M5  distribution-stable.yml / "Build and publish stable release" setzt den Token
+#   M6  app/build.gradle.kts koppelt uploadNativeSymbols und
+#       autoUploadNativeSymbols an denselben Token-Schalter (uploadEnabled) —
+#       ohne sie bleibt jeder native Crash ohne Symbolquelle (#489).
 #
 # Pfade sind per Env ueberschreibbar (RELEASE_PIPELINE_OVERRIDE,
 # DISTRIBUTION_STABLE_OVERRIDE, APP_GRADLE_OVERRIDE), damit der Selbsttest
@@ -93,6 +97,9 @@ else
   if ! grep -qF 'localSentryUpload()' "$GRADLE" || ! grep -qF '"auth.token"' "$GRADLE"; then
     fail "M1: der lokale Token-Pfad fehlt (erwartet: localSentryUpload() liest die \"auth.token\"-Zeile aus sentry.properties)."
   fi
+  if ! grep -qF 'autoUploadProguardMapping.set(uploadEnabled)' "$GRADLE"; then
+    fail "M1: der Mapping-Upload haengt nicht am gemeinsamen Token-Schalter (erwartet: autoUploadProguardMapping.set(uploadEnabled))."
+  fi
 fi
 
 # --- M2: Play-Kanal (die Builds, die die Feld-Events tragen) -----------------
@@ -119,7 +126,24 @@ expect_sentry_env "$REL" build-release "Build Release APK" "M4 (Release-APK, mai
 CHECKS=$((CHECKS + 1))
 expect_sentry_env "$DIST" "publish-stable" "Build and publish stable release" "M5 (Stable-Kanal)"
 
+# --- M6: Native-Symbol-Upload (ELF-Symbole/Unwind-Info der .so) --------------
+# #489 (SIGABRT) blieb ohne native Symbolquelle: alle Debug-Dateien waren nur
+# ProGuard-Mappings. Dieselbe Token-Kopplung muss deshalb auch die nativen
+# Upload-Tasks (uploadSentryNativeSymbolsFor<Variant>) schalten; sonst bleibt
+# jeder native Crash blind, selbst wenn die Release-Jobs den Token mitgeben.
+CHECKS=$((CHECKS + 1))
+if [[ ! -f "$GRADLE" ]]; then
+  fail "M6: $GRADLE fehlt — der Native-Symbol-Upload ist nicht pruefbar."
+else
+  if ! grep -qF 'uploadNativeSymbols.set(uploadEnabled)' "$GRADLE"; then
+    fail "M6: uploadNativeSymbols ist nicht an den gemeinsamen Token-Schalter gekoppelt (erwartet: uploadNativeSymbols.set(uploadEnabled)) — ohne ihn laedt das Gradle-Plugin keine .so-Symbole hoch (native Frames bleiben ?:?)."
+  fi
+  if ! grep -qF 'autoUploadNativeSymbols.set(uploadEnabled)' "$GRADLE"; then
+    fail "M6: autoUploadNativeSymbols ist nicht an den gemeinsamen Token-Schalter gekoppelt (erwartet: autoUploadNativeSymbols.set(uploadEnabled)) — ohne gueltigen Token darf kein Upload-Versuch starten."
+  fi
+fi
+
 if [[ $RC -eq 0 ]]; then
-  echo "✅ [sentry-mapping] $CHECKS Nachweise gruen: der Mapping-Upload ist in allen Release-Kanaelen verdrahtet (M1–M5)."
+  echo "✅ [sentry-mapping] $CHECKS Nachweise gruen: Mapping- und Native-Symbol-Upload sind in allen Release-Kanaelen verdrahtet (M1–M6)."
 fi
 exit "$RC"

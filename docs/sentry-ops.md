@@ -12,7 +12,7 @@ Details stehen in den am Ende verlinkten Repo-Dokus.
 | 📊 **Stats** | Event-Statistiken (30 Tage) abfragen, Quota-Drops sichtbar machen | `scripts/check_sentry_stats.sh` (lokal/CI), wöchentlich im Ops-Workflow | S1–S9 |
 | 🩺 **Health** | Probe-Event an den echten Ingest senden — lebt der Endpunkt, wird gedrosselt? | `scripts/check_sentry_health.sh --live` (opt-in; wöchentlich im Ops-Workflow als sanktionierter Cron-Nutzer) | HP1–HP9 |
 | 🔒 **Opt-out** | Nutzer-Toggle „Fehlerberichte senden“ steuert Events **und** Error-Replay | App: `VividApplication` + `SentryOptOut.kt` + `SentryReplayPolicy` | Unit-Tests (pure Policy) |
-| 🗺️ **Mapping-Upload** | ProGuard-Mappings hochladen, damit Crash-Reports symbolisiert im Dashboard landen | Release-Build: Gradle-Plugin `autoUploadProguardMapping` | Verify-Job der Release-Pipeline |
+| 🗺️ **Mapping- & Native-Symbol-Upload** | ProGuard-Mappings und native ELF-Symbole/Unwind-Info der `.so` hochladen, damit Crash-Reports symbolisiert im Dashboard landen | Release-Build: Gradle-Plugin `autoUploadProguardMapping` + `uploadNativeSymbols`/`autoUploadNativeSymbols` | Verify-Job der Release-Pipeline |
 | 🔁 **Watchdog** | Neue/unresolved Sentry-Reports → automatisches GitHub-Issue (bug_report-Struktur + Sentry-Zusammenfassung, Dedup-Marker) | `scripts/check_sentry_issues.sh`, stündlich im `automation-sentry-issues.yml` (Failover zur nativen Integration) | I1–I16 |
 
 ### 📊 Stats
@@ -57,7 +57,7 @@ Details stehen in den am Ende verlinkten Repo-Dokus.
   Mapping fällt beim Manifest-Merge hart auf (kein stummer Default); die drei
   Varianten tragen den gesetzten Wert nachweislich.
 
-### 🗺️ Mapping-Upload
+### 🗺️ Mapping-Upload und Native-Symbol-Upload
 
 - Symbolisierung deobfuskiert Stacktraces im Sentry-Dashboard; das
   Gradle-Plugin lädt das ProGuard-Mapping **automatisch im Release-Build**
@@ -73,6 +73,18 @@ Details stehen in den am Ende verlinkten Repo-Dokus.
   lokaler Build **nicht** hoch.
 - Guard M1 prüft die drei Teile (CI-Env, Opt-in, Token-Datei) einzeln,
   Selbsttest-Mutationen T3/T8/T9 decken sie ab.
+- **Native-Symbole (seit 24.12.2026, #489):** Derselbe Schalter aktiviert
+  `uploadNativeSymbols` und `autoUploadNativeSymbols`. Der Plugin-Task
+  `uploadSentryNativeSymbolsFor<Variante>` lädt beim Release-Build die
+  ELF-Dateien aus `app/build/intermediates/merged_native_libs/<variante>`
+  (u. a. `libuvc.so`, `libusb1.0.so`, `libUVCCamera.so`, `libyuv.so` und
+  Sentrys eigene `.so`) als Debug-Dateien hoch; `includeNativeSources` bleibt
+  aus (keine nativen Quellen). Die AAR-Prebuilts sind gestrippt (nur `.dynsym`
+  und `.eh_frame`, keine `.debug_*`-Sektionen): der Upload liefert Build-ID,
+  Unwind-Info und öffentliche Symbole — Quellzeilen bleiben `?:?`, bis
+  ungestrippte Debug-Bibliotheken verfügbar sind. Ohne Token bleibt der Task
+  aus; Guard M6 prüft die Kopplung, Selbsttest-Mutationen T10/T11 decken sie
+  ab.
 - **Ohne Token** bleibt das Flag aus und `assembleStandardRelease` läuft
   durch — der Build ist dann obfuskiert und Sentry kann `r8-map-id-…`-Frames
   nicht auflösen (genau das Bild aus #443). **Mit Token** hängt
@@ -99,6 +111,11 @@ Details stehen in den am Ende verlinkten Repo-Dokus.
 - **Failover zur nativen Integration** (docs/sentry-alerts.md §2): läuft jene,
   findet der Watchdog nichts Neues; bricht sie weg, fängt er die Lücke — und
   macht die Erstellung verifizierbar.
+- **Event-Details lesen:** `SENTRY_EVENTS_TOKEN` (Scope `event:read`) oder
+  `events.token` in `sentry.properties` liefert `abort message:`, Thread und
+  Frames per `--print-event-stack`/`--attach-event-stack`; eine Anleitung für
+  Token, Secret und #489 steht in [docs/sentry-issues.md §1](https://github.com/thoser666/Vivid/blob/develop/docs/sentry-issues.md).
+  Fehlt der Token, fällt der Guard auf den Issue-Token zurück.
 
 ## Wöchentliche Issue-Automation
 

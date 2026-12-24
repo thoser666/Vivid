@@ -17,13 +17,19 @@ plugins {
 // Sentry configuration - only active for standard builds
 // FOSS builds will have Sentry disabled at runtime
 sentry {
-    // Skip the ProGuard mapping upload only when no token is available. An env var that
-    // is SET BUT EMPTY (`SENTRY_AUTH_TOKEN: ""`, what a missing CI secret produces)
-    // must not switch it on. The jobs that build a shipped artifact provide the token;
-    // scripts/check_sentry_mapping_upload.sh (M1–M5) enforces that wiring.
-    autoUploadProguardMapping.set(
-        !System.getenv("SENTRY_AUTH_TOKEN").isNullOrBlank() || localSentryUpload(),
-    )
+    // Skip all Sentry uploads when no token is available. An env var that is
+    // SET BUT EMPTY (`SENTRY_AUTH_TOKEN: ""`, what a missing CI secret produces)
+    // must not switch them on. The jobs that build a shipped artifact provide the
+    // token; scripts/check_sentry_mapping_upload.sh (M1–M6) enforces that wiring.
+    val uploadEnabled = !System.getenv("SENTRY_AUTH_TOKEN").isNullOrBlank() || localSentryUpload()
+    autoUploadProguardMapping.set(uploadEnabled)
+    // Native symbols/unwind info for every .so in the APK (libuvc, libusb,
+    // libyuv, Sentry's native SDK, ...): without them native frames such as the
+    // SIGABRT in #489 have no symbol source. The plugin scans
+    // app/build/intermediates/merged_native_libs/<variant> via sentry-cli;
+    // includeNativeSources stays at its default (false) — symbols only.
+    uploadNativeSymbols.set(uploadEnabled)
+    autoUploadNativeSymbols.set(uploadEnabled)
 }
 
 /**

@@ -73,6 +73,10 @@ jobs:
       - name: Sentry-Issues-Watchdog (neue Reports als GitHub-Issues)
         env:
           SENTRY_ISSUES_TOKEN: ${{ secrets.SENTRY_ISSUES_TOKEN }}
+          # Eigener Event-Lese-Token (Scope event:read, docs/sentry-issues.md §1).
+          # Fehlt das Secret, bleibt die Variable leer und der Guard faellt auf
+          # SENTRY_ISSUES_TOKEN zurueck (bisheriges Verhalten).
+          SENTRY_EVENTS_TOKEN: ${{ secrets.SENTRY_EVENTS_TOKEN }}
           # PAT statt GITHUB_TOKEN: erzeugte 'issues.opened'-Ereignisse müssen
           # den Triage-Workflow anstoßen dürfen (GITHUB_TOKEN-Events triggern
           # keine Workflows — siehe Kopfkommentar).
