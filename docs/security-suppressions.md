@@ -4,7 +4,7 @@
 
 > **English:** This register is the single source of truth for every security suppression in Vivid — each entry documents why a finding is accepted instead of fixed, who owns it, and when it must be re-reviewed. Expired entries fail the pre-push gate (`scripts/check_suppressions_register.sh`).
 
-**Stand der Registerdaten:** 2026-12-12 · **Letzte Vollprüfung:** 2026-09-11 (Guard `check_suppressions_register.sh` gegen Live-APIs verifiziert)
+**Stand der Registerdaten:** 2026-12-21 · **Letzte Vollprüfung:** 2026-09-11 (Guard `check_suppressions_register.sh` gegen Live-APIs verifiziert)
 
 <!-- review-dates
 Maschinenlesbare Prüffristen — geparst von scripts/check_suppressions_register.sh.
@@ -30,9 +30,22 @@ Format pro Zeile: JJJJ-MM-TT Beschreibung. Abgelaufene Daten schlagen beim Gate 
 | GitHub Dependabot | Alert-Dismissal (`tolerable_risk`) | 4 (#14/#16/#26/#27 — davon 1 obsolet: #26, Graph ≥ Fix) — 5 der vormals 9 wurden durch Fixes geschlossen (#19/#20 via BC-Buildscript-Pin 1.85 am 20.09., #62/#64/#65 via Networking-Group-Bump #185 am 21.09.) | Einzel-Review 2026-09-11 (Ist-Versionen + Scope-Nachweis im Register) + monatlicher Review-Workflow |
 | SonarCloud | `// NOSONAR`-Kommentare (S5332) | 3 (an 1 Stelle) | SonarCloud markiert Zeile; Review-Kontext hier |
 | OpenSSF Scorecard | `.github/scorecard.yml`-Annotationen | 3 Check-Blöcke | Scorecard-Viewer zeigt Begründung neben dem Finding |
-| Secret Scanning | — (Feature im Repo deaktiviert) | 0 | — |
+| Secret Scanning | GitHub Secret Scanning + Push Protection aktiv (seit 2026-12-21); Non-Provider Patterns und Validity Checks noch offen (deaktiviert) | 0 | GitHub Secret-Scanning-Alerts; kein Suppressionsmechanismus im Register |
 
 **Regel:** Eine Suppression ist nur legitim, wenn sie (a) in diesem Register steht, (b) eine prüfbare Begründung hat und (c) ein Prüfbis-Datum trägt. „Damit CI grün wird" ist keine Begründung.
+
+### Secret Scanning: Status und manuelle Schritte für optionale Funktionen
+
+`thoser666/Vivid` ist ein öffentliches Repository eines persönlichen Accounts (`owner.type=User`). **Secret Scanning** und **Push Protection** sind für öffentliche Repositories kostenlos und seit 2026-12-21 aktiviert (`security_and_analysis` = `enabled`).
+
+**Nicht über die API aktivierbar (Stand 2026-12-21):** `secret_scanning_non_provider_patterns` und `secret_scanning_validity_checks` bleiben `disabled`. GitHub bietet beide Funktionen laut [GitHub-Dokumentation](https://docs.github.com/en/code-security/how-tos/secure-your-secrets/detect-secret-leaks/enabling-secret-scanning-for-non-provider-patterns) nur für **organisationseigene Repositories** mit **GitHub Secret Protection** (GitHub Team/Enterprise Cloud) an. Ein `PATCH /repos/thoser666/Vivid` mit diesen Feldern liefert zwar HTTP 200, ändert die Werte aber nicht. Im Security-UI eines persönlichen öffentlichen Repositories gibt es dafür keinen wirksamen Schalter.
+
+**Manuelle Schritte, falls diese Funktionen gewünscht sind:**
+
+1. Das Repository in eine GitHub-Organisation übertragen (oder eine Organisation anlegen) und dort **GitHub Team** mit **GitHub Secret Protection** (bzw. GitHub Advanced Security) lizenzieren.
+2. GitHub Secret Protection für das Repository in der Organisation aktivieren.
+3. Im Repository unter **Settings → Security and quality → Advanced Security → Secret Protection** bei **Non-provider patterns** und **Validity checks** jeweils **Enable** wählen und **Save changes** klicken.
+4. Ergebnis prüfen: `gh api repos/<org>/Vivid --jq '.security_and_analysis'` muss beide Felder als `enabled` zeigen.
 
 ---
 
