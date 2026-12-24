@@ -20,8 +20,9 @@ for marker in \
   '33.7.2-jre' \
   'resolutionStrategy.force("com.sun.xml.fastinfoset:FastInfoset:2.1.2")' \
   'CVE-2026-148633' \
-  'org.glassfish.jaxb:jaxb-runtime:4.0.9' \
-  'CVE-2026-12603'; do
+  'org.glassfish.jaxb:jaxb-runtime:4.0.10' \
+  'CVE-2026-12603' \
+  'CVE-2026-92877'; do
   grep -Fq "$marker" "$file" || fail "Constraint fehlt: $marker"
 done
 echo "✅ [dependency-security-test] Sicherheitsconstraints vollständig."
@@ -66,8 +67,19 @@ lint_tool_block=$(awk '/if \(name == "androidLintTool"\) \{/,/^        \}/' "$fi
 [ -n "$lint_tool_block" ] || fail "androidLintTool-Block fehlt in $file"
 for marker in \
   'resolutionStrategy.force("com.sun.xml.fastinfoset:FastInfoset:2.1.2")' \
-  'resolutionStrategy.force("org.glassfish.jaxb:jaxb-runtime:4.0.9")'; do
+  'resolutionStrategy.force("org.glassfish.jaxb:jaxb-runtime:4.0.10")'; do
   grep -Fq "$marker" <<<"$lint_tool_block" || \
     fail "Lint-Classpath-Pin fehlt im androidLintTool-Block: $marker"
 done
 echo "✅ [dependency-security-test] FastInfoset- und JAXB-Runtime-Pin sitzen nur auf androidLintTool."
+
+# Conscrypt: Pin im allprojects-Block (kommt nur über Robolectric in die
+# JVM-Test-Runtime, nie ins APK; CVE-2026-132784, Fix 2.10.0).
+for marker in \
+  '"org.conscrypt" to "conscrypt-openjdk-uber"' \
+  'useVersion("2.10.0")' \
+  'CVE-2026-132784'; do
+  grep -Fq "$marker" <<<"$allprojects_block" || \
+    fail "Conscrypt-Pin fehlt im allprojects-Block: $marker"
+done
+echo "✅ [dependency-security-test] Conscrypt-Pin (2.10.0) im allprojects-Block verankert."

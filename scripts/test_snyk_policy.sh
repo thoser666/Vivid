@@ -16,6 +16,8 @@
 #   T15 Lock löst rubyzip >= 3.4.0 auf             → rot (Fix installiert, Ignore weg)
 #   T16 Lock löst rubyzip < 3.4.0 auf              → grün (Fix wirklich unerreichbar)
 #   T17 Gem fehlt im Lock                          → grün + ::warning:: (ungeprüft)
+#   T18 Lock-Datei fehlt                           → rot (fail-loud)
+#   T19 leere Policy (ignore: {})                  → grün (alle Ignores belegt behoben)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -215,4 +217,15 @@ grep -q "fehlt — Fix-Status der Ignore nicht prüfbar" <<<"$out" \
   || fail "T18: fehlende Lock-Datei bricht nicht fail-loud ab (Ausgabe: $out)"
 pass "T18 Lock-Datei fehlt → harter Abbruch"
 
-echo "✅ [test-snyk-policy] Alle 15 Selbsttests bestanden."
+# T19: Leere Policy ohne Ignores ist gültig (Stand 2026-12-24: conscrypt und
+# jaxb-core sind per Pin behoben, `.snyk` hat `ignore: {}`). Die Guard-Regel
+# "kein Eintrag = rot" wäre sonst ein falscher Fehlschlag auf der echten Policy.
+{
+  echo "version: v1.25.1"
+  echo "ignore: {}"
+  echo "patch: {}"
+} >"$TMP/t19"
+expect_ok SNYK_POLICY_FILE="$TMP/t19"
+pass "T19 leere Policy (ignore: {}) → grün"
+
+echo "✅ [test-snyk-policy] Alle 16 Selbsttests bestanden."

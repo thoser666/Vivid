@@ -4,27 +4,12 @@
 # JEDEN Eintrag: reason (min. 40 Zeichen), zukünftiges expires-Datum, den
 # Fix-Status gegen Gemfile.lock und die
 # --policy-path-Verdrahtung in security-snyk.yml (test + monitor).
+#
+# Stand 2026-12-24: keine aktiven Ignores. Die beiden früheren Befunde sind in
+# build.gradle.kts per Dependency-Pin behoben:
+#   - conscrypt-openjdk-uber 2.8.0 (via Robolectric, test-only) -> 2.10.0
+#   - jaxb-core 4.0.9 (via AGP lint-gradle, androidLintTool) -> jaxb-runtime 4.0.10
+# Neue Einträge brauchen reason und expires; eine leere Policy ist gültig.
 version: v1.25.1
-ignore:
-  SNYK-JAVA-ORGCONSCRYPT-23051945:
-    - '*':
-        reason: >-
-          conscrypt-android 2.8.0 kommt ausschließlich über Robolectric
-          4.18.1 in die Test-Runtime (JVM-Unit-Tests); Robolectric zieht noch
-          keine Version >= 2.10.0 (den Fix), und die Bibliothek landet nie im
-          APK. Risiko bewusst akzeptiert: kein Angreifer-kontrollierter
-          TLS-Pfad im Release. Neu bewerten, sobald Robolectric conscrypt
-          >= 2.10.0 zieht oder eine App-Runtime-Abhängigkeit entsteht.
-        expires: '2027-03-01T00:00:00.000Z'
-  SNYK-JAVA-ORGGLASSFISHJAXB-20883142:
-    - '*':
-        reason: >-
-          org.glassfish.jaxb:jaxb-core 4.0.9 kommt ausschließlich über AGPs
-          Lint-Tooling (androidLintTool, lint-gradle 32.5.3) in den Build und
-          nie ins APK. Der jaxb-runtime-Pin auf 4.0.9 behebt CVE-2026-12603,
-          zieht aber diese XXE in jaxb-core (CVE-2026-92877, Snyk nennt einen
-          Fix auf master, noch nicht veröffentlicht); Lint parst damit nur
-          AGP-/SDK-Metadaten, kein Angreifer-XML. Ignore zurückziehen, sobald
-          eine jaxb-core-Version den Fix enthält.
-        expires: '2027-03-11T00:00:00.000Z'
+ignore: {}
 patch: {}
