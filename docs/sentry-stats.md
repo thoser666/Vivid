@@ -289,3 +289,69 @@ gh secret set SENTRY_RESOLVE_TOKEN --body sntrys_…
 Die Distribution läuft ohne das Secret unverändert (der Guard fällt auf SKIP
 zurück); das Issue-Tag-Contract bleibt dokumentiert und der Step ist im
 Pre-Push-Gate offline abgesichert (`test_sentry_resolve.sh` R1–R11).
+
+## 8. Mapping-Check nach jedem Release
+
+Der Mapping-Upload läuft im Release-Build über das Sentry-Gradle-Plugin. Ob er
+wirklich angekommen ist, prüft `scripts/check_sentry_mapping_release.sh`
+automatisch am **veröffentlichten** Standard-APK:
+
+1. APK-Asset `app-standard-release.apk` aus dem GitHub-Release laden (oder
+   lokale Datei per `--apk`).
+2. `assets/sentry-debug-meta.properties` lesen und alle
+   `io.sentry.ProguardUuids` extrahieren (kommagetrennt möglich).
+3. Pro UUID `GET /api/0/projects/<org>/<project>/files/dsyms/?debug_id=<uuid>`
+   abfragen und eine Debug-Datei mit passender `uuid`/`debugId` und
+   `symbolType=proguard` verlangen. Der Release-Datensatz selbst trägt keine
+   Datei; die Verknüpfung läuft über die UUID.
+
+### Trigger und Zeitfenster
+
+`automation-sentry-mapping.yml` läuft:
+
+- bei `release: published` (manuelle/UI-Releases),
+- stündlich (`41 * * * *`) und prüft dann nicht-Draft-Releases aus den letzten
+  24 Stunden mit `app-standard-release.apk` (findet per `GITHUB_TOKEN`
+  erstellte Nightly-/Pipeline-Releases innerhalb einer Stunde),
+- per `workflow_dispatch` mit optionalem `release`-Tag (auch ältere Releases).
+
+### Verdicts und Issues
+
+- **OK**: alle UUIDs aus dem APK sind in Sentry als ProGuard-Debug-Datei
+  vorhanden. Ein offenes FAIL-Issue desselben Releases wird kommentiert und
+  geschlossen.
+- **FAIL** (exit 1, Job rot): UUID fehlt/ist ungültig, APK hat keine
+  Debug-Metadaten, oder Sentry hat die UUID nicht als `proguard`-Datei. Pro
+  Release entsteht genau ein Issue mit Marker
+  `<!-- sentry-mapping:<tag> -->` und Label `ops`; weitere Läufe kommentieren
+  es nicht erneut.
+- **SKIP** (exit 0): fehlender/abgelaufener Token, fehlende Rechte, Netzwerk
+  oder unbekanntes Release. Konfigurations-SKIPs halten das Issue
+  `<!-- sentry-mapping-config -->` offen; ein sauberer Lauf schließt es.
+- **FEHLER** (exit 1): API-Format geändert oder Bedienfehler.
+
+### Token
+
+Reihenfolge: `SENTRY_MAPPING_CHECK_TOKEN` (optional, dediziert) →
+`SENTRY_STATS_TOKEN` → `SENTRY_RELEASE_HEALTH_TOKEN` → lokal `stats.token` in
+`sentry.properties`. `SENTRY_AUTH_TOKEN` (Upload-Token, `org:ci`) wird vom
+Workflow bewusst nicht verwendet; die getrennten Tokens und Scopes bleiben
+erhalten. `--print-token-source` nennt nur die Quelle, nie den Token.
+
+### Lokal testen und prüfen
+
+```bash
+bash scripts/test_sentry_mapping_release.sh           # M1–M20, Offline-Fixtures
+bash scripts/test_sentry_mapping_release_workflow.sh  # W1–W10, Workflow-Struktur
+bash scripts/check_sentry_mapping_release.sh --print-token-source
+SENTRY_STATS_TOKEN=sntrys_… bash scripts/check_sentry_mapping_release.sh --release nightly-20261218-120850
+bash scripts/check_sentry_mapping_release.sh --release v0.5.51-beta --apk app-standard-release.apk
+```
+
+Fixture-Modus: `SENTRY_MAPPING_FIXTURE=<dir>` mit `releases.json`,
+`apks/<tag>.apk`, `debug_files.json` und optional `debug_files_status`
+(HTTP-Code, Default 200); Zeitpunkt über `SENTRY_MAPPING_NOW`. Der
+Offline-Selbsttest deckt OK, fehlende UUID, falschen `symbolType`, fehlende
+Debug-Metadaten, ungültige UUID, mehrere UUIDs, Status-SKIPs und API-Formatfehler
+ab. Die Grenze: Der Check belegt die **Anwesenheit** der Debug-Datei zur
+APK-UUID, nicht die inhaltliche Gleichheit mit dem `mapping.txt`-Asset.
