@@ -4,36 +4,33 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
-import com.vivid.core.ui.theme.VividSizes
-import com.vivid.core.ui.theme.VividSpacing
-import com.vivid.feature.settings.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,18 +38,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import com.vivid.core.data.AccentColor
-import com.vivid.core.data.AppSettings
 import com.vivid.core.data.AppOrientation
+import com.vivid.core.data.AppSettings
 import com.vivid.core.data.ThemeMode
 import com.vivid.core.i18n.AppLanguage
+import com.vivid.core.ui.theme.VividSizes
+import com.vivid.core.ui.theme.VividSpacing
+import com.vivid.feature.settings.R
 
 /**
  * Kategorie „Darstellung“ (PARITY-Zusatz „UI-Farbschemata“, Stufe 2):
@@ -88,10 +89,14 @@ fun SettingsAppearanceScreen(
                     selected = uiState.appOrientation == orientation,
                     onClick = { viewModel.onAppOrientationChange(orientation) },
                     label = {
-                        Text(stringResource(when (orientation) {
-                            AppOrientation.PORTRAIT -> R.string.appearance_orientation_portrait
-                            AppOrientation.LANDSCAPE -> R.string.appearance_orientation_landscape
-                        }))
+                        Text(
+                            stringResource(
+                                when (orientation) {
+                                    AppOrientation.PORTRAIT -> R.string.appearance_orientation_portrait
+                                    AppOrientation.LANDSCAPE -> R.string.appearance_orientation_landscape
+                                },
+                            ),
+                        )
                     },
                     modifier = Modifier.testTag("orientation_${orientation.name}")
                         .semantics { role = Role.RadioButton },
@@ -104,21 +109,31 @@ fun SettingsAppearanceScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        Text(stringResource(R.string.local_overlays_title), style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.testTag("appearance_local_overlays_section"))
+        Text(
+            stringResource(R.string.local_overlays_title),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.testTag("appearance_local_overlays_section"),
+        )
         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
             ListItem(
                 headlineContent = { Text(stringResource(R.string.local_overlays_manage)) },
-                supportingContent = { Text(stringResource(R.string.local_overlays_description),
-                    style = MaterialTheme.typography.bodySmall) },
+                supportingContent = {
+                    Text(
+                        stringResource(R.string.local_overlays_description),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                },
                 trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 modifier = Modifier.fillMaxWidth().testTag("appearance_local_overlays").clickable(onClick = onLocalOverlays),
             )
         }
 
-        Text(stringResource(R.string.appearance_theme_title), style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.testTag("appearance_theme_section"))
+        Text(
+            stringResource(R.string.appearance_theme_title),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.testTag("appearance_theme_section"),
+        )
 
         ExposedDropdownMenuBox(
             expanded = languageMenuExpanded,
@@ -256,8 +271,10 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 /** Decorative color sample; the adjacent localized name supplies the accessible label. */
 @Composable
 private fun AccentColorSample(accent: AccentColor) {
-    Box(Modifier.size(VividSpacing.x6).testTag("accent_sample_${accent.name}")
-        .clip(CircleShape)
-        .background(accent.seedColor)
-        .border(VividSizes.border, MaterialTheme.colorScheme.outlineVariant, CircleShape))
+    Box(
+        Modifier.size(VividSpacing.x6).testTag("accent_sample_${accent.name}")
+            .clip(CircleShape)
+            .background(accent.seedColor)
+            .border(VividSizes.border, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+    )
 }

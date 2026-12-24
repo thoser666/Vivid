@@ -9,12 +9,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.printToLog
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.vivid.feature.streaming.R as StreamingR
 import org.junit.Rule
-import org.junit.rules.RuleChain
 import org.junit.Test
+import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import java.util.concurrent.TimeUnit
+import com.vivid.feature.streaming.R as StreamingR
 
 /**
  * Startup-Smoke-Test: „Startet die App beim Kaltstart und erreicht die
@@ -87,7 +87,6 @@ class StartupSmokeTest {
     private fun isDisplayed(node: SemanticsNodeInteraction): Boolean {
         return try {
             node.isDisplayed()
-            true
         } catch (_: AssertionError) {
             false
         }
