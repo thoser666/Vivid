@@ -122,7 +122,7 @@ sample_msgs = {
   /timed out/i                     => "java.net.SocketTimeoutException: connect timed out",
   /Could not resolve host/i        => "fatal: Could not resolve host: downloads.example.org",
   /Failed to connect/i             => "Failed to connect to downloads.example.org port 443",
-  /uploadSentryProguardMappings/i  => "Execution failed for task ':app:uploadSentryProguardMappingsStandardRelease'",
+  /uploadSentry(ProguardMappings|NativeSymbols)/i => "Execution failed for task ':app:uploadSentryProguardMappingsStandardRelease'",
   /was not found in any of the following sources/i =>
     "FAILURE: Build failed with an exception.\n* What went wrong:\n" \
     "Plugin [id: 'org.jetbrains.kotlin.jvm', version: '2.4.21', apply: false] " \
@@ -133,6 +133,10 @@ sample_msgs = {
 }
 mismatch = sample_msgs.reject { |re, msg| BuildRetry.transient_error?(msg) }
 check.call("T4 alle Muster klassifizieren ihre Beispielmeldung als transient", mismatch.empty?)
+check.call("T4b Native-Symbol-Upload-Task wird als transient erkannt",
+  BuildRetry.transient_error?("Execution failed for task ':app:uploadSentryNativeSymbolsForStandardRelease'"))
+check.call("T4c deterministischer Native-Fehler bleibt nicht-transient",
+  !BuildRetry.transient_error?("Execution failed for task ':app:compileStandardReleaseKotlin'"))
 
 # T6: message-lose Exception crasht nicht
 no_msg_ok = false

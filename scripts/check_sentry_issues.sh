@@ -36,6 +36,7 @@
 #
 # Tokens & Quellen (docs/sentry-issues.md):
 #   SENTRY_ISSUES_TOKEN — User-Token, Scope project:read (30 Tage)
+#   SENTRY_EVENTS_TOKEN — User-Token, Scope event:read (nur Event-Calls; fehlt er, Fallback auf die Issues-Kette)
 #   GITHUB_ISSUES_TOKEN — GitHub-Token (CI: secrets.GITHUB_TOKEN)
 #   sentry.properties: issues.token → resolve.token → stats.token → auth.token
 #   --print-token-source meldet nur die gewählte QUELLE, nie den Token.
@@ -184,10 +185,12 @@ fi
 # ── Event-Token (eigene Scope) ────────────────────────────────────────────
 # Events brauchen `event:read`; der Issue-Token hat das oft nicht (HTTP 403
 # lokal, das CI-Secret schon). Vorrang: SENTRY_EVENTS_TOKEN → events.token in
-# sentry.properties → bisherige Kette. Die Issues-Liste bleibt bewusst auf dem
+# sentry.properties → bisherige Kette. Ein leeres SENTRY_EVENTS_TOKEN (fehlendes
+# CI-Secret setzt die Env-Variable leer) zaehlt wie nicht gesetzt und faellt
+# auf die bestehende Kette zurueck. Die Issues-Liste bleibt bewusst auf dem
 # Issue-Token (project:read), ein reiner event:read-Token würde sie brechen.
 events_token="$token"
-if [ "${SENTRY_EVENTS_TOKEN+x}" = "x" ]; then
+if [ -n "${SENTRY_EVENTS_TOKEN:-}" ]; then
   events_token="$SENTRY_EVENTS_TOKEN"
 elif [ -z "$FIXTURE" ] && [ -f "$PROPS" ]; then
   et=$(grep -E '^events\.token=' "$PROPS" 2>/dev/null | tail -1 | cut -d= -f2- \
@@ -201,7 +204,7 @@ if [ "$print_tags" = "1" ]; then
   # umgestellt: dieser Modus liest nur Events, nie die Issues-Liste.
   token="$events_token"
   if [ -z "$token" ]; then
-    echo "SKIP: kein Sentry-Lese-Token — SENTRY_ISSUES_TOKEN setzen oder issues.token in sentry.properties ablegen (Token-Erstellung: $DOCS_HINT)"
+    echo "SKIP: kein Event-Lese-Token — SENTRY_EVENTS_TOKEN (Scope event:read) oder events.token in sentry.properties setzen (Token-Erstellung: $DOCS_HINT)"
     exit 0
   fi
   if [ -z "$tags_sids" ]; then
@@ -294,7 +297,7 @@ if [ "$print_stack" = "1" ]; then
   # Wie --print-event-tags: nur Event-Calls, deshalb Token auf Event-Scope.
   token="$events_token"
   if [ -z "$token" ]; then
-    echo "SKIP: kein Sentry-Lese-Token — SENTRY_ISSUES_TOKEN setzen oder issues.token in sentry.properties ablegen (Token-Erstellung: $DOCS_HINT)"
+    echo "SKIP: kein Event-Lese-Token — SENTRY_EVENTS_TOKEN (Scope event:read) oder events.token in sentry.properties setzen (Token-Erstellung: $DOCS_HINT)"
     exit 0
   fi
   if [ -z "$stack_sids" ]; then

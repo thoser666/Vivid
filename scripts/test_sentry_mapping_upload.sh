@@ -21,6 +21,8 @@
 #   T4  Fail-closed-Block entfernt                   -> rot (M2)
 #   T5  SENTRY_ORG im Play-Step entfernt             -> rot (M2)
 #   T6  Step-Name im Play-Job vertippt               -> rot (M2, kein stiller Skip)
+#   T10 Native-Symbol-Upload abgeschaltet            -> rot (M6)
+#   T11 Native-Auto-Upload abgeschaltet              -> rot (M6)
 #   T7  unveraenderte Kopie (Negativkontrolle)       -> gruen
 set -euo pipefail
 
@@ -101,7 +103,7 @@ io.open(dst, 'w', encoding='utf-8', newline='').write(text.replace(old, new).rep
 PY
 }
 
-echo "[sentry-mapping-test] Proben T0-T9 gegen $GUARD"
+echo "[sentry-mapping-test] Proben T0-T11 gegen $GUARD"
 
 expect_green "T0 echter Baum" "$REL" "$DIST" "$GRADLE"
 
@@ -143,6 +145,12 @@ expect_red "T8 lokaler sentry.properties-Fallback entfernt" "M1:" "$REL" "$DIST"
 mutate_gradle "$TMP/gradle_t9.kts" 'findProperty("sentryUpload")' 'findProperty("sentryUploadOff")'
 expect_red "T9 lokaler Opt-in entfernt" "M1:" "$REL" "$DIST" "$TMP/gradle_t9.kts"
 
+mutate_gradle "$TMP/gradle_t10.kts" 'uploadNativeSymbols.set(uploadEnabled)' 'uploadNativeSymbols.set(false)'
+expect_red "T10 Native-Symbol-Upload abgeschaltet" "M6:" "$REL" "$DIST" "$TMP/gradle_t10.kts"
+
+mutate_gradle "$TMP/gradle_t11.kts" 'autoUploadNativeSymbols.set(uploadEnabled)' 'autoUploadNativeSymbols.set(false)'
+expect_red "T11 Native-Auto-Upload abgeschaltet" "M6:" "$REL" "$DIST" "$TMP/gradle_t11.kts"
+
 cp "$REL" "$TMP/rel_t7.yml"
 expect_green "T7 Negativkontrolle (unveraenderte Kopie)" "$TMP/rel_t7.yml" "$DIST" "$GRADLE"
 
@@ -151,4 +159,4 @@ if [[ $FAIL -gt 0 ]]; then
   echo "FAIL [sentry-mapping-test] $FAIL von $((PASS + FAIL)) Proben fehlgeschlagen."
   exit 1
 fi
-echo "OK [sentry-mapping-test] alle $PASS Proben gruen (T0-T9)."
+echo "OK [sentry-mapping-test] alle $PASS Proben gruen (T0-T11)."

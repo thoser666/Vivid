@@ -41,9 +41,11 @@ module BuildRetry
     /Connection timed out|connect timed out/i,
     /Could not resolve host|UnknownHost/i, # DNS-Hüpfer des Runners
     /Failed to connect/i,
-    /uploadSentryProguardMappings/i,   # Sentry-Mapping-Upload-Task ist inhärent netzwerkabhängig;
-                                       # nicht-netzwerkige Ursachen (z. B. ungültiger Token) scheitern
-                                       # auch nach 3 Versuchen → Run bleibt rot, nichts wird maskiert
+    /uploadSentry(ProguardMappings|NativeSymbols)/i,
+                                       # Sentry-Upload-Tasks (ProGuard-Mapping + Native-Symbole) sind
+                                       # inhärent netzwerkabhängig; nicht-netzwerkige Ursachen
+                                       # (z. B. ungültiger Token) scheitern auch nach 3 Versuchen →
+                                       # Run bleibt rot, nichts wird maskiert
     /Received status code 429|Too Many Requests/i, # Maven Central rate-limitet die
                                        # geteilten Runner-IPs (12.12.2026: ':core:kspDebugKotlin'
                                        # in Run 48986587337 an 429 gescheitert); der Retry

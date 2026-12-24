@@ -26,8 +26,9 @@
 #   I13 Fixture ghstatus 422 → FEHLER (exit 1)
 #   I14 Fixture ghstatus 401 → SKIP (GitHub-Token-Hinweis)
 #   I15 Workflow-/Gate-Verdrahtung: automation-sentry-issues.yml (Cron,
-#       permissions issues:write, SENTRY_ISSUES_TOKEN-Secret, AUTOMATION_TOKEN
-#       als Erstellungs-Credential — GITHUB_TOKEN-Events triggern keine
+#       permissions issues:write, SENTRY_ISSUES_TOKEN-Secret, optionales
+#       SENTRY_EVENTS_TOKEN-Secret (event:read), AUTOMATION_TOKEN als
+#       Erstellungs-Credential — GITHUB_TOKEN-Events triggern keine
 #       Workflow-Runs, ohne PAT bliebe der Triage-Autolabel aus, SHA-Pin),
 #       pre-push.sh und android-ci.yml führen den Selbsttest aus
 #   I16 Windows-Coding-Sicherheitsnetz: alle Python-Heredocs nutzen
@@ -78,7 +79,8 @@
 #       echte Frames, event:read-Hinweis), zweiter Lauf ergaenzt nichts,
 #       fehlendes Issue/unlesbarer Stack/fehlender Token → SKIP (exit 0),
 #       fehlende SID-Liste → FEHLER, Token erscheint nie; Workflow-Input
-#       event_stack_attach verdrahtet
+#       event_stack_attach verdrahtet; I31: leeres SENTRY_EVENTS_TOKEN
+#       (fehlendes CI-Secret) faellt auf die Issues-Token-Kette zurueck
 set -euo pipefail
 cd "$(dirname "$0")/.."
 fail() { echo "❌ [sentry-issues-test] $1"; exit 1; }
@@ -271,6 +273,8 @@ grep -q "cron:" "$WF" || fail "I15: stündlicher Cron fehlt"
 grep -q "permissions: {}" "$WF" || fail "I15: top-level permissions: {} fehlt"
 grep -q "issues: write" "$WF" || fail "I15: minimales Job-Permissions-Modell fehlt"
 grep -q "SENTRY_ISSUES_TOKEN" "$WF" || fail "I15: Secret SENTRY_ISSUES_TOKEN nicht verdrahtet"
+grep -qF 'SENTRY_EVENTS_TOKEN: ${{ secrets.SENTRY_EVENTS_TOKEN }}' "$WF" || \
+  fail "I15: optionales Secret SENTRY_EVENTS_TOKEN (event:read) nicht verdrahtet"
 grep -q 'GITHUB_ISSUES_TOKEN: \${{ secrets.AUTOMATION_TOKEN }}' "$WF" || \
   fail "I15: Erstellung muss über AUTOMATION_TOKEN (PAT) laufen — GITHUB_TOKEN-Events triggern keine Workflows, Triage bliebe aus"
 grep -q 'GITHUB_ISSUES_TOKEN: \${{ secrets.GITHUB_TOKEN }}' "$WF" && \
@@ -734,4 +738,19 @@ grep -qF 'EVENT_STACK_ATTACH_INPUT: ${{ inputs.event_stack_attach }}' "$WF" || \
 grep -qF 'bash scripts/check_sentry_issues.sh --attach-event-stack "$EVENT_STACK_ATTACH_INPUT"' "$WF" || \
   fail "I30: Guard-Aufruf mit --attach-event-stack im Workflow fehlt"
 
-echo "✅ [sentry-issues-test] Sentry-Issues-Guard vertragstreu (I1–I30)."
+# I31 Leeres SENTRY_EVENTS_TOKEN (fehlendes CI-Secret) zaehlt wie nicht gesetzt
+# und darf die Event-Kette nicht abschalten — Fallback auf SENTRY_ISSUES_TOKEN.
+out_r31=$(SENTRY_ISSUES_FIXTURE="$tmp/i30" SENTRY_EVENTS_TOKEN= SENTRY_ISSUES_TOKEN=x \
+  bash "$guard" --print-event-stack "700") || fail "I31: leerer Event-Token darf nicht scheitern"
+grep -qF "EVENT_STACK 700:" <<<"$out_r31" || \
+  fail "I31: leeres SENTRY_EVENTS_TOKEN muss auf die Issues-Token-Kette zurueckfallen"
+
+# I32 Fehlendes SENTRY_EVENTS_TOKEN und fehlende Issues-Kette -> SKIP-Hinweis
+# nennt den Event-Token (Scope event:read), nicht den Issue-Token.
+out_r32=$(env -u SENTRY_EVENTS_TOKEN -u SENTRY_ISSUES_TOKEN \
+  SENTRY_PROPERTIES_FILE="$tmp/keine.properties" SENTRY_ISSUES_FIXTURE="$tmp/i30" \
+  bash "$guard" --print-event-stack "700") || fail "I32: fehlender Event-Token ist SKIP"
+grep -qF "SKIP: kein Event-Lese-Token" <<<"$out_r32" || fail "I32: Event-Token-Hinweis fehlt"
+grep -qF "SENTRY_EVENTS_TOKEN" <<<"$out_r32" || fail "I32: Hinweis muss SENTRY_EVENTS_TOKEN nennen"
+
+echo "✅ [sentry-issues-test] Sentry-Issues-Guard vertragstreu (I1–I32)."

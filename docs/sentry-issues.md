@@ -54,20 +54,52 @@ Quellen-Reihenfolge: `SENTRY_ISSUES_TOKEN` → `issues.token` → `resolve.token
 → `stats.token` → `auth.token`. `--print-token-source` meldet nur die Quelle,
 nie den Token.
 
-**Event-Token (eigene Scope, seit 18.11.2026):** Events brauchen zusätzlich
-`event:read`; der Issue-Token hat das oft nicht — lokal endet
-`--print-event-stack` dann mit `EVENT_STACK … not readable (HTTP 403)`, obwohl
-die Issues-Liste funktioniert. Deshalb eine eigene Quelle **nur für Events**,
-mit Vorrang vor der Kette oben:
+**Event-Token (`SENTRY_EVENTS_TOKEN`, Scope `event:read`, seit 18.11.2026):**
+Events brauchen zusätzlich `event:read`; der Issue-Token hat das oft nicht —
+lokal endet `--print-event-stack` dann mit `EVENT_STACK … not readable`
+(HTTP 403), obwohl die Issues-Liste funktioniert. Deshalb eine eigene Quelle
+**nur für Events**, mit Vorrang vor der Kette oben. Anlegen als eigener
+User-Token (gleiche UI wie oben, 30 Tage):
 
-```properties
-events.token=sntrys_…   # Scopes: event:read (+ project:read für die Liste)
+1. <https://sentry.io/settings/account/api/auth-tokens/> → **Create New Token**
+   (User Token, nicht Internal Integration).
+2. Scopes **minimal**: `event:read` (kein `project:write`; `project:read`
+   schadet nicht, ist für diesen Token aber nicht nötig — die Issues-Liste
+   bleibt auf dem Issue-Token).
+3. Token kopieren (`sntrys_…`) — er wird nur einmal angezeigt.
+
+Lokal setzen (Session-only oder dauerhaft in der gitignorierten
+`sentry.properties`, **nicht** `auth.token` überschreiben):
+
+```bash
+export SENTRY_EVENTS_TOKEN=sntrys_…
+# dauerhaft stattdessen in sentry.properties:
+# events.token=sntrys_…
 ```
 
-oder via `SENTRY_EVENTS_TOKEN=…`. Die Issues-Liste bleibt bewusst auf dem
-Issue-Token (`project:read`) — ein reiner `event:read`-Token würde sie
-brechen. Wer lokal gar keinen Event-Token hat, nutzt den CI-Pfad (§4): das
-Watchdog-Secret hat die Scope. Für die GitHub-Seite nutzt der Guard `GITHUB_ISSUES_TOKEN` —
+Damit werden Event-Details lesbar, z. B. für #489 (Sentry-SID `7876482333`):
+
+```bash
+bash scripts/check_sentry_issues.sh --print-event-stack 7876482333
+# dauerhaft als Befund-Kommentar an das GitHub-Issue (braucht GITHUB_ISSUES_TOKEN):
+GITHUB_ISSUES_TOKEN="$(gh auth token)" \
+  bash scripts/check_sentry_issues.sh --attach-event-stack 7876482333
+```
+
+Für CI das Secret einmalig hinterlegen; der Watchdog-Workflow reicht es als
+`SENTRY_EVENTS_TOKEN` an den Guard:
+
+```bash
+gh secret set SENTRY_EVENTS_TOKEN --body sntrys_…
+gh workflow run automation-sentry-issues.yml -f event_stack_attach=7876482333
+```
+
+Ein fehlendes oder leeres `SENTRY_EVENTS_TOKEN` bricht nichts: der Guard
+fällt auf die Issues-Token-Kette zurück (bisheriges Verhalten; der
+Watchdog-Token hat die `event:read`-Scope ebenfalls, falls das eigene Secret
+noch fehlt). Die Issues-Liste bleibt bewusst auf dem Issue-Token
+(`project:read`) — ein reiner `event:read`-Token würde sie brechen. Wer lokal
+gar keinen Event-Token hat, nutzt den CI-Pfad (§4). Für die GitHub-Seite nutzt der Guard `GITHUB_ISSUES_TOKEN` —
 in CI ist das **`AUTOMATION_TOKEN`** (PAT), **nicht** `GITHUB_TOKEN`:
 Von `GITHUB_TOKEN` ausgelöste `issues.opened`-Ereignisse erzeugen laut
 GitHub-Dokumentation **keine neuen Workflow-Runs** — damit bliebe der
@@ -166,6 +198,12 @@ android-ci.yml).
   Alarm. Erstellt wird mit dem **AUTOMATION_TOKEN** (PAT), damit die
   Triage-Automation auf das `issues.opened`-Ereignis reagieren kann
   (GITHUB_TOKEN-Events würden keine Workflow-Runs auslösen).
+- `SENTRY_EVENTS_TOKEN` (optional, Scope `event:read`, Anleitung §1) reicht
+  der Watchdog-Step als eigenes Secret an den Guard; fehlt es, bleibt die
+  Variable leer und der Guard fällt auf `SENTRY_ISSUES_TOKEN` zurück. Damit
+  brauchen `event_tags`, `event_stack` und `event_stack_attach` keinen
+  Doppel-Scope-Token: `SENTRY_ISSUES_TOKEN` bleibt für die Issues-Liste
+  (`project:read`), der Event-Token liest nur Events.
 - **Read-only Event-Tag-Abfrage (`workflow_dispatch`-Input `event_tags`):**
   mit `-f event_tags=<sid>,<sid>` zieht derselbe Lauf (und dasselbe
   CI-Secret) die Latest-Event-Tags der genannten bestehenden SIDs und
@@ -1445,6 +1483,28 @@ Gerät, Release und `abort message`; Voraussetzung, um überhaupt etwas zu
 sehen, ist ein native Symbol-Upload (`sentry-cli upload-dif` bzw. der
 Gradle-Native-Upload). Ohne ihn bleibt **jeder** native Crash blind — nicht
 nur dieser.
+
+**Nachtrag 24.12.2026 — Native-Symbol-Upload und Event-Token eingerichtet.**
+Der Gradle-Upload ist jetzt aktiv: `app/build.gradle.kts` koppelt
+`uploadNativeSymbols` und `autoUploadNativeSymbols` an denselben
+Token-Schalter wie den ProGuard-Mapping-Upload (`SENTRY_AUTH_TOKEN` im
+Release-Job oder lokaler Opt-in `-PsentryUpload=true`); der Plugin-Task
+`uploadSentryNativeSymbolsFor<Variant>` lädt beim Release-Build die ELF-Dateien
+aus `app/build/intermediates/merged_native_libs/<Variante>` als Debug-Dateien
+hoch (u. a. `libuvc.so`, `libusb1.0.so`, `libUVCCamera.so`, `libyuv.so` und
+Sentrys eigene `.so`); `includeNativeSources` bleibt aus (keine nativen
+Quellen). Die AAR-Prebuilts sind gestrippt (nur `.dynsym`/`.eh_frame`, keine
+`.debug_*`-Sektionen): der Upload liefert Build-ID, Unwind-Info und
+öffentliche Symbole — Quellzeilen bleiben `?:?`, bis ungestrippte
+Debug-Bibliotheken verfügbar sind. Für #489 selbst ist das Event-Detail jetzt
+über den Event-Token lesbar (`SENTRY_EVENTS_TOKEN` mit `event:read`,
+Anleitung §1): `abort message:`, Thread und geladene Bibliotheken kommen per
+`--print-event-stack 7876482333` bzw. dauerhaft per
+`--attach-event-stack 7876482333` dazu. Künftige native Crashes erhalten
+durch den Upload Symbolquelle und Unwind-Info; die Nachtrag-Details zu
+Datei/Zeile hängen an den ungestrippten Bibliotheken der Upstreams.
+Guard: `scripts/check_sentry_mapping_upload.sh` prüft die Token-Kopplung
+jetzt als M6 (Selbsttest `test_sentry_mapping_upload.sh` T10/T11).
 
 ### 5.25 `Camera error (stream): Configuration failed`: die fehlende Messung (#500/#499, 07.12.2026)
 
