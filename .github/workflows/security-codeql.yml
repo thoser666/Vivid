@@ -49,7 +49,7 @@ jobs:
       # aus gradle/libs.versions.toml — Bundle 2.27.2 (Default von v4.38.3,
       # lib/defaults.json) trägt den benötigten Kotlin-Extractor.
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
           # Security-relevante Query-Pakete zusätzlich zum Standard.
@@ -76,6 +76,6 @@ jobs:
         run: ./gradlew :app:assembleDebug --console=plain
 
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: "/language:${{ matrix.language }}"
