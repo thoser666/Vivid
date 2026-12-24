@@ -6,6 +6,8 @@ import android.hardware.camera2.CameraConstrainedHighSpeedCaptureSession
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.params.OutputConfiguration
+import android.hardware.camera2.params.SessionConfiguration
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
@@ -16,6 +18,7 @@ import android.util.Range
 import android.view.Surface
 import androidx.annotation.RequiresApi
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -98,10 +101,12 @@ internal class HighSpeedGlBridge(
         }, handler)
     }
 
-    @Suppress("DEPRECATION") // minSdk path; single encoder surface is required for full-rate capture.
     private fun createSession(device: CameraDevice) {
         runCatching {
-            device.createConstrainedHighSpeedCaptureSession(listOf(requireNotNull(input)),
+            val configuration = SessionConfiguration(
+                SessionConfiguration.SESSION_HIGH_SPEED,
+                listOf(OutputConfiguration(requireNotNull(input))),
+                Executor { handler.post(it) },
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(configured: CameraCaptureSession) {
                         if (closed.get()) { configured.close(); return }
@@ -120,7 +125,9 @@ internal class HighSpeedGlBridge(
                         configured.close()
                         fail(IllegalStateException("High-speed session preparation failed"))
                     }
-                }, handler)
+                },
+            )
+            device.createCaptureSession(configuration)
         }.onFailure(::fail)
     }
 

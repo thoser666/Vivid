@@ -438,8 +438,8 @@ private fun daysFromCivil(year: Int, month: Int, day: Int): Long {
     val yoe = y - era * 400
     val mp = (m + 9) % 12
     val doy = (153 * mp + 2) / 5 + day - 1
-    val doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
-    return era * 146_097 + doe - 719_468
+    val doe = yoe.toLong() * 365 + yoe / 4 - yoe / 100 + doy
+    return era.toLong() * 146_097 + doe - 719_468
 }
 
 /**

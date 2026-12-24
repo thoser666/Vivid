@@ -4,7 +4,7 @@
 
 > **English:** This register is the single source of truth for every security suppression in Vivid — each entry documents why a finding is accepted instead of fixed, who owns it, and when it must be re-reviewed. Expired entries fail the pre-push gate (`scripts/check_suppressions_register.sh`).
 
-**Stand der Registerdaten:** 2026-12-24 · **Letzte Vollprüfung:** 2026-09-11 (Guard `check_suppressions_register.sh` gegen Live-APIs verifiziert)
+**Stand der Registerdaten:** 2026-12-26 · **Letzte Vollprüfung:** 2026-12-26 (Guard `check_suppressions_register.sh` gegen Live-APIs verifiziert)
 
 <!-- review-dates
 Maschinenlesbare Prüffristen — geparst von scripts/check_suppressions_register.sh.
@@ -12,9 +12,11 @@ Format pro Zeile: JJJJ-MM-TT Beschreibung. Abgelaufene Daten schlagen beim Gate 
 -->
 
 <!-- review-dates-data
-2027-04-29 PR #338: JavaScript-Browser-Widgets (#545, vormals #540) und Android-7-Vibrations-Fallback (#544), Maintainer-Review ausstehend
+2027-04-29 Code-Scanning-Dismissals #544/#545 aus PR #338 (Android-7-Vibrations-Fallback, Browser-Widget-JavaScript): bei minSdk-/WebView-Änderungen erneut prüfen
 2027-03-11 Halbjährlicher Review: Code-Scanning-Dismissals, Dependabot-Dismissals, NOSONAR-Stellen, Scorecard-Annotationen
 2027-06-12 Code-Scanning-Dismissals aus PR #522 (#566/#567): minSdk-24-Fallback und Namens-Note erneut prüfen
+2027-06-24 Code-Scanning-Dismissals #482/#539 (Kotlin-Temp in data objects): false-positive erneut prüfen
+2027-06-26 Code-Scanning #549 (Scorecard/Pillow) und Dependabot #90 (Pillow CI-Tooling): Patch-Release/Scope erneut prüfen
 -->
 
 ---
@@ -24,13 +26,26 @@ Format pro Zeile: JJJJ-MM-TT Beschreibung. Abgelaufene Daten schlagen beim Gate 
 | Quelle | Suppressions-Mechanismus | Aktive Einträge | Automatisierte Prüfung |
 |---|---|---|---|
 | Snyk | `.snyk`-Policy (Ignore mit reason + expiry) | 0 (Stand 2026-12-24; frühere Highs per Dependency-Pin behoben) | `check_snyk_policy.sh` (Pre-Push-Gate) |
-| GitHub Code Scanning (CodeQL) | Alert-Dismissal (false positive / won't fix) + Query-Ausschluss in der Config | 24 Dismissals + 1 Query-Ausschluss | monatlicher Review-Workflow (Issue-Automat) + halbjährlicher Termin in diesem Register |
-| GitHub Dependabot | Alert-Dismissal (`tolerable_risk`) | 4 (#14/#16/#26/#27 — davon 1 obsolet: #26, Graph ≥ Fix) — 5 der vormals 9 wurden durch Fixes geschlossen (#19/#20 via BC-Buildscript-Pin 1.85 am 20.09., #62/#64/#65 via Networking-Group-Bump #185 am 21.09.) | Einzel-Review 2026-09-11 (Ist-Versionen + Scope-Nachweis im Register) + monatlicher Review-Workflow |
+| GitHub Code Scanning (CodeQL) | Alert-Dismissal (false positive / won't fix) + Query-Ausschluss in der Config | 29 Dismissals + 1 Query-Ausschluss | monatlicher Review-Workflow (Issue-Automat) + halbjährlicher Termin in diesem Register |
+| GitHub Dependabot | Alert-Dismissal (`tolerable_risk`) | 5 (#14/#16/#26/#27/#90 — davon 1 obsolet: #26, Graph ≥ Fix; #90 Pillow nur CI-Tooling, kein Patch-Release) — 5 der vormals 9 wurden durch Fixes geschlossen (#19/#20 via BC-Buildscript-Pin 1.85 am 20.09., #62/#64/#65 via Networking-Group-Bump #185 am 21.09.) | Einzel-Review 2026-09-11 (Ist-Versionen + Scope-Nachweis im Register) + monatlicher Review-Workflow |
 | SonarCloud | `// NOSONAR`-Kommentare (S5332) | 3 (an 1 Stelle) | SonarCloud markiert Zeile; Review-Kontext hier |
 | OpenSSF Scorecard | `.github/scorecard.yml`-Annotationen | 3 Check-Blöcke | Scorecard-Viewer zeigt Begründung neben dem Finding |
-| Secret Scanning | — (Feature im Repo deaktiviert) | 0 | — |
+| Secret Scanning | GitHub Secret Scanning + Push Protection aktiv (seit 2026-12-21); Non-Provider Patterns und Validity Checks nur für Organisations-Repos mit GitHub Secret Protection verfügbar (deaktiviert) | 0 | GitHub Secret-Scanning-Alerts; kein Suppressionsmechanismus im Register |
 
 **Regel:** Eine Suppression ist nur legitim, wenn sie (a) in diesem Register steht, (b) eine prüfbare Begründung hat und (c) ein Prüfbis-Datum trägt. „Damit CI grün wird" ist keine Begründung.
+
+### Secret Scanning: Status und manuelle Schritte für optionale Funktionen
+
+`thoser666/Vivid` ist ein öffentliches Repository eines persönlichen Accounts (`owner.type=User`). **Secret Scanning** und **Push Protection** sind für öffentliche Repositories kostenlos und seit 2026-12-21 aktiviert (`security_and_analysis` = `enabled`).
+
+**Nicht über die API aktivierbar (Stand 2026-12-21):** `secret_scanning_non_provider_patterns` und `secret_scanning_validity_checks` bleiben `disabled`. GitHub bietet beide Funktionen laut [GitHub-Dokumentation](https://docs.github.com/en/code-security/how-tos/secure-your-secrets/detect-secret-leaks/enabling-secret-scanning-for-non-provider-patterns) nur für **organisationseigene Repositories** mit **GitHub Secret Protection** (GitHub Team/Enterprise Cloud) an. Ein `PATCH /repos/thoser666/Vivid` mit diesen Feldern liefert zwar HTTP 200, ändert die Werte aber nicht. Im Security-UI eines persönlichen öffentlichen Repositories gibt es dafür keinen wirksamen Schalter.
+
+**Manuelle Schritte, falls diese Funktionen gewünscht sind:**
+
+1. Das Repository in eine GitHub-Organisation übertragen (oder eine Organisation anlegen) und dort **GitHub Team** mit **GitHub Secret Protection** (bzw. GitHub Advanced Security) lizenzieren.
+2. GitHub Secret Protection für das Repository in der Organisation aktivieren.
+3. Im Repository unter **Settings → Security and quality → Advanced Security → Secret Protection** bei **Non-provider patterns** und **Validity checks** jeweils **Enable** wählen und **Save changes** klicken.
+4. Ergebnis prüfen: `gh api repos/<org>/Vivid --jq '.security_and_analysis'` muss beide Felder als `enabled` zeigen.
 
 ---
 
@@ -49,7 +64,7 @@ Maschinell geprüft durch `scripts/check_snyk_policy.sh`: reason (≥ 40 Zeichen
 
 Dismissals sind in GitHub nicht mit Ablaufdatum belegbar — daher werden sie hier mit einem Review-Intervall von **6 Monaten** geführt. Der Guard vergleicht Register und Live-API; Abweichungen (neue Dismissals ohne Registereintrag, verschwundene Einträge) schlagen an.
 
-Dismissed am 2026-08-26, 2026-09-03 bzw. 2026-09-25 und 2026-12-07 durch **thoser666**, Review bis **2027-03-11**; die beiden Dismissals aus PR #522 (#566/#567) am 2026-12-12, Review bis **2027-06-12**:
+Dismissed am 2026-08-26, 2026-09-03 bzw. 2026-09-25 und 2026-12-07 durch **thoser666**, Review bis **2027-03-11**; die Dismissals aus PR #522 (#566/#567) am 2026-12-12, Review bis **2027-06-12**; die Dismissals #482/#539 am 2026-12-24, Review bis **2027-06-24**; die Dismissals #544/#545 am 2026-12-24 (PR #338), Review bis **2027-04-29**; #549 (Scorecard/Pillow) am 2026-12-26, Review bis **2027-06-26**:
 
 | Alert # | Regel | Datei | Reason | Begründung |
 |---|---|---|---|---|
@@ -71,11 +86,16 @@ Dismissed am 2026-08-26, 2026-09-03 bzw. 2026-09-25 und 2026-12-07 durch **those
 | #461 | `java/local-variable-is-never-read` | `feature-streaming/.../ReplayRecording.kt` | false positive | dito — **2026-09-12 zusätzlich in Source gelöst** (`as?`-Cast-Temp durch `!is`-Guard + Smart-Cast ersetzt); die wiedereröffnete Instanz **#472** persistierte im Re-Scan dennoch als Kotlin-Temp-Finding (Dateiebene 1,1, kein nachweisbarer toter Code) und wurde deshalb am **2026-09-13 als `false positive` gedismissed** (konsistent zur Sammelbegründung, wie #461). |
 | #477 | `java/local-variable-is-never-read` | `feature-chat/.../ChatSharedChatState.kt` | false positive | Kotlin-Temp-Artefakt (`tmp0_other_with_cast`) in der synthetisierten equals() des data objects `Inactive`; Meldung an degenerierter Datei-Location (1,1), kein nachweisbarer toter Code — Sammelbegründung wie #12–#15/#46/#461/#472; Source-Hebellos durch den #472-Refactor-Versuch (2026-09-12) bewiesen. |
 | #478 | `java/local-variable-is-never-read` | `feature-chat/.../ChatSession.kt` | false positive | dito — gleiche Artefakt-Klasse am data object `Sent` (ChatSendResult). |
+| #482 | `java/local-variable-is-never-read` | `core/.../whip/WHIPClient.kt` | false positive | Kotlin-Temp-Artefakt (`tmp0_other_with_cast`) in der synthetisierten `equals()` der data objects `WHIPState.Idle`/`Closed`; Meldung auf Dateiebene (1,1), beide Zustände sind in Zustandsübergängen genutzt, kein toter Code. Dismissed am 2026-12-24. |
+| #539 | `java/local-variable-is-never-read` | `feature-streaming/.../capture/SceneUsbDevices.kt` | false positive | Kotlin-Temp-Artefakt (`tmp0_other_with_cast`) in der synthetisierten `equals()` der data objects `SceneUsbSelection.Missing`/`Ambiguous`; Meldung auf Dateiebene (1,1), beide Zustände werden bei der Geräteauflösung genutzt und von `SceneUsbDevicesRobolectricTest` abgedeckt. Dismissed am 2026-12-24. |
+| #544 | `java/deprecated-call` | `feature-widgets/.../PomodoroWidgetManager.kt` | **won't fix** (minSdk-Fallback) | `Vibrator.vibrate(long)` wird ausschließlich auf API 24–25 aufgerufen. `VibrationEffect` und der Ersatzaufruf existieren erst ab API 26; dort und auf neueren Geräten wird bereits die moderne API genutzt. Der lokale 400-ms-Hinweis benötigt keine externen Eingaben. `PomodoroNotifierTest` prüft beide API-Zweige auf API 24/25/26/34. Entfernen würde die Benachrichtigung auf weiterhin unterstützten Android-7-Geräten abschalten. Dismissed am 2026-12-24 im Rahmen von PR #338. |
+| #545 | `java/android/websettings-javascript-enabled` | `feature-streaming/.../ui/SceneWidgetsOverlay.kt` | **won't fix** (benötigte Funktion) | Live-Browser-Widgets benötigen JavaScript, DOM-Speicher und WSS für Aktualisierungen. Der Nutzer wählt den HTTPS-Anbieter bewusst; TLS-Prüfung bleibt aktiv, Hauptnavigation bleibt auf diesem Origin. Datei-/Content-Zugriff, Mixed Content, automatische Fenster und Kamera-/Mikrofon-Anfragen sind gesperrt; keine native JavaScript-Bridge. HTTPS-CDNs und eingebettete HTTPS-Widgets bleiben möglich. `BrowserWidgetSecurityTest` prüft die produktive WebView-Konfiguration auf API 28/34 sowie Origin-/Ressourcen-Grenzen. Dies schützt lokale App-Daten; ein kompromittierter Widget-Anbieter bleibt innerhalb seiner Web-Inhalte vertrauensrelevant. Die erste Instanz #540 wurde nach dem Factory-Refactoring als behoben markiert; #545 ist die aktuelle Instanz für denselben notwendigen Aufruf. Dismissed am 2026-12-24 im Rahmen von PR #338. Vorzeitiger Review bei Änderung der HTTPS-/WebView-Grenzen, Einführung nativer Bridges oder Anhebung der minSdk auf 26. |
 | #476 | `java/deprecated-call` | `feature-widgets/.../GeocoderResolver.kt` | **won't fix** (minSdk-Fallback) | Vormals #474: Die ursprüngliche Instanz wurde per Code-Fix **2026-09-13 als `fixed` geschlossen** — auf API ≥ 33 nutzt Vivid die async-Listener-API (`resolveAsync`, `GeocodeListener`); die Query akzeptiert den Guard. Die **neue Instanz #476 (Zeile 75)** verblieb: Für Geräte unter Android 13 (minSdk 24) gibt es **keine** nicht-deprecated Alternative — der verbleibende Sync-Call `Geocoder.getFromLocation(lat, lon, max)` ist der dokumentierte Offline-Fallback (`@Suppress("DEPRECATION")`). Kein Sicherheits- oder Korrektheitsrisiko: gleiche Semantik, `isPresent()`-Guard, Fehler → `null` (Widget zeigt Platzhalter). |
 | #566 | `java/confusing-method-name` | `app/.../remote/VividAgentOperations.kt` | **won't fix** | Namens-Note ohne Defekt: `REVISION` (JSON-Schlüssel, `const`) und `revision` (Schema-Primitive, `val`) sind private Member desselben Companion-Objekts; CodeQL liest die generierten Getter `getREVISION()`/`getRevision()` als verwechselbares Paar. Beide sind privat und zur Compile-Zeit aufgelöst, keine Aufrufstelle kann sich vergreifen; das Umbenennen wäre rein kosmetisch. Dismissed am 2026-12-12 im Rahmen von PR #522. |
 | #567 | `java/deprecated-call` | `app/.../debug/remote/AdbAgentBootstrapProvider.kt` | **won't fix** (minSdk-Fallback) | `FileObserver(path, mask)` ist deprecated, aber der nicht-deprecated `FileObserver(File, int)` verlangt API 29 — bei `minSdk = 24` ist die String-Variante die einzige, die den unterstützten Bereich abdeckt; im Code bereits mit `@Suppress("DEPRECATION")` samt Begründung markiert. Debug-only-Provider, der `cacheDir/vivid-agent-adb` überwacht. Gleiches Muster wie #476. Dismissed am 2026-12-12 im Rahmen von PR #522. |
 | #23 | `BranchProtectionID` | (Repo-Level, Branches develop + Release) | **won't fix** | OpenSSF-Scorecard: Branch-Protection „not maximal" — required approving review count = 1, kein Codeowners-Review. Als **Solo-Betreuer** nicht erfüllbar: ≥ 2 Reviewer bzw. Codeowners-Review würden jede eigene Merge-Entscheidung blockieren (Entwicklung läuft bewusst über PRs + Admin-Bypass, siehe SECURITY.md „Bot-Pushes → PRs"). Teilhärtung ist aktiv: `linear_history`, Required Checks „Build & Test" + „Secret Guard", Reviews ≥ 1. |
 | #44 | `CodeReviewID` | (Repo-Level, Scorecard) | **won't fix** | OpenSSF-Scorecard-Antwort „found **0/30 approved changesets**" (verlangt ≥ 30 abgenommene Änderungen in 90 Tagen durch fremde Reviewer) — im Ein-Personen-Repo strukturell nicht erfüllbar. Review-Qualität läuft über den eigenen Pull-Request + Admin-Bypass-Workflow und die Pre-Push-Gates. |
+| #549 | `VulnerabilitiesID` | (Repo-Level, Scorecard) | **won't fix** (bis Patch-Release) | Scorecard-Score 9 wegen 1 Vulnerability: `GHSA-rr9w-vmjp-9cg9` / `CVE-2026-137940` in Pillow 13.0.0 — derselbe CI-Tooling-Befund wie Dependabot #90. Pillow ist nur im `deploy-fdroid`-Runner installiert, nicht im APK/App-Runtime; der ImageMath-Pfad verlangt ein angreifer-kontrolliertes Mode-I-TIFF. Upstream-Fix PR #10641 ist seit 2026-11-27 gemergt, aber 13.0.0 ist noch die neueste PyPI-Version (26.12.2026). Dismissed am 2026-12-26; Review bis **2027-06-26**, danach mit Pillow > 13.0.0 und neu generierter Closure erneut prüfen. |
 
 **Sammelbegründung `local-variable-is-never-read`:** Die Meldungen betreffen temporäre Variablen, deren Wert über `when`-Exhaustiveness, Logger-Interpolation oder Data-Class-Destructuring formal konsumiert wird — die Analyse übersieht diese Konsumpfad-Klassen. Bei jedem neuen Dismissal dieser Regel ist individuell zu prüfen, dass tatsächlich kein toter Code verbleibt (toter Code wird sonst regulär entfernt, nicht dismissed).
 
@@ -87,43 +107,13 @@ Dismissed am 2026-08-26, 2026-09-03 bzw. 2026-09-25 und 2026-12-07 durch **those
 
 ---
 
-### PR #338 — beantragte Ausnahmen, noch nicht dismissed
-
-**Status 2026-11-03:** Die aktuellen Instanzen #545 und #544 sind offen; dies dokumentiert den begründeten
-Antrag auf Maintainer-Review, keine bereits erteilte Freigabe. Die Zahl aktiver
-Dismissals oben bleibt unverändert. Verantwortlich für den Antrag: **smka**;
-Review bis **2027-04-29**. Entscheidung/Dismissal durch einen berechtigten Maintainer.
-
-| Alert # | Regel / Datei | Beantragte Entscheidung | Begründung und Nachweis |
-|---|---|---|---|
-| #545 (vormals #540) | `java/android/websettings-javascript-enabled`, `feature-streaming/.../ui/SceneWidgetsOverlay.kt` | won't fix (benötigte Funktion) | Live-Browser-Widgets benötigen JavaScript, DOM-Speicher und WSS für Aktualisierungen. Der Nutzer wählt den HTTPS-Anbieter bewusst; TLS-Prüfung bleibt aktiv, Hauptnavigation bleibt auf diesem Origin. Datei-/Content-Zugriff, Mixed Content, automatische Fenster und Kamera-/Mikrofon-Anfragen sind gesperrt; keine native JavaScript-Bridge. HTTPS-CDNs und eingebettete HTTPS-Widgets bleiben möglich. `BrowserWidgetSecurityTest` prüft die produktive WebView-Konfiguration auf API 28/34 sowie Origin-/Ressourcen-Grenzen. Dies schützt lokale App-Daten; ein kompromittierter Widget-Anbieter bleibt innerhalb seiner Web-Inhalte vertrauensrelevant. |
-| #544 | `java/deprecated-call`, `feature-widgets/.../PomodoroWidgetManager.kt` | won't fix (minSdk-Fallback) | `Vibrator.vibrate(long)` wird ausschließlich auf API 24–25 aufgerufen. `VibrationEffect` und der Ersatzaufruf existieren erst ab API 26; dort und auf neueren Geräten wird bereits die moderne API genutzt. Der lokale 400-ms-Hinweis benötigt keine externen Eingaben. `PomodoroNotifierTest` prüft beide API-Zweige auf API 24/25/26/34. Entfernen würde die Benachrichtigung auf weiterhin unterstützten Android-7-Geräten abschalten. |
-
-Die erste JavaScript-Instanz **#540** wurde nach dem Factory-Refactoring als
-behoben markiert; der Scan auf `63705234` erzeugte für denselben notwendigen
-JavaScript-Aufruf die neue Instanz **#545**. Der Antrag bezieht sich auf diese
-aktuelle Instanz. Im genehmigten CodeQL-Lauf auf `3ff9d613` (Check
-`125756443802`, Actions-Run `41509390058`) erscheinen noch JavaScript, der
-Android-7-Vibrationsaufruf und die Namenskollision `ShowMenuSystemBars` /
-`showMenuSystemBars`. Die Namenskollision wird durch `MenuSystemBarsEffect`
-behoben. Content-Zugriff (#546) und deprecated Insets-Wrapper (#547) werden in
-diesem Check nicht mehr gemeldet; ein direkter Alert-Statusabgleich ist ohne
-Code-Scanning-Rechte nicht moeglich. JavaScript und Vibration bleiben beantragte,
-noch nicht freigegebene Ausnahmen.
-
-Grundlagen: [CodeQL-Empfehlung für notwendiges JavaScript](https://codeql.github.com/codeql-query-help/java/java-android-websettings-javascript-enabled/)
-und [Android-Vibrator-API](https://developer.android.com/reference/android/os/Vibrator).
-Vorzeitiger Review bei Änderung der HTTPS-/WebView-Grenzen, Einführung nativer
-Bridges oder Anhebung der minSdk auf 26. Analyse-Regeln und Query-Suites bleiben aktiv.
-
----
-
 ## 3. GitHub Dependabot — dismissed Alerts
 
-Dismissed am 2026-08-15 durch **thoser666**, einheitlich `tolerable_risk`. **Einzel-Review 2026-09-11** (verwundbare Range vs. tatsächlich aufgelöster Version in `settings.gradle.kts`-Submission-Grafik + Runtime-Classpath-Scan beider Flavors): **#26 ist obsolet** (Graph löst 4.5.14 ≥ Fix 4.5.13 — Alert müsste bei nächster Submission automatisch auf `fixed` gehen), die übrigen 8 waren (Stand 11.09.) in der verwundbaren Range, aber durch den harten Scope-Nachweis entschärft: **keines der 9 Pakete liegt im App-Runtime-Classpath** (`:app:dependencies` standard+foss, je 1.481 Zeilen, 0 Treffer) — sie leben ausschließlich im Build-/Submission-Kontext (AGP-Tooling: jetifier, manifest-merger; Sonar-Scanner-JAR; Ktor-3.x-Buildzeitlinie). **Update 2026-09-25 (Live-Abgleich):** Fünf der neun Dismissals wurden durch Fixes geschlossen — #19/#20 am 20.09. via BC-Buildscript-Pin 1.85 (`892451c`), #62/#64/#65 am 21.09. via Networking-Group-Bump #185; dismissed verbleiben #14/#16/#26/#27. Review bis **2027-03-11**:
+Dismissed am 2026-08-15 durch **thoser666**, einheitlich `tolerable_risk`. **Einzel-Review 2026-09-11** (verwundbare Range vs. tatsächlich aufgelöster Version in `settings.gradle.kts`-Submission-Grafik + Runtime-Classpath-Scan beider Flavors): **#26 ist obsolet** (Graph löst 4.5.14 ≥ Fix 4.5.13 — Alert müsste bei nächster Submission automatisch auf `fixed` gehen), die übrigen 8 waren (Stand 11.09.) in der verwundbaren Range, aber durch den harten Scope-Nachweis entschärft: **keines der 9 Pakete liegt im App-Runtime-Classpath** (`:app:dependencies` standard+foss, je 1.481 Zeilen, 0 Treffer) — sie leben ausschließlich im Build-/Submission-Kontext (AGP-Tooling: jetifier, manifest-merger; Sonar-Scanner-JAR; Ktor-3.x-Buildzeitlinie). **Update 2026-09-25 (Live-Abgleich):** Fünf der neun Dismissals wurden durch Fixes geschlossen — #19/#20 am 20.09. via BC-Buildscript-Pin 1.85 (`892451c`), #62/#64/#65 am 21.09. via Networking-Group-Bump #185; dismissed verbleiben #14/#16/#26/#27. **Nachtrag 2026-12-26:** #90 (Pillow 13.0.0, CI-Tooling) zusätzlich als `tolerable_risk` dismissed, Review bis **2027-06-26**. Review der übrigen bis **2027-03-11**:
 
-| Alert # | Advisory (Kurztitel) | Paket | Verwundbarer Bereich | Ist-Version (11.09.) | Status | Begründung |
+| Alert # | Advisory (Kurztitel) | Paket | Verwundbarer Bereich | Ist-Version | Status | Begründung |
 |---|---|---|---|---|---|---|
+| #90 | Pillow ImageMath integer division/modulo hardware exception (`GHSA-rr9w-vmjp-9cg9`, `CVE-2026-137940`) | `pillow` (PyPI) | <= 13.0.0 | **13.0.0** (26.12.; neueste PyPI-Version) | in Range — Upstream-Fix PR #10641 gemergt 2026-11-27, aber noch kein Release; Dependabot dismissed `tolerable_risk` (26.12.) | **CI-Tooling, nicht App-Runtime:** Pillow ist nur im `deploy-fdroid`-Workflow auf dem GitHub-Actions-Runner installiert (`.github/requirements/fdroidserver-requirements.txt`, per `--require-hashes`), nicht im APK. Der Workflow läuft nur per Schedule/Manuell und verarbeitet repo-kontrollierte Release-APKs; der Angriff braucht ein angreifer-kontrolliertes Mode-I-TIFF, das an `ImageMath`-Division/Modulo mit `-1` geht. Review bis **2027-06-26**; entfernen, sobald Pillow > 13.0.0 veröffentlicht und die Closure mit `scripts/gen_fdroid_requirements.py` neu erzeugt ist. |
 | #14 | XXE Injection in JDOM | `org.jdom:jdom2` | < 2.0.6.1 | **2.0.6** | in Range (Fix 2.0.6.1) | AGP-Tooling (jetifier/manifest-merger-Kontext), nicht im App-Runtime; XML-Parsing nur über von der App kontrollierte Dokumente. |
 | #16 | DoS via komprimiertem JWE-Content | `org.bitbucket.b_c:jose4j` | < 0.9.6 | **0.9.5** | in Range (Fix 0.9.6) | Build-/Submission-Kontext (Sonar-Scanner-Abhängigkeit), keine Angreifer-kontrollierten JWE-Inputs im Produktionspfad. |
 | #19 | Riskante Kryptografie in bcpkix | `org.bouncycastle:bcpkix-jdk18on` | >= 1.49, < 1.84 | **1.80.2** | ✅ **fixed** (2026-09-20): BC-Buildscript-Pin 1.85 (`892451c`) hob die Submission-Grafik auf 1.85 — Alert automatisch geschlossen | Historische Begründung (11.09.): Build-/Submission-Kontext; bcpkix-Modul nicht für Signatur-/Zertifikatspfade der App verwendet, verwundbarer Codepfad im Shipped-Build nicht erreichbar. |
@@ -193,6 +183,7 @@ Annotationen sind kein „Ignoring" von Findings, sondern Maintainer-erklärter 
 
 | Datum | Änderung |
 |---|---|
+| 2026-12-26 | **Secret-Scanning-Status aktualisiert, fehlende Dismissals #482/#539 registriert, #544/#545 aus dem Antrag in die dismissed-Tabelle übernommen, Pillow #90/Scorecard #549 als CI-Tooling-Risiko dokumentiert:** Secret Scanning und Push Protection sind seit 2026-12-21 aktiv (0 offene Alerts); Non-Provider Patterns und Validity Checks sind für ein User-Repo nicht verfügbar und manuell erst nach Organisations-Umzug/GitHub Secret Protection aktivierbar. Die als `false positive` dismissed Kotlin-Temp-Alerts #482 (WHIPClient) und #539 (SceneUsbDevices) sowie die `won't fix`-Dismissals #544/#545 (PR #338) stehen jetzt in der dismissed-Tabelle; der veraltete Antrags-Abschnitt ist entfernt. **Pillow:** 13.0.0 ist neueste PyPI-Version (Upstream-Fix PR #10641 gemergt 2026-11-27, noch kein Release); GHSA-rr9w-vmjp-9cg9/CVE-2026-137940 betrifft nur die CI-Closure im `deploy-fdroid`-Runner, nicht das APK. Dependabot #90 als `tolerable_risk`, Scorecard #549 als `won't fix` dismissed und mit Review 2027-06-26 registriert; Übersicht jetzt 29 Code-Scanning-Dismissals + 1 Query-Ausschluss und 5 Dependabot-Dismissals. |
 | 2026-12-24 | **Snyk-Highs #555/#585 behoben: conscrypt 2.10.0 und jaxb-core 4.0.10 gepinnt, Ignores entfernt:** `org.conscrypt:conscrypt-openjdk-uber` kommt über Robolectric 4.18.1 in die JVM-Test-Runtime und wird jetzt im `allprojects`-Block auf **2.10.0** gehoben (behebt `CVE-2026-132784`); `org.glassfish.jaxb:jaxb-runtime` wird im `androidLintTool`-Pin von 4.0.9 auf **4.0.10** gehoben (behebt `CVE-2026-92877`, `CVE-2026-12603` bleibt behoben). Beide Ignores sind aus `.snyk` entfernt (`ignore: {}`), die zugehörigen Registerzeilen und Prüffristen gelöscht; `check_snyk_policy.sh` akzeptiert eine leere Policy (Selbsttest T19), `test_dependency_security_constraints.sh` verankert beide Pins. **Belege:** `:feature-widgets:dependencies` zeigt `conscrypt-openjdk-uber:2.8.0 -> 2.10.0`, `androidLintTool` löst `jaxb-core:4.0.10` auf; `:feature-widgets:testDebugUnitTest` grün; Snyk-PR-Lauf grün (0 issues, 0 ignored). **Grenze:** Die GitHub-Alerts #555/#585 schliessen nach dem Merge beim nächsten develop-Scan automatisch. |
 | 2026-12-15 | **JAXB-Runtime auf 4.0.9 gepinnt, verbleibende jaxb-core-XXE befristet ignoriert (`CVE-2026-12603` / `CVE-2026-92877`):** Der Snyk-Befund vom 13.12.2026 (Uncontrolled Recursion in `DOMScanner.visit`, High) in `org.glassfish.jaxb:jaxb-runtime:2.3.2` blockierte #541. Das Artefakt hängt ausschliesslich an AGPs Lint-Tooling (`androidLintTool` → `com.android.tools:repository:32.5.3`), nicht am App-Runtime-Classpath. Kein veröffentlichter Stand ist frei von einer High: 2.3.2 = 24334069, 3.0.2 = 24334070 in `jaxb-core` (< 4.0.8), 4.0.9 = XXE 20883142 in `jaxb-core` (Fix auf master, noch nicht veröffentlicht; Snyk-Lauf 49476892677 und 49478260677 belegen beide Folgebefunde). Deshalb `resolutionStrategy.force("org.glassfish.jaxb:jaxb-runtime:4.0.9")` im `androidLintTool`-Block (behebt CVE-2026-12603) plus befristeter `.snyk`-Ignore für die jaxb-core-XXE (Advisory 20883142) mit Reason und Prüffrist 2027-03-11 (am 2026-12-24 entfallen, siehe Eintrag oben). **Belege:** `:app:dependencyInsight --configuration androidLintTool` zeigt `2.3.2 -> 4.0.9 (forced)`, `standardDebugRuntimeClasspath`/`standardReleaseRuntimeClasspath` ohne Treffer; `:app:lintStandardDebug` grün; `test_dependency_security_constraints.sh` block-scharf erweitert (Sperre gegen `allprojects`, Pin im `androidLintTool`-Block); `check_snyk_policy.sh` und `check_suppressions_register.sh` (inkl. G7) grün. **Grenze:** Der grüne Snyk-PR-Lauf steht noch aus; der Ignore fällt mit dem ersten jaxb-core-Release, das CVE-2026-92877 behebt. |
 | 2026-12-12 | **PR #522 gemergt (`6922caf`), zwei Dismissals registriert (#566/#567):** Der `FileObserver`-Befund ist bei `minSdk = 24` nicht behebbar (der nicht-deprecated Konstruktor verlangt API 29), der Namensbefund `REVISION`/`revision` ist eine Notiz ohne Aufrufstellen-Risiko. Beide als `won't fix` dismissed, Prüffrist 2027-06-12. Dieselbe PR hat 13 PARITY-Log-Zeilen auf den Squash-Commit `6922caf` repointet, weil die Branch-Hashes nach dem Squash keine Vorfahren von `develop` mehr waren. |

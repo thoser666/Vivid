@@ -193,6 +193,14 @@ class KickChatReaderTest {
     }
 
     @Test
+    fun `iso parser uses long arithmetic for years beyond int era range`() {
+        assertEquals(
+            189279544780800000L,
+            parseIsoToEpochMs("6000000-01-01T00:00:00Z"),
+        )
+    }
+
+    @Test
     fun `iso parser rejects malformed input`() {
         assertNull(parseIsoToEpochMs(null))
         assertNull(parseIsoToEpochMs(""))

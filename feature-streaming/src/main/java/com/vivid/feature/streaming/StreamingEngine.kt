@@ -11,16 +11,17 @@ import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.hardware.display.DisplayManager
 import android.hardware.usb.UsbManager
 import android.media.MediaCodec
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.util.Size
+import android.view.Display
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.View
-import android.view.WindowManager
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -1256,7 +1257,7 @@ class StreamingEngine @Inject constructor(
      * Gesichter füllen nur den Rest. Ohne GL ein No-Op.
      */
     private fun publishPrivacyEllipses() {
-        val gl = activeGlInterface() ?: return
+        activeGlInterface() ?: return
         val zones = desiredPrivacyZones.value.map { it.toPrivacyEllipse() }
         val budget = (PrivacyBlurFilterRender.MAX_ELLIPSES - zones.size).coerceAtLeast(0)
         val faces = if (faceDetectionDesired) faceEllipses.take(budget) else emptyList()
@@ -1266,8 +1267,10 @@ class StreamingEngine @Inject constructor(
 
     /** Drehung der Anzeige relativ zur nativen Orientierung (Risiko #2, §8). */
     private fun readDisplayRotationDegrees(): Int = runCatching {
-        val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        when (windowManager.defaultDisplay.rotation) {
+        val rotation = context.getSystemService(DisplayManager::class.java)
+            ?.getDisplay(Display.DEFAULT_DISPLAY)
+            ?.rotation ?: Surface.ROTATION_0
+        when (rotation) {
             Surface.ROTATION_90 -> 90
             Surface.ROTATION_180 -> 180
             Surface.ROTATION_270 -> 270
