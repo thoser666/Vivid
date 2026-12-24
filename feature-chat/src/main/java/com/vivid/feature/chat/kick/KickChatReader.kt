@@ -1,5 +1,6 @@
 package com.vivid.feature.chat.kick
 
+import com.vivid.core.coroutines.rethrowCancellation
 import com.vivid.feature.chat.di.ChatScope
 import com.vivid.feature.chat.model.ChatConnectionState
 import com.vivid.feature.chat.model.ChatMessage
@@ -12,9 +13,6 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
-import javax.inject.Inject
-import javax.inject.Singleton
-import com.vivid.core.coroutines.rethrowCancellation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,6 +43,8 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * Eine Pusher-WebSocket-Verbindung (Empfang + Protokoll-Frames): die
@@ -149,7 +149,6 @@ class KickChatReader @Inject constructor(
 ) : ChatReader {
     /** Independent read session for one overlay; never controls the bot session. */
     fun independent() = KickChatReader(scope, socketFactory, http)
-
 
     private val _state = MutableStateFlow<ChatConnectionState>(ChatConnectionState.Disconnected)
     override val state: StateFlow<ChatConnectionState> = _state

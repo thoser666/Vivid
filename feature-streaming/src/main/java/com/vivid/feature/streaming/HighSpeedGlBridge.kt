@@ -84,21 +84,28 @@ internal class HighSpeedGlBridge(
         input = codec.createInputSurface()
         codec.start()
         handler.post(pump)
-        manager.openCamera(cameraId, object : CameraDevice.StateCallback() {
-            override fun onOpened(device: CameraDevice) {
-                if (closed.get()) { device.close(); return }
-                camera = device
-                createSession(device)
-            }
-            override fun onDisconnected(device: CameraDevice) {
-                device.close()
-                if (!closed.get()) fail(IllegalStateException("High-speed camera disconnected"))
-            }
-            override fun onError(device: CameraDevice, error: Int) {
-                device.close()
-                if (!closed.get()) fail(IllegalStateException("High-speed camera error $error"))
-            }
-        }, handler)
+        manager.openCamera(
+            cameraId,
+            object : CameraDevice.StateCallback() {
+                override fun onOpened(device: CameraDevice) {
+                    if (closed.get()) {
+                        device.close()
+                        return
+                    }
+                    camera = device
+                    createSession(device)
+                }
+                override fun onDisconnected(device: CameraDevice) {
+                    device.close()
+                    if (!closed.get()) fail(IllegalStateException("High-speed camera disconnected"))
+                }
+                override fun onError(device: CameraDevice, error: Int) {
+                    device.close()
+                    if (!closed.get()) fail(IllegalStateException("High-speed camera error $error"))
+                }
+            },
+            handler,
+        )
     }
 
     private fun createSession(device: CameraDevice) {
@@ -109,7 +116,10 @@ internal class HighSpeedGlBridge(
                 Executor { handler.post(it) },
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(configured: CameraCaptureSession) {
-                        if (closed.get()) { configured.close(); return }
+                        if (closed.get()) {
+                            configured.close()
+                            return
+                        }
                         session = configured
                         runCatching {
                             val highSpeed = configured as CameraConstrainedHighSpeedCaptureSession
@@ -174,7 +184,10 @@ internal class HighSpeedGlBridge(
                         position(pendingInfo.offset)
                         limit(pendingInfo.offset + pendingInfo.size)
                     }
-                    requireNotNull(target.getInputBuffer(index)).apply { clear(); put(data) }
+                    requireNotNull(target.getInputBuffer(index)).apply {
+                        clear()
+                        put(data)
+                    }
                     target.queueInputBuffer(index, 0, pendingInfo.size, pendingInfo.presentationTimeUs, 0)
                     source.releaseOutputBuffer(pending, false)
                     pending = -1
@@ -200,7 +213,10 @@ internal class HighSpeedGlBridge(
         // SurfaceTexture's timestamp advances when GL calls updateTexImage. Do not enqueue
         // another frame event until then; under GL load keep the newest decoded image instead.
         if (latestDecoded.renderIfConsumed(consumedTimestampNs()) { target.releaseOutputBuffer(it, true) } &&
-            ++decodedFrames >= 3) ready.countDown()
+            ++decodedFrames >= 3
+        ) {
+            ready.countDown()
+        }
     }
 
     private fun fail(error: Throwable) {
@@ -229,7 +245,9 @@ internal class HighSpeedGlBridge(
                 thread.quitSafely()
             }
         }
-        if (Thread.currentThread() === thread) release.run() else {
+        if (Thread.currentThread() === thread) {
+            release.run()
+        } else {
             handler.post(release)
             check(released.await(3, TimeUnit.SECONDS)) { "High-speed capture did not release" }
             thread.join(500)
