@@ -2,20 +2,20 @@ package com.vivid.irlbroadcaster
 
 import android.app.Application
 import coil.ImageLoader
-import com.vivid.BuildConfig
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
-import coil.request.ImageRequest
+import com.vivid.BuildConfig
 import com.vivid.core.data.SettingsRepository
 import com.vivid.core.log.LogBuffer
 import com.vivid.core.log.LogBufferTree
 import com.vivid.core.log.LogStore
+import com.vivid.core.remote.RemoteControlServer
 import com.vivid.core.startup.CrashAdvisoryReporter
 import com.vivid.core.startup.CrashLoopGuard
 import com.vivid.core.startup.CrashLoopPolicy
-import com.vivid.core.remote.RemoteControlServer
 import com.vivid.core.startup.SentryReplayPolicy
 import dagger.hilt.android.HiltAndroidApp
+import io.sentry.KeyValueCollectionBehavior
 import io.sentry.android.core.SentryAndroid
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -120,7 +120,7 @@ class VividApplication : Application(), ImageLoaderFactory {
             logStore.prune(retention)
         }
         // Explicit Sentry initialization (auto-init disabled in the manifest):
-        //  - sendDefaultPii=false → no IP / device name collection
+        //  - Data Collection: every automatic category disabled → no IP / device name collection
         //  - beforeSend → drops all events if the user has disabled error
         //    reporting in settings (opt-out) and drops expected network
         //    operating states (#267)
@@ -131,8 +131,21 @@ class VividApplication : Application(), ImageLoaderFactory {
         //    beforeSend does not filter replay envelopes (see SentryReplayPolicy).
         if (!BuildConfig.FOSS_BUILD && !safeMode) {
             SentryAndroid.init(this) { options ->
-                // JavaBean accessor: isSendDefaultPii (no IP / device name collection)
-                options.isSendDefaultPii = false
+                // Data Collection replaces the deprecated sendDefaultPii option.
+                // Set every category explicitly: configuring any field makes the
+                // defaults authoritative, and those defaults collect more PII.
+                options.dataCollection.apply {
+                    userInfo = false
+                    cookies = KeyValueCollectionBehavior.off()
+                    urlQueryParams = KeyValueCollectionBehavior.off()
+                    httpBodies = emptySet()
+                    databaseQueryData = false
+                    filePaths = false
+                    httpHeaders.request = KeyValueCollectionBehavior.off()
+                    httpHeaders.response = KeyValueCollectionBehavior.off()
+                    graphql.document = false
+                    graphql.variables = false
+                }
                 // App context as Sentry tags (flavor + exact version): every
                 // report is attributable to its build (watchdog + triage, see
                 // SentryAppTags). Keys app.flavor/app.version_code/app.version_name.
