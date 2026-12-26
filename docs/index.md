@@ -1,6 +1,8 @@
 # Vivid — IRL Streaming App
 
-**Mobile IRL-Streaming-App** — Android-Umsetzung von [Moblin](https://github.com/eerimoq/moblin) mit Twitch-Chat-Overlay, KI-Chat-Bot, OBS-Steuerung und Kamera-Profi-Features.
+**Open-Source-IRL-Streaming-App für Android** — Android-Umsetzung von [Moblin](https://github.com/eerimoq/moblin): RTMP/RTMPS und SRT an Twitch, YouTube, Kick oder eigene Ziele, mit Multi-Streaming, Szenen, Chat-Overlay, KI-Chat-Bot, OBS-Steuerung, Replays und manueller Kamera-Steuerung. Der `foss`-Build kommt ohne Telemetrie; die UI ist in de/en/fr/ru lokalisiert.
+
+**Stand 2026-12-26:** 44 ✅ / 7 🚧 / 38 📋 von 89 anwendbaren Features (84 Moblin-Features + 5 Vivid-Extras; 1 n/a-Zeile; 90 Tabellenzeilen) · aktueller Release `v0.5.51-beta` · [Feature-Tracker](https://github.com/thoser666/Vivid/blob/develop/PARITY.md) · [Roadmap & Release-Stufen](https://github.com/thoser666/Vivid/blob/develop/RELEASE.md)
 
 [📖 Bedienungsanleitung (DE)](https://github.com/thoser666/Vivid/blob/develop/docs/user-guide.md) ·
 [🇬🇧 User Guide (EN)](https://github.com/thoser666/Vivid/blob/develop/docs/user-guide.en.md) ·
