@@ -6,6 +6,8 @@ import android.hardware.camera2.CameraConstrainedHighSpeedCaptureSession
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.params.OutputConfiguration
+import android.hardware.camera2.params.SessionConfiguration
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
@@ -16,6 +18,7 @@ import android.util.Range
 import android.view.Surface
 import androidx.annotation.RequiresApi
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -81,30 +84,42 @@ internal class HighSpeedGlBridge(
         input = codec.createInputSurface()
         codec.start()
         handler.post(pump)
-        manager.openCamera(cameraId, object : CameraDevice.StateCallback() {
-            override fun onOpened(device: CameraDevice) {
-                if (closed.get()) { device.close(); return }
-                camera = device
-                createSession(device)
-            }
-            override fun onDisconnected(device: CameraDevice) {
-                device.close()
-                if (!closed.get()) fail(IllegalStateException("High-speed camera disconnected"))
-            }
-            override fun onError(device: CameraDevice, error: Int) {
-                device.close()
-                if (!closed.get()) fail(IllegalStateException("High-speed camera error $error"))
-            }
-        }, handler)
+        manager.openCamera(
+            cameraId,
+            object : CameraDevice.StateCallback() {
+                override fun onOpened(device: CameraDevice) {
+                    if (closed.get()) {
+                        device.close()
+                        return
+                    }
+                    camera = device
+                    createSession(device)
+                }
+                override fun onDisconnected(device: CameraDevice) {
+                    device.close()
+                    if (!closed.get()) fail(IllegalStateException("High-speed camera disconnected"))
+                }
+                override fun onError(device: CameraDevice, error: Int) {
+                    device.close()
+                    if (!closed.get()) fail(IllegalStateException("High-speed camera error $error"))
+                }
+            },
+            handler,
+        )
     }
 
-    @Suppress("DEPRECATION") // minSdk path; single encoder surface is required for full-rate capture.
     private fun createSession(device: CameraDevice) {
         runCatching {
-            device.createConstrainedHighSpeedCaptureSession(listOf(requireNotNull(input)),
+            val configuration = SessionConfiguration(
+                SessionConfiguration.SESSION_HIGH_SPEED,
+                listOf(OutputConfiguration(requireNotNull(input))),
+                Executor { handler.post(it) },
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(configured: CameraCaptureSession) {
-                        if (closed.get()) { configured.close(); return }
+                        if (closed.get()) {
+                            configured.close()
+                            return
+                        }
                         session = configured
                         runCatching {
                             val highSpeed = configured as CameraConstrainedHighSpeedCaptureSession
@@ -120,7 +135,9 @@ internal class HighSpeedGlBridge(
                         configured.close()
                         fail(IllegalStateException("High-speed session preparation failed"))
                     }
-                }, handler)
+                },
+            )
+            device.createCaptureSession(configuration)
         }.onFailure(::fail)
     }
 
@@ -167,7 +184,10 @@ internal class HighSpeedGlBridge(
                         position(pendingInfo.offset)
                         limit(pendingInfo.offset + pendingInfo.size)
                     }
-                    requireNotNull(target.getInputBuffer(index)).apply { clear(); put(data) }
+                    requireNotNull(target.getInputBuffer(index)).apply {
+                        clear()
+                        put(data)
+                    }
                     target.queueInputBuffer(index, 0, pendingInfo.size, pendingInfo.presentationTimeUs, 0)
                     source.releaseOutputBuffer(pending, false)
                     pending = -1
@@ -193,7 +213,10 @@ internal class HighSpeedGlBridge(
         // SurfaceTexture's timestamp advances when GL calls updateTexImage. Do not enqueue
         // another frame event until then; under GL load keep the newest decoded image instead.
         if (latestDecoded.renderIfConsumed(consumedTimestampNs()) { target.releaseOutputBuffer(it, true) } &&
-            ++decodedFrames >= 3) ready.countDown()
+            ++decodedFrames >= 3
+        ) {
+            ready.countDown()
+        }
     }
 
     private fun fail(error: Throwable) {
@@ -222,7 +245,9 @@ internal class HighSpeedGlBridge(
                 thread.quitSafely()
             }
         }
-        if (Thread.currentThread() === thread) release.run() else {
+        if (Thread.currentThread() === thread) {
+            release.run()
+        } else {
             handler.post(release)
             check(released.await(3, TimeUnit.SECONDS)) { "High-speed capture did not release" }
             thread.join(500)

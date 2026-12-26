@@ -9,7 +9,6 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -189,6 +188,14 @@ class KickChatReaderTest {
         assertEquals(
             isoExpectedEpochMs(2026, 9, 25, 18, 30, 2, 123),
             parseIsoToEpochMs("2026-09-25T18:30:02.123+00:00"),
+        )
+    }
+
+    @Test
+    fun `iso parser uses long arithmetic for years beyond int era range`() {
+        assertEquals(
+            189279544780800000L,
+            parseIsoToEpochMs("6000000-01-01T00:00:00Z"),
         )
     }
 
