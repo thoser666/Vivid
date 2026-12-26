@@ -4,7 +4,7 @@
 <div align="center">
 
 ![Android](https://img.shields.io/badge/Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)
-![Kotlin](https://img.shields.io/badge/Kotlin-2.2.20-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
 ![API](https://img.shields.io/badge/API-24%2B-brightgreen.svg?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)
 ![GitHub release](https://img.shields.io/github/v/release/thoser666/Vivid?style=for-the-badge)
@@ -12,7 +12,7 @@
 ![CI](https://img.shields.io/github/actions/workflow/status/thoser666/Vivid/android-ci.yml?branch=develop&style=for-the-badge&label=CI)
 ![OpenSSF Best Practices](https://bestpractices.dev/projects/14442/badge)
 
-**Stream RTMP/RTMPS or SRT to Twitch, YouTube, Kick or your own server — multi-camera, scenes, chat overlay, OBS WebSocket control.**
+**Stream RTMP/RTMPS or SRT to Twitch, YouTube, Kick or your own server — multi-camera, scenes, chat overlay, AI chat bot, OBS WebSocket control, replays and manual camera controls.**
 **Free and open source (MIT). No ads, no analytics — the FOSS build (`com.vivid.foss`) ships without any telemetry.**
 
 **Language:** 🇬🇧 **English** (this page) · 🇩🇪 [Deutsch](docs/user-guide.md) · 🇫🇷 [Français](docs/user-guide.fr.md)
@@ -23,19 +23,6 @@
   </a>
 </p>
 
-<!-- ═══ DEMO-GIF SLOT — above the fold ═══════════════════════════════════════
-     This is where the demo goes; nothing is shown here until the file exists.
-       1. record ~20-30 s: go live -> switch scene -> chat overlay -> stop
-       2. save it as docs/demo.gif (or docs/demo.webp; <= 8 MB, width 720-900)
-       3. remove the HTML comment wrapper around the <p> block below
-     The GIF is the first thing a visitor loads, so keep the payload small.
-     ═════════════════════════════════════════════════════════════════════════ -->
-<!--
-<p align="center">
-  <img src="docs/demo.gif" alt="Vivid demo: going live, switching scenes, chat overlay" width="720">
-</p>
--->
-
 [📲 Install](#-installation) • [📥 Download APK](../../releases/latest/download/app-standard-release.apk) • [📖 User guide](docs/user-guide.en.md) (EN · [DE](docs/user-guide.md) · [FR](docs/user-guide.fr.md)) • [🤖 AI chat bot](docs/ai-chat-bot.md) • [🤝 Contribute](CONTRIBUTING.md) • [📝 Changelog](CHANGELOG.md) • [📚 Documentation](docs/user-guide.en.md) · [wiki](../../wiki) • [🐛 Report bug](../../issues) • [💬 Discussions](../../discussions)
 
 </div>
@@ -44,13 +31,13 @@
 
 ## 🇬🇧 English quick start
 
-**What it is:** Vivid is the Android version of [Moblin](https://moblin.github.io), the open-source IRL streaming app — a professional multi-camera streaming client for Twitch (RTMP/RTMPS) with chat overlay, AI chat bot, widgets, scenes, replays, and manual camera controls, built with Kotlin/Compose and RootEncoder.
+**What it is:** Vivid is the open-source Android version of [Moblin](https://moblin.github.io), the IRL streaming app — a multi-camera streaming client for RTMP/RTMPS and SRT to Twitch, YouTube, Kick or your own server, with chat overlay, AI chat bot, scenes, widgets, replays, OBS WebSocket control and manual camera controls. Built with Kotlin/Compose and RootEncoder; the `foss` flavor ships without telemetry.
 
 **Get started:**
 
 - 📲 **Install:** grab the latest APK via the permanent [direct download link](../../releases/latest/download/app-standard-release.apk), from the [Releases list](../../releases), or add the [F-Droid repository](#-automatic-updates-f-droid-repository) for automatic updates (APK 24+)
 - 📖 **User guide:** [English](docs/user-guide.en.md) · [Français](docs/user-guide.fr.md) · [Deutsch](docs/user-guide.md) — plus [tutorials](docs/tutorials/), [FAQ](docs/faq/common-issues.md) and [troubleshooting](docs/troubleshooting/)
-- 🛠 **Build from source:** `./gradlew assembleFossDebug` (Gradle 9.4 wrapper, JDK 25; `foss` flavor is fully open-source, the `standard` flavor adds optional Sentry)
+- 🛠 **Build from source:** `./gradlew assembleFossDebug` (Gradle 9.8.2 wrapper, JDK 25; `foss` flavor is fully open-source, the `standard` flavor adds optional Sentry)
 - 🤝 **Contribute:** bugs and features via [Issues](../../issues), code via pull requests to `develop` — see [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow, required checks, and the local pre-push gate; every contribution follows our [Code of Conduct](CODE_OF_CONDUCT.md)
 - 🔒 **Security:** please report vulnerabilities privately via [SECURITY.md](SECURITY.md) — the project's full security posture (supply-chain hardening, OpenSSF Scorecard context) is documented there; the [CII Best Practices checklist](docs/cii-best-practices-badge.md) maps every badge criterion to its evidence; a **Security-Loop guard** (`scripts/check_security_loop.sh`, part of the pre-push gate + CI + release pipeline) keeps the release-grade security rules (keystore hardening, signature checks, reproducibility, Sentry opt-out proof) structurally present
 
@@ -216,45 +203,16 @@ Die Überprüfung auf dem Über-Bildschirm folgt denselben Regeln wie in [RELEAS
 
 ### 📋 Planned (Roadmap to Moblin parity)
 
-- 📡 **Multi-Network Bonding (SRTLA)** - Combine WiFi and mobile data for rock-solid streams
-- 💬 **Chat Extensions** - Emote picker and emote stickers; SOOP chat and OAuth sending/moderation on Kick/YouTube/Twitch. Third-party emotes (BTTV/FFZ/7TV) render in the overlay; Twitch OAuth, Kick/YouTube readers, chat polls, chat display details, moderation, media-player control and the AI chat bot are implemented
-- 🎨 **Overlays & Widgets** - Weather and further text-widget fields, map widget, scoreboards (Padel, Golf, Volleyball), chat emote combo, Wheel of Luck, Bingo card and crop widget; the browser widget supports URL/viewport already — its JS/postMessage bridge remains open. Text/info widgets, template variables, image, QR-code, battery, grid, slideshow, Pomodoro timer, chat overlay/event alerts and speech-to-text subtitles are implemented
-- 📹 **High-Quality Streaming** - Up to 4K resolution at 60fps with H.264/AVC and H.265/HEVC — encoder presets and HEVC-first codec fallback are implemented; hardware 60-fps verification, SDR/HDR metadata and broader AV1 support remain open
-- 🔒 **Extended Protocols** - SRTLA, RIST, WHIP (WebRTC) and RTMP-Pull/ingest server mode (community request #407) — RTMPS, adaptive bitrate and per-target upload statistics are implemented; SRT/SRTLA bonding statistics remain open
-- 🎬 **Scenes & Video Sources** - Basic scenes, time-based auto scene switcher, screen capture and video player are implemented; rule-based scene switching, live source switching during a stream and per-scene encoder settings remain open
-- 🎛️ **Pro Camera Controls** - Manual focus, lens selection (ultra-wide/wide/tele), exposure and auto white balance are implemented, plus torch and low-light boost; white-balance color temperature and ISO control remain open
-- 🖥️ **Externes Display / Streamer-Browser** - Video on an external display (Android Cast / Presentation) and a built-in browser visible only to the streamer (Moblin feature)
-- 📱 **Landscape & Portrait** - Landscape in both orientations (video always gravity-down) and a portrait UI with landscape video (Vivid is currently portrait-only)
-- ❤️ **BLE Fitness Sensors** - Heart-rate belt and cycling power monitor (BLE) shown in the text widget — related to the Oura-ring cloud row
-- 🕹️ **Remote & Companion Features** - Web remote control (status, start/stop, redacted logs) is implemented; talkback mic selection, mic/bitrate/zoom control, game controller support, deep linking, keyboard shortcuts, Stream Deck, Cat Printer and selfie-stick button remain planned
-- 📸 **Photo Shoot Quick Button** - Periodically capture high-resolution clean pictures to the gallery; manual snapshots with optional Discord auto-upload (new in Moblin 33.12.0)
+Open features, partial features and their module-level tasks are tracked per row in [PARITY.md](PARITY.md). The milestone roadmap and post-beta buckets live there as well; release numbering and gates are in [RELEASE.md](RELEASE.md).
 
 ## 🛣️ Roadmap
 
-**Current stage: Beta** — the [Beta-Gate is formally reached](RELEASE.md) (17/17 Moblin parity ✅, Twitch chat ✅ with scope, ≥1 widget ✅); current release: `v0.5.51-beta` (2026-11-27) with F-Droid repo. M1 is complete and shipped in the `v0.5.12-beta` patch line: Slideshow Widget, Twitch OAuth browser flow (PKCE) and optional Twitch start ads are implemented. OAuth callbacks validate the custom scheme, state and PKCE flow before accepting a code; the app exchanges the authorization code with Twitch over HTTPS using the PKCE verifier. M2/M3 work is already partially shipped as patch betas (Speech-to-Text, OBS snapshot/audio controls, replays, color spaces/3D-LUTs, adaptive bitrate, Kick/YouTube chat readers). The Roborazzi JVM lane remains intentionally disabled under AGP 9/JDK 25; visual coverage currently runs through the emulator Screengrab lane. Snyk now uses the supported CLI setup instead of the deprecated `gradle-jdk17` action, with bounded scans, valid directory exclusions and guarded SARIF upload. Tokens must not be logged or embedded in source. The next focus is production hardening and the remaining multi-platform/streaming work: SOOP, OAuth sending/moderation, SRTLA bonding and the streamer browser.
-
-### 🎯 Milestones
-
-| Milestone | Version | Ziel | Features |
-|-----------|---------|------|----------|
-| **M1: Core Streaming Enhancement** | ✅ v0.5.12-beta | Interaktive Chat- und Overlay-Features | ✅ Abgeschlossen: Slideshow-Widget, Twitch-OAuth-Browser-Flow (PKCE) und optionale Start-Ads |
-| **M2: Advanced Camera & Video** | v0.7.0 (Patch-Betas) | Pro-Kamera-Steuerung + verbesserte Videoqualität | Teilweise ausgeliefert: Untertitel ✅, OBS Audio-Levels ✅, Replays ✅; 4K/60fps + HEVC 🚧 |
-| **M3: Multi-Platform & Pro Features** | v0.8.0 | Multi-Plattform-Chat + erweiterte Streaming-Features | Multi-Platform Chat 🚧 (Kick/YouTube-Lesen ✅, SOOP/OAuth-Senden+Moderation offen), Adaptive Bitrate ✅, SRTLA Bonding 📋, Streamer-Browser 📋 |
-| **M4: Polish & Ecosystem** | v0.9.0 | UI/UX-Verbesserungen + Integrationen | Landscape/Portrait 📋, VTuber/PNGTuber 📋, Externes Display/Cast 📋, BLE-Sensoren 📋 |
-
-> **Aktueller Stand:** 44 ✅ / 7 🚧 / 38 📋 von 89 Features (84 Moblin-Features + 5 Vivid-Extras; 1 n/a; Stand 2026-12-24, aktueller Release `v0.5.51-beta`). **M1 ist abgeschlossen und ausgeliefert** (via v0.5.12-beta): Slideshow-Widget, Twitch-OAuth und optionale Start-Ads sind implementiert.
+**Current stage: Beta** — the [Beta-Gate is formally reached](RELEASE.md) (17/17 Moblin parity ✅, Twitch chat ✅ with scope, ≥1 widget ✅); current release: `v0.5.51-beta` (2026-11-27) with F-Droid repo. The canonical feature roadmap is [PARITY.md](PARITY.md) with milestones M1–M4, the post-beta buckets and the per-row status. Release numbering and gates — including the reserved `v0.6.0-beta` streaming bucket — are documented in [RELEASE.md](RELEASE.md). M1 is complete and shipped in the `v0.5.12-beta` patch line: Slideshow Widget, Twitch OAuth browser flow (PKCE) and optional Twitch start ads; M2/M3 work is already partially shipped as patch betas (Speech-to-Text, OBS snapshot/audio controls, replays, color spaces/3D-LUTs, adaptive bitrate, Kick/YouTube chat readers). The next focus is production hardening and the remaining multi-platform/streaming work: SOOP, OAuth sending/moderation, SRTLA bonding and the streamer browser.
 
 ### Offene Checklists
 
 - 🧪 **[Beta-Build-Checkliste](RELEASE.md#-erster-beta-build-plan)** — Beta-Gate-Bedingungen + Play-Unterlagen + ≥2 manuelle Tester
 - ✅ **[Play-Vorbereitung P0–P2](RELEASE.md#-play-vorbereitung-priorisierte-abhakliste-mit-zeitaufwand)** — Master-Checkliste für den ersten Play-Upload; `scripts/test_play_checklist.sh` schützt die Pflichtpunkte im Pre-Push-Gate
-
-### Post-Beta Roadmap Buckets
-
-- 💬 **[Multi-Plattform-Chat (Kick, YouTube, SOOP)](PARITY.md#-roadmap-bucket-multi-plattform-chat-kick-youtube-soop)** — Kick/YouTube readers implemented; SOOP and OAuth sending/moderation open
-- ✅ **[Color-Spaces + 3D-LUTs](PARITY.md#-roadmap-bucket-color-spaces--3d-luts)** — implemented (sRGB/P3/Apple Log + 3D-LUT shader)
-- 🚧 **[Datenschutz-Anonymisierung](PARITY.md#-roadmap-bucket-datenschutz-anonymisierung-auto-gesichter--zonen)** — in progress: zones, face blur, full-frame and outline protection; device verification open
-- 📋 **Remaining Moblin-parity features** — see [PARITY.md](PARITY.md) for full detail
 
 Release stages & criteria: **[RELEASE.md](RELEASE.md)**.
 
@@ -534,18 +492,18 @@ Bild läuft, aber Zuschauer hören nichts? Das sind die häufigsten Ursachen:
 
 | Area | Technology | Version |
 |------|-----------|---------|
-| Language | Kotlin | 2.2.20 |
-| Build | Android Gradle Plugin | 9.3.1 |
+| Language | Kotlin | 2.4.21 |
+| Build | Android Gradle Plugin | 9.5.3 |
 | JDK | Eclipse Temurin (LTS) | 25 |
 | SDK | minSdk / compile+target | 24 / 37 |
-| UI | Jetpack Compose (BOM) | 2025.09.00 |
-| DI | Hilt + KSP | 2.59.2 / 2.3.11 |
-| Networking | OkHttp / Ktor | 5.3.2 / 3.5.2 |
+| UI | Jetpack Compose (BOM) | 2026.12.00 |
+| DI | Hilt + KSP | 2.61 / 2.3.15 |
+| Networking | OkHttp / Ktor | 5.5.1 / 3.6.2 |
 | Image Loading | Coil | 2.7.0 |
 | Camera | RootEncoder (Stream-Pipeline + Vorschau) | 2.7.5 |
-| Media | Media3 (ExoPlayer) | 1.9.0 |
+| Media | Media3 (ExoPlayer) | 1.11.1 |
 | Serialization | kotlinx.serialization | 1.11.0 |
-| Code Analysis | Sentry Gradle Plugin | 6.6.0 |
+| Code Analysis | Sentry Gradle Plugin | 6.29.0 |
 
 All versions are centrally defined in [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
 
@@ -555,7 +513,7 @@ Status: ✅ implemented · 🚧 in progress · 📋 planned
 
 > 📋 Full per-feature tracking (responsible module + open tasks) lives in [PARITY.md](PARITY.md).
 
-**Tracker totals (2026-12-24): 44 ✅ / 7 🚧 / 38 📋 — 89 feature rows (84 Moblin features + 5 Vivid extras; 1 n/a). Current release: `v0.5.51-beta`.**
+**Tracker totals (2026-12-26): 44 ✅ / 7 🚧 / 38 📋 — 89 applicable features (84 Moblin features + 5 Vivid extras) plus 1 n/a row (90 rows total). Current release: `v0.5.51-beta`.**
 
 | Category | ✅ | 🚧 | 📋 | Total |
 |----------|----|----|----|-------|
@@ -571,7 +529,7 @@ Status: ✅ implemented · 🚧 in progress · 📋 planned
 | Vivid extras | 3 | 1 | 2 | 6 |
 | **Total** | **44** | **7** | **38** | **89**† |
 
-† Excludes one n/a row (Apple Watch companion); 90 rows total = 84 applicable Moblin features + 5 Vivid extras + 1 n/a.
+† Excludes one n/a row (Apple Watch companion): 89 applicable features = 84 Moblin features + 5 Vivid extras; 90 table rows including the n/a row.
 
 ---
 
@@ -595,7 +553,7 @@ Status: ✅ implemented · 🚧 in progress · 📋 planned
 
 **Requirements:**
 - **JDK 17** (minimum) — required by Android Gradle Plugin 9.x
-- **JDK 25** (recommended, LTS) — newest long-term support version, works perfectly with Gradle 9.7.0
+- **JDK 25** (recommended, LTS) — newest long-term support version, works perfectly with Gradle 9.8.2
 
 ```bash
 # Clone the repository
@@ -610,7 +568,7 @@ cd Vivid
 ### Running Tests & Lint
 
 ```bash
-# Unit tests for all modules (320 tests across core, app, feature-*)
+# Unit tests for all modules
 ./gradlew testDebugUnitTest
 
 # Live check: run the in-app UpdateChecker against the real GitHub releases
