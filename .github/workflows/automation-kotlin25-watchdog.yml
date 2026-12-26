@@ -1,0 +1,50 @@
+# Kotlin-2.5-Upstream-Waechter (#504, Tracking #605).
+#
+# Prueft taeglich, ob beide Upstream-Blocker fuer den Kotlin-2.5-Bump gefallen
+# sind: CodeQL unterstuetzt Kotlin 2.5 (Issue github/codeql#23167 geschlossen,
+# PR github/codeql#23511 gemergt, neueste CodeQL-CLI >= 2.27.8) und Hilt liest
+# Kotlin Metadata 2.5 (neueste stabile Hilt-Version nutzt kotlin-metadata-jvm
+# >= 2.5.0). Sind beide bereit, kommentiert der Waechter idempotent am
+# Tracking-Issue #605 (Marker <!-- vivid-kotlin25-upstream-ready -->); sonst
+# bleibt der Lauf still und schreibt nur die Step-Summary.
+#
+# Kein Branch-Push, kein PR-Create, kein Loop-Risiko: Trigger sind nur Cron
+# und workflow_dispatch; der Kommentar geht ueber GITHUB_TOKEN (issues: write).
+name: Automation / Kotlin 2.5 Upstream Watchdog
+
+on:
+  schedule:
+    # Taeglich 05:43 UTC - Slot kollidiert mit keinem anderen Automation-Cron.
+    - cron: '43 5 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Read-only: show status and ready comment without posting to the tracking issue'
+        required: false
+        default: false
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: kotlin25-upstream-watchdog
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: Watch CodeQL and Hilt upstream for Kotlin 2.5
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check upstream readiness (CodeQL + Hilt)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KOTLIN25_TRACKING_ISSUE: '605'
+          KOTLIN25_DRY_RUN: ${{ inputs.dry_run }}
+        run: python3 scripts/check_kotlin25_upstream.py
