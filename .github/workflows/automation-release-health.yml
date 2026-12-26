@@ -1,0 +1,256 @@
+# Release-Gesundheitsgate (docs/sentry-stats.md §7): prüft nach jedem Release
+# Crash-freie Rate, offene Crash-Gruppen und ANR-Trends gegen eine Baseline und
+# warnt bei Verschlechterung. Bewusst KEIN Release-Blocker — eigener Workflow,
+# WARN ist exit 0, nur API-Format-Brüche (FEHLER) sind rot.
+#
+# Trigger:
+#   - release: published (manuelle/UI-Releases; Releases aus GITHUB_TOKEN
+#     feuern dieses Event nicht — siehe automation-changelog.yml)
+#   - Cron alle 6h: findet fällige Releases im 24h-/72h-Fenster, kein Warten
+#     im Release-Job
+#   - workflow_dispatch: ein Release gezielt prüfen
+#
+# Pilotmodus ist Default (read-only): es werden KEINE GitHub-Issues angelegt,
+# kommentiert oder geschlossen. Nach der Pilotphase freischalten mit
+#   gh variable set RELEASE_HEALTH_PILOT --body false
+# oder per Dispatch-Input pilot=false. Ohne den Pilotmodus gilt: WARN öffnet
+# genau EIN Issue pro Release (Marker <!-- release-health:<tag> -->, Label ops);
+# ein späteres OK für dasselbe Release schließt es. Ein neues Release schließt
+# ältere Issues nicht.
+#
+# Token: SENTRY_STATS_TOKEN wird bevorzugt (Scopes project:read + org:read),
+# SENTRY_RELEASE_HEALTH_TOKEN ist der dedizierte Fallback. SENTRY_AUTH_TOKEN
+# (Mapping-Upload, org:ci) wird NIE verwendet.
+name: Automation / Release Health Gate
+
+on:
+  release:
+    types: [published]
+  schedule:
+    # Alle 6 Stunden (Minute '15' meidet den Ops-Review um 06:30).
+    - cron: '15 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Release-Tag gezielt prüfen (leer = alle fälligen Releases)'
+        required: false
+        type: string
+      window:
+        description: 'Prüffenster (auto = aus Alter/Kanal ableiten)'
+        required: false
+        type: choice
+        options: [auto, 24h, 72h]
+        default: auto
+      pilot:
+        description: 'Pilotmodus: read-only, keine GitHub-Issues schreiben'
+        required: false
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: release-health
+  cancel-in-progress: false
+
+jobs:
+  health:
+    name: Check release health after publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Release-Gesundheitsgate ausführen
+        id: health
+        continue-on-error: true
+        env:
+          # Bestehender Lese-Token wird bevorzugt; dedizierter Fallback.
+          SENTRY_STATS_TOKEN: ${{ secrets.SENTRY_STATS_TOKEN }}
+          SENTRY_RELEASE_HEALTH_TOKEN: ${{ secrets.SENTRY_RELEASE_HEALTH_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SENTRY_ORG: privat-jb
+          SENTRY_PROJECT: vivid
+          # Inputs/Release-Event nur über Env — kein '${{ }}' im run-Block.
+          TARGET_RELEASE: ${{ inputs.release || github.event.release.tag_name }}
+          TARGET_WINDOW: ${{ inputs.window || 'auto' }}
+          PILOT_INPUT: ${{ inputs.pilot }}
+          PILOT_VAR: ${{ vars.RELEASE_HEALTH_PILOT }}
+        run: |
+          pilot_raw="${PILOT_INPUT:-${PILOT_VAR:-true}}"
+          args=(--results "$RUNNER_TEMP/release-health-results.json")
+          if [ -n "${TARGET_RELEASE:-}" ]; then
+            args+=(--release "$TARGET_RELEASE")
+          fi
+          if [ -n "${TARGET_WINDOW:-}" ] && [ "${TARGET_WINDOW}" != "auto" ]; then
+            args+=(--window "$TARGET_WINDOW")
+          fi
+          if [ "${pilot_raw}" = "true" ]; then
+            args+=(--pilot)
+          fi
+          bash scripts/check_release_health.sh "${args[@]}" 2>&1 | tee health-output.txt
+          exit "${PIPESTATUS[0]}"
+
+      - name: 'Ergebnis-Issues verwalten (Pilot: read-only)'
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        env:
+          PILOT_INPUT: ${{ inputs.pilot }}
+          PILOT_VAR: ${{ vars.RELEASE_HEALTH_PILOT }}
+        with:
+          script: |
+            const fs = require('fs');
+            const pilotRaw = String(process.env.PILOT_INPUT || process.env.PILOT_VAR || 'true');
+            const pilot = pilotRaw !== 'false';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const resultsPath = `${process.env.RUNNER_TEMP}/release-health-results.json`;
+
+            let out = '';
+            try { out = fs.readFileSync('health-output.txt', 'utf8'); }
+            catch (e) { out = '(keine Guard-Ausgabe verfügbar)'; }
+
+            let results = [];
+            try {
+              const raw = JSON.parse(fs.readFileSync(resultsPath, 'utf8'));
+              if (Array.isArray(raw)) results = raw;
+            } catch (e) { results = []; }
+
+            const stepFailed = '${{ steps.health.outcome }}' === 'failure';
+            const configSkipNeedles = [
+              'kein Sentry-Lese-Token',
+              'Lesescopes',
+              'ungültig/abgelaufen',
+              'unerwarteter HTTP-Status',
+              'kein GitHub-Token',
+            ];
+            const configSkip = out.split('\n').some((l) =>
+              l.startsWith('SKIP:') && configSkipNeedles.some((n) => l.includes(n)));
+            const anyConfig = stepFailed || configSkip;
+
+            if (pilot) {
+              console.log(`PILOT: read-only — ${results.length} Prüfergebnis(se), keine GitHub-Issue-Aktionen (Details docs/sentry-stats.md §7)`);
+              return;
+            }
+
+            const markerFor = (tag) => `<!-- release-health:${tag} -->`;
+            const clamp = (s, n) => s.length > n ? s.slice(0, n) + '\n… (gekürzt — vollständige Ausgabe im Run-Log)' : s;
+            const reasonsFor = (r) => (r.reasons || []).join(', ') || 'none';
+            const metric = (v, unit) => (v === null || v === undefined) ? 'n/a' : `${Number(v).toFixed(2)}${unit}`;
+
+            const bodyFor = (r) => {
+              const m = r.metrics || {};
+              const t = r.thresholds || {};
+              const rows = [
+                `<!-- release-health:${r.tag} -->`,
+                `## Release health warning: ${r.tag}`,
+                '',
+                `- **Release:** \`${r.sentry_release}\``,
+                `- **Channel:** ${r.channel}`,
+                `- **Check window:** ${r.window} after publish (published ${r.published_at}, age ${r.age_hours}h)`,
+                `- **Verdict:** **WARN** — ${reasonsFor(r)}`,
+                '',
+                '| Metric | Value | Baseline | Threshold |',
+                '|---|---|---|---|',
+                `| Crash-free sessions | ${metric(m.crash_free_pct, '%')} | ${metric(m.baseline_crash_free_pct, '%')} | ≥ ${t.crash_free_min_pct}% and drop < ${t.crash_free_drop_pp} pp |`,
+                `| ANR rate | ${metric(m.anr_pct, '%')} | ${metric(m.baseline_anr_pct, '%')} | ≤ ${t.anr_max_pct}% and rise < ${t.anr_rise_pp} pp |`,
+                `| Active unresolved crash groups | ${m.active_groups ?? 'n/a'} | ${m.baseline_groups ?? 'n/a'} | baseline + ${t.groups_delta_max} |`,
+                `| New unresolved crash groups | ${m.new_groups ?? 'n/a'} (fatal: ${m.new_fatal_groups ?? 'n/a'}) | – | no new fatal group |`,
+                `| Sessions | ${m.sessions ?? 'n/a'} | – | minimum ${t.min_sessions} |`,
+                '',
+                `Baseline releases: ${(m.baseline_releases || []).join(', ') || '7-day fallback'}.`,
+                `Notes: ${(r.notes || []).join(', ') || 'none'}.`,
+                '',
+                'This is a warning only — the release is not blocked. Check the Sentry release health view and the open crash groups.',
+                'This issue closes automatically when a later check for the same release passes (OK). A new release does not close it.',
+                '',
+                `Run: ${runUrl}`,
+              ];
+              return rows.join('\n');
+            };
+
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'all',
+              per_page: 100,
+            });
+            const findByMarker = (marker) =>
+              issues.find((i) => !i.pull_request && String(i.body || '').includes(marker));
+            const comment = async (issue, body) => {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner, repo: context.repo.repo,
+                issue_number: issue.number, body,
+              });
+            };
+
+            for (const r of results) {
+              const marker = markerFor(r.tag);
+              const existing = findByMarker(marker);
+              if (r.verdict === 'WARN') {
+                const body = bodyFor(r);
+                if (existing) {
+                  await comment(existing, body);
+                  if (existing.state !== 'open') {
+                    await github.rest.issues.update({
+                      owner: context.repo.owner, repo: context.repo.repo,
+                      issue_number: existing.number, state: 'open',
+                    });
+                  }
+                } else {
+                  await github.rest.issues.create({
+                    owner: context.repo.owner, repo: context.repo.repo,
+                    title: `[Release Health] WARN ${r.tag}: ${reasonsFor(r)}`,
+                    body,
+                    labels: ['ops'],
+                  });
+                }
+              } else if (r.verdict === 'OK' && existing && existing.state === 'open') {
+                await comment(existing, `Later check passed for ${r.tag} (window ${r.window}, sentry \`${r.sentry_release}\`). Closing this warning.\n\nRun: ${runUrl}`);
+                await github.rest.issues.update({
+                  owner: context.repo.owner, repo: context.repo.repo,
+                  issue_number: existing.number, state: 'closed',
+                });
+              }
+            }
+
+            const cfgTitle = 'Release health gate: configuration or API error';
+            const cfgMarker = '<!-- release-health-config -->';
+            const cfgExisting = findByMarker(cfgMarker);
+            if (anyConfig) {
+              const detail = [
+                cfgMarker,
+                'The release health gate could not run completely (fail-closed or token configuration).',
+                '',
+                '```',
+                clamp(out, 2500),
+                '```',
+                '',
+                `Run: ${runUrl}`,
+                '',
+                'Fix: set the read token `SENTRY_STATS_TOKEN` (or `SENTRY_RELEASE_HEALTH_TOKEN`) with `project:read` + `org:read` — details in docs/sentry-stats.md §7. This issue closes automatically when the next run is clean.',
+              ].join('\n');
+              if (cfgExisting) {
+                await comment(cfgExisting, detail);
+                if (cfgExisting.state !== 'open') {
+                  await github.rest.issues.update({
+                    owner: context.repo.owner, repo: context.repo.repo,
+                    issue_number: cfgExisting.number, state: 'open',
+                  });
+                }
+              } else {
+                await github.rest.issues.create({
+                  owner: context.repo.owner, repo: context.repo.repo,
+                  title: cfgTitle, body: detail, labels: ['ops'],
+                });
+              }
+            } else if (cfgExisting && cfgExisting.state === 'open') {
+              await comment(cfgExisting, `Last run clean — no configuration/API error.\n\nRun: ${runUrl}`);
+              await github.rest.issues.update({
+                owner: context.repo.owner, repo: context.repo.repo,
+                issue_number: cfgExisting.number, state: 'closed',
+              });
+            }
