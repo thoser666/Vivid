@@ -9,9 +9,9 @@
 #   T4  P1 auto-init fehlt -> rot
 #   T5  P2 attach-screenshot=true -> rot
 #   T6  P2 attach-screenshot fehlt -> rot
-#   T7  P3 isSendDefaultPii=true -> rot
-#   T8  P3 zweite Zuweisung true nach false -> rot
-#   T9  P3 sendDefaultPii-Zeile fehlt -> rot
+#   T7  P3 DataCollection userInfo=true -> rot
+#   T8  P3 doppelte DataCollection-Zuweisung false+true -> rot
+#   T9  P3 dataCollection.apply-Block fehlt -> rot
 #   T10 P4 SESSION_SAMPLE_RATE 0.5 -> rot
 #   T11 P4 ERROR_SAMPLE_RATE 0.5 -> rot
 #   T12 P4 App ueberschreibt sessionSampleRate mit Literal 0.5 -> rot
@@ -23,6 +23,7 @@
 #   T18 P5 Factory baut den Wrapper nicht mehr um den Delegate -> rot
 #   T19 P5 if-Opt-out-Pruefung im Transport entfernt -> rot
 #   T20 P1 Manifest fehlt -> rot (fail-closed, kein stiller Skip)
+#   T21 P3 deprecated sendDefaultPii-Zuweisung -> rot
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -115,20 +116,20 @@ f=$(copy_mut "m-shot-missing.xml" "$MANIFEST" \
   '<meta-data android:name="io.sentry.attach-screenshot" android:value="false" />' '')
 expect_red "T6 P2 attach-screenshot fehlt" "P2" "SENTRY_MANIFEST_OVERRIDE=$f"
 
-# P3: sendDefaultPii=false
-f=$(copy_mut "app-pii-true.kt" "$APP_SRC" \
-  'options.isSendDefaultPii = false' 'options.isSendDefaultPii = true')
-expect_red "T7 P3 isSendDefaultPii=true" "P3" "SENTRY_APP_OVERRIDE=$f"
+# P3: explizite DataCollection (ersetzt sendDefaultPii)
+f=$(copy_mut "app-dc-userinfo-true.kt" "$APP_SRC" \
+  'userInfo = false' 'userInfo = true')
+expect_red "T7 P3 DataCollection userInfo=true" "P3" "SENTRY_APP_OVERRIDE=$f"
 
-f=$(copy_mut "app-pii-dup.kt" "$APP_SRC" \
-  'options.isSendDefaultPii = false' \
-  'options.isSendDefaultPii = false
-                options.isSendDefaultPii = true')
-expect_red "T8 P3 doppelte Zuweisung false+true" "P3" "SENTRY_APP_OVERRIDE=$f"
+f=$(copy_mut "app-dc-userinfo-dup.kt" "$APP_SRC" \
+  'userInfo = false' \
+  'userInfo = false
+                    userInfo = true')
+expect_red "T8 P3 doppelte DataCollection-Zuweisung false+true" "P3" "SENTRY_APP_OVERRIDE=$f"
 
-f=$(copy_mut "app-pii-missing.kt" "$APP_SRC" \
-  'options.isSendDefaultPii = false' 'val piiSettingRemoved = true')
-expect_red "T9 P3 sendDefaultPii fehlt" "P3" "SENTRY_APP_OVERRIDE=$f"
+f=$(copy_mut "app-dc-missing.kt" "$APP_SRC" \
+  'options.dataCollection.apply {' 'val dataCollectionRemoved = true')
+expect_red "T9 P3 dataCollection.apply-Block fehlt" "P3" "SENTRY_APP_OVERRIDE=$f"
 
 # P4: Replay-Raten
 f=$(copy_mut "replay-session-rate.kt" "$REPLAY_SRC" \
@@ -176,4 +177,9 @@ expect_red "T19 P5 if-Opt-out-Pruefung entfernt" "P5" "SENTRY_SESSION_OVERRIDE=$
 
 expect_red "T20 P1 Manifest fehlt (fail-closed)" "P1" "SENTRY_MANIFEST_OVERRIDE=$TMP/fehlt.xml"
 
-echo "✅ [test-sentry-privacy] Sentry-Datenschutz-Guard vertragstreu (T1–T20)."
+f=$(copy_mut "app-deprecated-pii.kt" "$APP_SRC" \
+  'options.dataCollection.apply {' 'options.isSendDefaultPii = false
+                options.dataCollection.apply {')
+expect_red "T21 P3 deprecated sendDefaultPii-Zuweisung" "P3" "SENTRY_APP_OVERRIDE=$f"
+
+echo "✅ [test-sentry-privacy] Sentry-Datenschutz-Guard vertragstreu (T1–T21)."

@@ -6,8 +6,12 @@
 #       Auto-Init wuerde die programmatischen Datenschutz-Optionen umgehen).
 #   P2  Manifest: io.sentry.attach-screenshot=false — keine Crash-Screenshots
 #       (Bildschirm kann Stream-Vorschau, Chat oder Zugangsdaten zeigen).
-#   P3  VividApplication: options.isSendDefaultPii=false, genau eine Zuweisung,
-#       kein true (keine IP-Adresse, kein Geraetename).
+#   P3  VividApplication: expliziter options.dataCollection.apply-Block mit
+#       allen automatischen Kategorien deaktiviert (userInfo, cookies,
+#       urlQueryParams, httpBodies, databaseQueryData, filePaths,
+#       httpHeaders request/response, graphql document/variables); genau ein
+#       Block, keine deprecated sendDefaultPii-Zuweisung (keine IP-Adresse,
+#       kein Geraetename).
 #   P4  Replay-Raten: SentryReplayPolicy pinnt Error-Replay 1.0 und
 #       Session-Replay 0.0; VividApplication verdrahtet plan(sentryEnabled)
 #       genau einmal fuer onErrorSampleRate und sessionSampleRate.
@@ -57,11 +61,37 @@ check_meta_false "io.sentry.auto-init" "P1" "Sentry muss manuell in VividApplica
 # P2: Keine Screenshots in Crash-Reports.
 check_meta_false "io.sentry.attach-screenshot" "P2" "keine Crash-Screenshots (sensitive Bildschirminhalte)"
 
-# P3: sendDefaultPii=false, genau eine Zuweisung, kein true.
+# P3: explizite DataCollection (ersetzt das deprecated sendDefaultPii):
+#     alle Kategorien aus, genau ein Block, keine sendDefaultPii-Zuweisung.
 pii_count=$(grep -cE 'options\.(isSendDefaultPii|sendDefaultPii)[[:space:]]*=' "$APP_SRC" || true)
-[[ "$pii_count" -eq 1 ]] || fail "P3: genau eine sendDefaultPii-Zuweisung erwartet (gefunden: $pii_count)"
-grep -qE 'options\.isSendDefaultPii[[:space:]]*=[[:space:]]*false' "$APP_SRC" || \
-  fail "P3: options.isSendDefaultPii = false fehlt — keine IP-/Geraetenamen-Erhebung"
+[[ "$pii_count" -eq 0 ]] || \
+  fail "P3: deprecated sendDefaultPii-Zuweisung gefunden (gefunden: $pii_count) — options.dataCollection nutzen"
+
+data_collection_count=$(grep -cF 'options.dataCollection.apply {' "$APP_SRC" || true)
+[[ "$data_collection_count" -eq 1 ]] || \
+  fail "P3: genau ein options.dataCollection.apply-Block erwartet (gefunden: $data_collection_count)"
+
+check_data_collection_field() { # $1=Feld (ERE), $2=erwartete Zuweisung (literal), $3=Beschreibung
+  local field="$1" expected="$2" desc="$3" assignments assignment
+  assignments=$(grep -cE "^[[:space:]]*${field}[[:space:]]*=" "$APP_SRC" || true)
+  [[ "$assignments" -eq 1 ]] || \
+    fail "P3: genau eine DataCollection-Zuweisung fuer $desc erwartet (gefunden: $assignments)"
+  assignment=$(grep -E "^[[:space:]]*${field}[[:space:]]*=" "$APP_SRC")
+  assignment="${assignment#"${assignment%%[![:space:]]*}"}"
+  [[ "$assignment" == "$expected" ]] || \
+    fail "P3: DataCollection fuer $desc muss '$expected' sein (gefunden: $assignment)"
+}
+
+check_data_collection_field 'userInfo' 'userInfo = false' 'userInfo'
+check_data_collection_field 'cookies' 'cookies = KeyValueCollectionBehavior.off()' 'cookies'
+check_data_collection_field 'urlQueryParams' 'urlQueryParams = KeyValueCollectionBehavior.off()' 'URL-Query-Parameter'
+check_data_collection_field 'httpBodies' 'httpBodies = emptySet()' 'HTTP-Bodies'
+check_data_collection_field 'databaseQueryData' 'databaseQueryData = false' 'Database-Query-Daten'
+check_data_collection_field 'filePaths' 'filePaths = false' 'Dateipfade'
+check_data_collection_field 'httpHeaders\.request' 'httpHeaders.request = KeyValueCollectionBehavior.off()' 'HTTP-Request-Headers'
+check_data_collection_field 'httpHeaders\.response' 'httpHeaders.response = KeyValueCollectionBehavior.off()' 'HTTP-Response-Headers'
+check_data_collection_field 'graphql\.document' 'graphql.document = false' 'GraphQL-Dokument'
+check_data_collection_field 'graphql\.variables' 'graphql.variables = false' 'GraphQL-Variablen'
 
 # P4: Replay-Raten (Error-only, kein Dauer-Recording) und Verdrahtung.
 grep -qF 'const val ERROR_SAMPLE_RATE: Double = 1.0' "$REPLAY_SRC" || \
@@ -108,4 +138,4 @@ send_count=$(grep -cF 'delegate.send(envelope, hint)' "$SESSION_SRC" || true)
 grep -qF 'SentryOptOutTransport(delegate.create(options, requestDetails), isEnabled)' "$SESSION_SRC" || \
   fail "P5: SentryOptOutTransportFactory muss den Wrapper um den Delegate-Transport bauen"
 
-echo "✅ [sentry-privacy] sendDefaultPii=false, keine Screenshots, Replay-Raten und Session-Opt-out-Wrapper gepinnt (P1–P5 ok)."
+echo "✅ [sentry-privacy] explizite DataCollection (alle Kategorien aus), keine Screenshots, Replay-Raten und Session-Opt-out-Wrapper gepinnt (P1–P5 ok)."

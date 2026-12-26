@@ -41,7 +41,10 @@ Details stehen in den am Ende verlinkten Repo-Dokus.
 
 ### 🔒 Opt-out (App-seitig)
 
-- `sendDefaultPii = false`; der Toggle wirkt **live pro Event** (`beforeSend`)
+- `options.dataCollection` deaktiviert jede automatische Erfassungskategorie
+  explizit (User-Info, Cookies, URL-Query-Parameter, HTTP-Bodies/-Headers,
+  DB-Abfragen, Dateipfade, GraphQL); die abgekündigte `sendDefaultPii`-Option
+  wird nicht mehr gesetzt. Der Toggle wirkt **live pro Event** (`beforeSend`)
   und filtert separat auch **Replay-Envelopes** (`beforeSendReplay`), weil
   Replays keine Sentry-Events sind und der normale Callback sie nicht sieht.
 - **Session-Zähler folgen demselben Toggle:** Sessions sind ebenfalls eigene
@@ -56,10 +59,11 @@ Details stehen in den am Ende verlinkten Repo-Dokus.
   separater Callback).
 - **CI-Guard:** `scripts/check_sentry_privacy.sh` pinnt die
   Datenschutz-Einstellungen (P1–P5): Manifest `auto-init=false` und
-  `attach-screenshot=false`, `isSendDefaultPii=false`, Replay-Raten
+  `attach-screenshot=false`, explizite DataCollection (alle Kategorien aus,
+  keine `sendDefaultPii`-Zuweisung), Replay-Raten
   (`ERROR_SAMPLE_RATE 1.0`, `SESSION_SAMPLE_RATE 0.0`) samt Verdrahtung in
   `VividApplication` und den live gelesenen Session-Opt-out-Wrapper. Der
-  Offline-Selbsttest `scripts/test_sentry_privacy.sh` (T1–T20) mutiert die
+  Offline-Selbsttest `scripts/test_sentry_privacy.sh` (T1–T21) mutiert die
   echten Quellen; beides läuft im Pre-Push-Gate und im CI-Job `Build & Test`.
 - Der Toggle entscheidet nur, **was die App sendet** — nicht, was die
   Ops-Seite abfragt. Beide Welten teilen sich lediglich das Dashboard.

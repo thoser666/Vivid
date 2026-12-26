@@ -53,13 +53,13 @@ Vivid is an open-source IRL streaming app. Security issues particularly relevant
 | Maßnahme | Status | Detail |
 |----------|--------|--------|
 | **Manual Init** | ✅ | Auto-Init im Manifest deaktiviert; `SentryAndroid.init()` in `VividApplication` |
-| **sendDefaultPii=false** | ✅ | Keine IP-Adresse, kein Gerätename wird erhoben |
+| **DataCollection deaktiviert** | ✅ | Expliziter `options.dataCollection`-Block: User-Info, Cookies, URL-Query-Parameter, HTTP-Bodies/-Headers, DB-Abfragen, Dateipfade und GraphQL aus — keine IP-Adresse, kein Gerätename (ersetzt die abgekündigte `sendDefaultPii`-Option) |
 | **beforeSend Opt-out** | ✅ | `applySentryOptOut()` verwirft alle Events wenn Nutzer das Toggle in Settings ausschaltet; live gelesen pro Event |
 | **Session-Opt-out** | ✅ | `SentryOptOutTransportFactory` (`SentrySessionOptOut.kt`) verwirft Session-Envelopes bei deaktivierten Fehlerberichten live pro Envelope, bevor sie den SDK-Transport erreichen |
 | **FOSS-Build deaktiviert Sentry** | ✅ | `BuildConfig.FOSS_BUILD=true` → kein Sentry-Init, kein Tracking, kein Telemetry (F-Droid-Konformität) |
 | **Screenshot-Attach deaktiviert** | ✅ | `attachScreenshot=false` — keine Bildschirmfotos in Crash-Reports |
 | **Mapping-Check in CI** | ✅ | `check_sentry_optout_mapping.sh` beweist per R8-Mapping, dass die Opt-out-Logik im Release-Build enthalten ist (Pre-Push-Gate + Fastlane-CI) |
-| **Datenschutz-Guard in CI** | ✅ | `check_sentry_privacy.sh` pinnt `sendDefaultPii=false`, keine Screenshots (`attach-screenshot=false`), Error-only-Replay-Raten (1.0/0.0) und den Session-Opt-out-Wrapper (Pre-Push-Gate + CI); Offline-Selbsttest `test_sentry_privacy.sh` (T1–T20) |
+| **Datenschutz-Guard in CI** | ✅ | `check_sentry_privacy.sh` pinnt die explizite DataCollection (alle Kategorien aus, keine `sendDefaultPii`-Zuweisung), keine Screenshots (`attach-screenshot=false`), Error-only-Replay-Raten (1.0/0.0) und den Session-Opt-out-Wrapper (Pre-Push-Gate + CI); Offline-Selbsttest `test_sentry_privacy.sh` (T1–T21) |
 
 ### Log-Redactor (In-App-Logs)
 
