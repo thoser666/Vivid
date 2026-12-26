@@ -9,6 +9,14 @@ Alle Änderungen an Vivid — **automatisch aus den GitHub-Releases gespiegelt**
 - 🎯 Feature-Tracking: [PARITY.md](PARITY.md)
 
 <!-- CHANGELOG-START -->
+## 🌙 **Nightly** 0.5.51-nightly.905 — 2026-12-26
+
+[GitHub-Release](https://github.com/thoser666/Vivid/releases/tag/nightly-20261226-123616)
+
+Nightly feature build — installable via Obtainium (enable pre-releases).
+
+**Artefakte:** `app-standard-release.apk` · `SHA256SUMS.txt` · `mapping.txt` · `output-metadata.json`
+
 ## 🌙 **Nightly** 0.5.51-nightly.897 — 2026-12-25
 
 [GitHub-Release](https://github.com/thoser666/Vivid/releases/tag/nightly-20261225-131557)
