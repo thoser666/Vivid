@@ -17,8 +17,8 @@ cd "$(dirname "$0")/.."
 source scripts/lib_workflow_yaml.sh
 
 WF=.github/workflows/nightly-instrumented.yml
-JOB=feature-streaming-instrumented
-STEP='Run feature-streaming instrumented tests'
+JOB=instrumented-tests
+STEP='Run app and feature-streaming instrumented tests'
 
 fail() {
   echo "❌ [nightly-instrumented] $1"
@@ -136,6 +136,22 @@ case "$script_code" in
   *:feature-streaming:connectedDebugAndroidTest*) : ;;
   *) fail "script muss :feature-streaming:connectedDebugAndroidTest ausführen" ;;
 esac
+case "$script_code" in
+  *:app:connectedStandardDebugAndroidTest*) : ;;
+  *) fail "script muss :app:connectedStandardDebugAndroidTest ausführen" ;;
+esac
+
+# Genau EINE Gradle-Invocation mit beiden Suiten: getrennte Aufrufe können das
+# Single-Install-Gate verletzen (Signaturkonflikt auf dem Emulator, vgl.
+# scripts/test_emulator_matrix.sh T15.4).
+gradle_calls="$(printf '%s\n' "$script_code" | grep -c '\./gradlew' || true)"
+[[ "$gradle_calls" == "1" ]] \
+  || fail "script braucht genau eine ./gradlew-Invocation für App + feature-streaming (ist: $gradle_calls)"
+gradle_call="$(printf '%s\n' "$script_code" | grep '\./gradlew' || true)"
+case "$gradle_call" in
+  *:app:connectedStandardDebugAndroidTest*:feature-streaming:connectedDebugAndroidTest*|*:feature-streaming:connectedDebugAndroidTest*:app:connectedStandardDebugAndroidTest*) : ;;
+  *) fail "App- und feature-streaming-Task müssen in derselben Gradle-Invocation stehen" ;;
+esac
 
 # ── N7: Ergebnisse bleiben abrufbar — Upload läuft auch bei rotem Testlauf.
 upload_uses="$(wf_step_uses "$WF" "$JOB" 'upload-artifact')"
@@ -149,4 +165,4 @@ upload_uses="$(wf_step_uses "$WF" "$JOB" 'upload-artifact')"
 [[ "$(meta_value coe)" == "false" ]] \
   || fail "Nightly darf kein continue-on-error tragen: ein roter Lauf ist der Befund"
 
-echo "✅ [nightly-instrumented] Cron, Permissions, Timeout, Emulator-Pin/-Konfiguration, fail-loud script, Scope und Report-Upload sind guarded."
+echo "✅ [nightly-instrumented] Cron, Permissions, Timeout, Emulator-Pin/-Konfiguration, fail-loud script, Scope (App standard + feature-streaming in einer Invocation) und Report-Upload sind guarded."
