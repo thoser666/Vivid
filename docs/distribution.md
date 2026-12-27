@@ -12,7 +12,7 @@ Dokument beschreibt den **technischen Ablauf** dahinter.
 | **🌙 Nightly** | täglich 06:00 UTC (`schedule`) + manuell | `release-pipeline.yml` → Build + Test + publish | `app-standard-release.apk` + `SHA256SUMS.txt` (standard) + `mapping.txt` + `output-metadata.json` (nur Standard-Flavor; prerelease) |
 | **🚀 Stable** | wöchentlich Mo 03:00 UTC + manuell | `distribution-stable.yml` → wählt neuestes noch nicht verteiltes `v*`-Release → Build (Standard **und** foss) + Checksummen + cosign keyless-Signatur + publish | `app-standard-release.apk` + `app-foss-release.apk` + `SHA256SUMS.txt` + `SHA256SUMS.txt.bundle` |
 | **🧪 Beta / Versions-Tag** | manuell, bei Bedarf | **Normalfall:** `distribution-stable.yml` mit `-f version=vX.Y.Z-beta` · **Ausweichweg:** `release-pipeline.yml` dispatch auf `refs/tags/vX.Y.Z-beta` → Build (Standard **und** foss) + Checksummen + cosign keyless-Signatur + publish + Reproduzierbarkeits-Gate | wie Stable, **plus** `mapping.txt` + `output-metadata.json` |
-| **🛰 F-Droid-Repo** (eigenes) | wöchentlich Mo 04:00 UTC + manuell | `deploy-fdroid.yml` → lädt Stable-APKs, `fdroid update` → GitHub Pages | `repo/index.xml` + `archive/index.xml` |
+| **🛰 F-Droid-Repo** (eigenes) | wöchentlich Mo 04:00 UTC + manuell | `deploy-fdroid.yml` → lädt Stable-APKs, `fdroid update` → GitHub Pages, Bot-PR + Auto-Merge | `repo/index.xml` + `archive/index.xml` |
 
 Das Stable-Release wird also **wöchentlich statt bei jedem Tag-Push** publiziert. Ein neuer
 `v*`-Tag baut und testet weiterhin sofort in der Pipeline (`build`/`test`-Jobs), löst aber **kein**
@@ -394,7 +394,7 @@ Fastfile.
 (alpha=1, beta=2, rc=3, stable=4). `0.5.14-beta` → `5142`, `0.5.14` → `5144`. Der foss-Eintrag nutzt denselben
 versionCode wie Standard — F-Droid und der eigene Repo-Server können sich damit nicht in die Quere
 kommen (keine Duplikate pro Repo). Bei Versionsbumps immer `release_safety.rb`/Test
-`test_fdroid_metadata.sh` (M1–M10) konsistent aktualisieren.
+`test_fdroid_metadata.sh` (M1–M13) konsistent aktualisieren.
 
 ### Einreichung (bei Bedarf)
 
@@ -439,14 +439,50 @@ Aufruffehler ab.
 
 ## Eigener F-Droid-Repo-Server (GitHub Pages)
 
-Wird wöchentlich aus den **Stable-Releases** gebaut (nur `app-standard-release.apk`; der foss-Build
-läuft über den F-Droid-Hauptrepo-Pfad / GitHub-Releases `app-foss-release.apk`). Details zur
-Archiv-Strategie (`archive_older: 5`, `archive/`) siehe [RELEASE.md](../RELEASE.md) → „Eigener F-Droid-Repo-Server“.
+Wird wöchentlich (Mo 04:00 UTC) bzw. per `workflow_dispatch` aus den **Stable-Releases** gebaut
+(nur `app-standard-release.apk`; der foss-Build läuft über den F-Droid-Hauptrepo-Pfad /
+GitHub-Releases `app-foss-release.apk`). Der Dispatch-Input `version` übersteuert die
+Versionswahl; ohne ihn wird die neueste Nicht-Prerelease über
+`gh release list --limit 1 --exclude-pre-releases` bestimmt. Details zur Archiv-Strategie
+(`archive_older: 5`, `archive/`) siehe [RELEASE.md](../RELEASE.md) → „Eigener F-Droid-Repo-Server“.
+
+**Ablauf in `deploy-fdroid.yml`:**
+
+1. **Archiv wiederherstellen:** Die bestehenden APKs aus `docs/fdroid/archive/` werden per
+   `cp -n` in das Arbeitsverzeichnis `fdroid/archive/` kopiert, damit ältere Versionen über
+   Git erhalten bleiben.
+2. **APKs laden:** Alle semver-Releases werden absteigend geladen — ausschließlich mit
+   `--pattern "app-standard-release.apk"`. Debug-APKs werden übersprungen; das Tag-Präfix
+   (`vX.Y.Z_app-standard-release.apk`) hält die Dateinamen eindeutig.
+3. **Repo bauen:** `fdroid update -v` erzeugt `repo/` (letzte 5 Versionen) und `archive/` (alle
+   älteren) inklusive beider Indizes; geprüft werden `repo/index.xml` und `archive/index.xml`.
+   Der Keystore wird nur im Step dekodiert und danach entfernt (`rm -f keystore.p12`).
+   fdroidserver 2.4.5 wird hash-gepinnt über
+   `.github/requirements/fdroidserver-requirements.txt` installiert.
+4. **Seiten aktualisieren:** `docs/fdroid/{repo,archive}` werden neu aufgebaut, `qr.svg` wird
+   mitkopiert.
+5. **Bot-PR:** Änderungen werden auf einem Branch `chore/fdroid-repo-update-<Zeitstempel>`
+   gepusht und per REST als PR gegen `develop` geöffnet (Credential: `AUTOMATION_TOKEN`,
+   Fallback `GITHUB_TOKEN` mit Warnung). Scheitert der PR-Create, wird der Branch per
+   Rollback gelöscht.
+6. **Auto-Merge:** Der Workflow pollt `Build & Test` und `Secret Guard` bis zu 30 Minuten.
+   Sind beide grün, wird der PR per REST-Squash automatisch gemergt; rote Checks oder Timeout
+   lassen den PR zur manuellen Analyse offen (kein Rollback nach Create).
 
 **Wichtiger Trennschnitt:** `deploy-fdroid.yml` entfernt die committed `fdroid/metadata/*` **vor**
 der Generierung des Eigen-Repos (`rm -rf metadata`) — sonst würde die Hauptrepo-Metadata
 (`com.vivid.foss`, vom Foss-Flavor) beim `fdroid update` des **eigenen** Repos mitlaufen und dort
-Duplikate/fehlende alles erzeugen.
+Duplikate/fehlende alles erzeugen. Danach wird ausschließlich `metadata/com.vivid.yml` erzeugt.
+
+**Benötigte Secrets:** `F_DROID_KEYSTORE`, `F_DROID_KEY_ALIAS`, `F_DROID_KEY_PASSWORD`,
+`F_DROID_KEY_DNAME` (Signierung) sowie `AUTOMATION_TOKEN` (Fine-grained PAT mit Contents und
+Pull requests RW, damit die Pflicht-Checks auf Bot-PRs laufen; ohne ihn werden PR-Checks und
+Auto-Merge übersprungen).
+
+**Selbsttest:** `scripts/test_fdroid_repo_update.sh` (R1–R9) prüft den Workflow strukturell
+(YAML-Baum, keine Zeilenfenster), die Versionswahl und den Auto-Merge mit gestubbtem `gh` als
+Verhaltenstests — inklusive Negativkontrolle und drei Mutationen (archivierte Versionen,
+Standard-Flavor, Pflicht-Check-Name).
 
 ## Accrescent (Evaluierung, noch kein Ziel)
 
@@ -499,7 +535,8 @@ und in der CI; gegen gemocktes `gh`/fastlane, ohne Netz):
 | `scripts/test_pinned_checksums.sh` | Permanenter Latest-APK-Permalink + Prüfsummen-Anhang in beiden Publikations-Zweigen (R1–R4) |
 | `scripts/test_distribution_stable.sh` | Workflow: Tag-Auswahl inkl. Untergrenze, Dispatch-Validierung, Keystore-Guard, cosign-Signatur, CHANGELOG-Mirror, **kein Backslash in `script:`-Blöcken des Emulator-Runners** (D1–D20, davon D16.4–D16.8 Verhaltenstests der Tag-Auswahl und D20.1 Workflow-weiter Struktur-Guard) |
 | `scripts/test_verify_reproducibility.sh` | Verify-Job: flavor-korrekte Assets, Rebuild-Pfade, **Zielwahl des zu prüfenden Releases**, Versionsquelle und **Tag-zu-Commit-Auflösung** (T1–T18, davon T14.1–T14.5 und T18.1–T18.7 Verhaltenstests in einer gh/curl/unzip-Sandbox) |
-| `scripts/test_fdroid_metadata.sh` | Metadata-Dateien + versionCode-Konsistenz (M1–M10) |
+| `scripts/test_fdroid_metadata.sh` | Metadata-Dateien + versionCode-Konsistenz (M1–M13) |
+| `scripts/test_fdroid_repo_update.sh` | Eigenes F-Droid-Repo: Trigger/Rechte, Versionswahl, Archiv-Persistenz, Standard-only, Keystore-Cleanup, Bot-PR mit Rollback, Auto-Merge (Verhalten), Verdrahtung und Mutationen (R1–R9) |
 | `scripts/test_check_apk_size.sh` | APK-Größenlimit (30 MB, IzzyOnDroid): 29/30/31 MiB, `APK_LIMIT_MB`-Override, Aufruffehler |
 | `scripts/test_play_metadata.sh` | Play-/Izzy-Metadaten: u. a. Titel ≤ 30 und Kurzbeschreibung ≤ 80 Zeichen, kein Platzhalter-Changelog (1 Positiv, 10 Negativ) |
 | `scripts/test_bot_pr_credentials.sh` | Secrets/Credentials-Disziplin in allen Workflows (inkl. T4-/T7-*/T8-*/T9-*/T10-Loops) |
