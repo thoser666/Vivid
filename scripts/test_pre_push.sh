@@ -32,6 +32,8 @@ fail() {
 grep -q "testDebugUnitTest" <<< "$out" || fail "testDebugUnitTest fehlt im Dry-Run"
 grep -q "lintDebug" <<< "$out" || fail "lintDebug fehlt im Dry-Run"
 grep -q "check_sentry_optout_mapping.sh" <<< "$out" || fail "check_sentry_optout_mapping.sh fehlt im Dry-Run"
+grep -q "check_sentry_privacy.sh" <<< "$out" || fail "check_sentry_privacy.sh fehlt im Dry-Run"
+grep -q "test_sentry_privacy.sh" <<< "$out" || fail "test_sentry_privacy.sh fehlt im Dry-Run"
 grep -q "test_stage_suffix_guard.sh" <<< "$out" || fail "test_stage_suffix_guard.sh fehlt im Dry-Run"
 grep -q "test_release_safety.sh" <<< "$out" || fail "test_release_safety.sh fehlt im Dry-Run"
 grep -q "test_roadmap_reservation.sh" <<< "$out" || fail "test_roadmap_reservation.sh fehlt im Dry-Run"

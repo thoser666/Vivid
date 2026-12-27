@@ -185,6 +185,15 @@ jobs:
       - name: Test sentry optout mapping check
         run: bash scripts/test_sentry_optout_mapping.sh
 
+      # Sentry-Datenschutz-Guard — pinnt sendDefaultPii=false, keine Crash-
+      # Screenshots, Error-only-Replay-Raten (1.0/0.0) und den Session-Opt-out-
+      # Wrapper; Selbsttest mutiert die echten Quellen offline (T1–T20).
+      - name: Test sentry privacy guard
+        run: bash scripts/test_sentry_privacy.sh
+
+      - name: Check sentry privacy settings
+        run: bash scripts/check_sentry_privacy.sh
+
       # Sentry-Issues-Watchdog-Guard (bash) — Selbsttest offline über
       # Fixtures: Watchdog-/Failover-Schicht zur nativen Sentry-Integration
       # (neue unresolved Reports → GitHub-Issue, Dedup-Marker, severity-Line).

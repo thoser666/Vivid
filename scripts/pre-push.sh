@@ -128,6 +128,10 @@ echo "▶ [pre-push] Play-Guard-Selbsttest (scripts/test_play_guard.sh)"
 bash scripts/test_play_guard.sh
 echo "▶ [pre-push] Sentry-Stats-Guard-Selbsttest (scripts/test_sentry_stats.sh)"
 bash scripts/test_sentry_stats.sh
+echo "▶ [pre-push] Release-Health-Gate-Selbsttest (scripts/test_release_health.sh)"
+bash scripts/test_release_health.sh
+echo "▶ [pre-push] Release-Health-Workflow-Selbsttest (scripts/test_release_health_workflow.sh)"
+bash scripts/test_release_health_workflow.sh
 echo "▶ [pre-push] Sentry-Health-Guard-Selbsttest (scripts/test_sentry_health.sh)"
 bash scripts/test_sentry_health.sh
 echo "▶ [pre-push] Sentry-Ops-Workflow-Selbsttest (scripts/test_sentry_ops_workflow.sh)"
@@ -342,6 +346,12 @@ run bash scripts/guard_secrets.sh
 # Manifest-Security-Guard: allowBackup muss explizit false sein (attributfrei ==
 # true == Backup inkl. OAuth-Tokens) und gestrichene Template-Attribute
 # (fullBackupContent/dataExtractionRules) dürfen nicht zurückkommen (Finding #471).
+echo "▶ [pre-push] Sentry-Datenschutz-Guard (scripts/check_sentry_privacy.sh)"
+run bash scripts/check_sentry_privacy.sh
+
+echo "▶ [pre-push] Sentry-Datenschutz-Guard-Selbsttest (scripts/test_sentry_privacy.sh)"
+run bash scripts/test_sentry_privacy.sh
+
 echo "▶ [pre-push] Manifest-Security-Guard (scripts/check_manifest_security.sh)"
 run bash scripts/check_manifest_security.sh
 
