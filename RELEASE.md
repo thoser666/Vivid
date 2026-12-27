@@ -26,17 +26,23 @@ Jeder Release durchläuft eine von vier Stufen. Welche Stufe aktiv ist, bestimmt
 
 ### Regeln für den Tag
 
-1. **Immer den vollen Tag inkl. Stufen-Suffix übergeben** — die Lane hängt das Suffix nur im Auto-Ableitungs-Pfad an:
+1. **Pflichtschritt vor `fastlane release_beta` — Emulator-Matrix vorab prüfen:** Vor dem Tag-Push die Instrumented-Matrix auf `develop` starten und grün abwarten:
+   ```
+   gh workflow run release-pipeline.yml --ref develop -f matrix_only=true
+   ```
+   Der Lauf (`matrix_only=true`) prüft die App- und `feature-streaming`-Instrumented-Tests auf API 34/35/36, ohne Nightly-Release, Play-Upload oder Changelog-PR. Er nutzt dieselbe Matrix wie das spätere Emulator-Gate und fängt UI-/Instrumented-Fehler **vor** dem Tag-Push ab. Ein roter Lauf bedeutet: keinen Tag setzen und zuerst den Fehler beheben.
+
+2. **Immer den vollen Tag inkl. Stufen-Suffix übergeben** — die Lane hängt das Suffix nur im Auto-Ableitungs-Pfad an:
    ```
    bundle exec fastlane release_beta version:v0.5.1-beta
    ```
    Ein explizites `version:0.5.1` **ohne** `-beta` erzeugt den **stabilen** Tag `v0.5.1` (versionCode 5014). Passiert am 18.08.2026 — der CI-Run wurde gecancelt und der Tag gelöscht, bevor etwas publiziert wurde. **Nie ohne Suffix aufrufen.**
 
-2. **⚠️ Automatik-Fallstrick `v0.6.0-beta`:** `release_beta` **ohne** `version:` leitet den nächsten Tag als `minor+1` vom höchsten `v*-beta` ab — `v0.5.0-beta` → **`v0.6.0-beta`**. Diesen Namen reserviert die Roadmap aber für das Streaming-Bucket (RIST/WHIP/RTMP), das noch **nicht** implementiert ist. Deshalb: **Patch-Betas immer explizit** mit `version:vX.Y.Z-beta` übergeben. **Seit 19.08.2026 zusätzlich strukturell abgesichert:** Die Lane **lehnt `v0.6.0-beta` aktiv ab** (`reserved_roadmap_reason` in `fastlane/release_safety.rb`), solange das Streaming-Bucket in PARITY.md nicht vollständig ✅ ist — der Fallstrick ist damit nicht mehr nur Doku, sondern ein Safety-Check (Safety 5, Selbsttest `scripts/test_roadmap_reservation.sh` im Pre-Push-Gate + CI).
+3. **⚠️ Automatik-Fallstrick `v0.6.0-beta`:** `release_beta` **ohne** `version:` leitet den nächsten Tag als `minor+1` vom höchsten `v*-beta` ab — `v0.5.0-beta` → **`v0.6.0-beta`**. Diesen Namen reserviert die Roadmap aber für das Streaming-Bucket (RIST/WHIP/RTMP), das noch **nicht** implementiert ist. Deshalb: **Patch-Betas immer explizit** mit `version:vX.Y.Z-beta` übergeben. **Seit 19.08.2026 zusätzlich strukturell abgesichert:** Die Lane **lehnt `v0.6.0-beta` aktiv ab** (`reserved_roadmap_reason` in `fastlane/release_safety.rb`), solange das Streaming-Bucket in PARITY.md nicht vollständig ✅ ist — der Fallstrick ist damit nicht mehr nur Doku, sondern ein Safety-Check (Safety 5, Selbsttest `scripts/test_roadmap_reservation.sh` im Pre-Push-Gate + CI).
 
-3. **Gate vor dem Tag:** Änderungen sind grün in Tests + CI (Pre-Push-Gate · Fastlane-CI inkl. Signatur-/Reproduzierbarkeits-Checks) · Release-Notes liegen in `docs/release-notes-vX.Y.Z-beta.md` committet vor · keine bekannten Blocker.
+4. **Gate vor dem Tag:** Änderungen sind grün in Tests + CI (Pre-Push-Gate · Fastlane-CI inkl. Signatur-/Reproduzierbarkeits-Checks) · Release-Notes liegen in `docs/release-notes-vX.Y.Z-beta.md` committet vor · keine bekannten Blocker.
 
-4. **versionCode:** deterministisch aus dem Tag (Schema unten) — `v0.5.1-beta` = 5012, monoton über dem letzten Beta (5002). Liegt der Patch-Beta-Code unter dem letzten Alpha (z. B. 5012 < 6001 von `v0.6.0-alpha`), löst die Lane nur eine **Quer-Track-Warnung** aus (Alpha-Nutzer müssen vorher deinstallieren), kein Abbruch.
+5. **versionCode:** deterministisch aus dem Tag (Schema unten) — `v0.5.1-beta` = 5012, monoton über dem letzten Beta (5002). Liegt der Patch-Beta-Code unter dem letzten Alpha (z. B. 5012 < 6001 von `v0.6.0-alpha`), löst die Lane nur eine **Quer-Track-Warnung** aus (Alpha-Nutzer müssen vorher deinstallieren), kein Abbruch.
 
 ### Verwaiste Tags (getaggt, aber nie veröffentlicht)
 
