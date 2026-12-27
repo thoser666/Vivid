@@ -7,8 +7,8 @@
 > **Warum dieser Cut:** Patch-Beta der `0.5.x`-Linie nach `v0.5.51-beta`
 > (27.11.2026). Sie bündelt die seither auf develop gemergten Crash-, Kamera-
 > und Build-Fixes, die Bedienungs-Verbesserungen aus #473 und #522 sowie die
-> Beta-fertigen Sentry- und Doku-PRs #575, #573, #574 und #612. `0.6.0-beta`
-> bleibt für das Streaming-Erweiterungs-Bucket reserviert.
+> Beta-fertigen Sentry-, Doku- und F-Droid-PRs #575, #573, #574, #612 und
+> #549. `0.6.0-beta` bleibt für das Streaming-Erweiterungs-Bucket reserviert.
 
 ## 🎉 Highlights (neu gegenüber v0.5.51-beta)
 
@@ -77,6 +77,9 @@
   Sentry-Issues: I1–I36 grün.
 - Neue Regressionstests decken den Remote-Bind-Race, die Kamera-Fallbacks,
   die Foreground-Deadline und die Sprach-/Vorschauachsen ab.
+- F-Droid-Repo-Update-Guard (#549): R1–R9 prüfen Trigger und Rechte,
+  Archiv-Persistenz, Standard-only, Keystore-Cleanup, Bot-PR-Rollback und
+  Auto-Merge inklusive Negativkontrolle und Mutationen.
 - Changelog-Mirror verwendet einen offenen PR weiter (#553); Release Drafter
   und die Abhängigkeits-Guards laufen mit Selbsttests.
 
@@ -90,8 +93,6 @@
   Beta und wird nach der Veröffentlichung beobachtet.
 - **#504** (Kotlin-2.5-Bump) bleibt offen, solange CodeQL und Hilt den Stand
   nicht unterstützen; #606 meldet den Fortschritt.
-- **#549** (F-Droid-Repo-Update-Guard) ist nicht Teil dieses Betas, weil der
-  Branch erst wieder auf develop nachgezogen werden muss.
 - **#615** (automatischer Parity-Repoint) ist ebenfalls offen und mechanisch.
 
 ## 📥 Installation & Update
