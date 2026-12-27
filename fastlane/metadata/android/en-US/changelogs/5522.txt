@@ -1,0 +1,6 @@
+• Easy and Studio modes separate simple and advanced streaming controls
+• USB control for the Vivid CLI, MCP and custom clients
+• Crash fix: scene GL teardown no longer crashes the stream (#453/#445)
+• Camera failures fall back to a safe 720p/30 H.264 profile
+• Sentry: checks mapping uploads, closes resolved issues and warns on new non-fatal errors
+• Android 16 foreground-service deadline answered immediately

@@ -1,0 +1,6 @@
+• Easy- und Studio-Modus trennen einfache und erweiterte Streaming-Steuerung
+• USB-Steuerung für Vivid-CLI, MCP und eigene Clients
+• Crashfix: GL-Teardown in Szenenbildern beendet den Stream nicht mehr (#453/#445)
+• Kamera-Fehler fallen auf sicheres 720p/30-H.264-Profil zurück
+• Sentry: prüft Mapping-Upload, schließt erledigte Issues und warnt vor neuen nicht-fatalen Fehlern
+• Android-16-Deadline für Foreground-Service sofort beantwortet
