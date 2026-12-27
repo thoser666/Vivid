@@ -329,10 +329,10 @@ jobs:
         run: bash scripts/test_suppressions_register_workflow.sh
 
       # Nightly-Instrumented (nightly-instrumented.yml): der nächtliche
-      # Emulator-Lauf für feature-streaming ist ein stiller Job — ein Cron auf
-      # einen gelöschten Gradle-Task meldet nie wieder etwas. Der Vertrag
-      # (Cron, Permissions, Emulator-Pin == Release-Gate, fail-loud script)
-      # wird hier bei jedem Push geprüft.
+      # Emulator-Lauf für App (standard) und feature-streaming ist ein stiller
+      # Job — ein Cron auf einen gelöschten Gradle-Task meldet nie wieder etwas.
+      # Der Vertrag (Cron, Permissions, Emulator-Pin == Release-Gate, fail-loud
+      # script) wird hier bei jedem Push geprüft.
       - name: Test nightly instrumented workflow
         run: bash scripts/test_nightly_instrumented_workflow.sh
 

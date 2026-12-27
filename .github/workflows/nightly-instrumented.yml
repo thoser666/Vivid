@@ -1,15 +1,18 @@
 name: Nightly Instrumented
 
-# Nächtliche Geräteprüfung der Encoder- und GL-Pfade von feature-streaming.
+# Nächtliche Geräteprüfung der App-UI sowie der Encoder- und GL-Pfade von
+# feature-streaming.
 #
-# Warum überhaupt: die Unit-Tests des Moduls laufen auf der JVM gegen Robolectric
-# und MockK. Echte Shader-Ausgabe, FBO-Orientierung, Premultiplied-Alpha,
-# Crop/Rotation-Koordinaten und das Verhalten echter Codecs beweist nur ein
-# Gerät. Der Tag-/Release-Pfad prüft dieselbe Suite bereits (release-pipeline.yml
-# "Instrumented UI Tests", distribution-stable.yml Emulator-Gate) — aber erst
-# beim Release. Eine Regression zwischen zwei Releases fällt damit frühestens
-# am Tag auf, an dem sie die Veröffentlichung blockiert. Dieser Job läuft
-# unabhängig davon jede Nacht auf dem Default-Branch.
+# Warum überhaupt: die Unit-Tests laufen auf der JVM gegen Robolectric und
+# MockK. Die App-Instrumented-Tests (Navigation, Berechtigungen,
+# Barrierefreiheit) und die echten Shader-/Codec-Pfade von feature-streaming
+# (Shader-Ausgabe, FBO-Orientierung, Premultiplied-Alpha, Crop/Rotation,
+# Codecs) beweist nur ein Gerät. Der Tag-/Release-Pfad prüft dieselben Suiten
+# bereits (release-pipeline.yml "Instrumented UI Tests",
+# distribution-stable.yml Emulator-Gate) — aber erst beim Release. Eine
+# Regression zwischen zwei Releases fällt damit frühestens am Tag auf, an dem
+# sie die Veröffentlichung blockiert. Dieser Job läuft unabhängig davon jede
+# Nacht auf dem Default-Branch.
 #
 # Bewusst EINE Leg (API 34, x86_64): der Nightly ist ein Frühwarnsystem, kein
 # Abdeckungsnachweis — die API-Staffelung 34/35/36 gehört in den Release-Gate
@@ -35,10 +38,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  feature-streaming-instrumented:
-    name: Instrumented feature-streaming (API 34)
+  instrumented-tests:
+    name: Instrumented app + feature-streaming (API 34)
     runs-on: ubuntu-latest
-    # Emulator-Boot (bis 900 s) + Build + Suite: 60 Minuten sind großzügig,
+    # Emulator-Boot (bis 900 s) + Build + Suiten: 60 Minuten sind großzügig,
     # verhindern aber, dass ein hängender AVD die 6-Stunden-Grenze frisst.
     timeout-minutes: 60
     permissions:
@@ -81,13 +84,13 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # Emulator hochfahren + die instrumentierte Suite des Moduls ausführen.
+      # Emulator hochfahren + App- und Modul-Suiten ausführen.
       # Der Retry-Wrapper (scripts/emulator_gate_retry.sh) ist die bestehende
       # Hülle aus dem Stable-Gate: transient (Gerät verloren, adb weg) → 3
       # Versuche, deterministisch (Kompilierfehler, echte Testfehler) → sofort
       # rot. Kein `continue-on-error`: ein roter Nightly ist ein Befund, kein
       # Rauschen.
-      - name: Run feature-streaming instrumented tests on emulator
+      - name: Run app and feature-streaming instrumented tests on emulator
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
@@ -107,14 +110,17 @@ jobs:
             # dort bricht `set -o pipefail` mit "Illegal option" ab (Vorfall
             # 02.10.2026) — der Gradle-Aufruf liefe nie.
             set -eu
-            # Scope bewusst NUR das Modul: die Encoder- und GL-Pfade liegen hier.
-            # Die beiden Hardware-Encoder-Tests (Bitrate-Modus, IDR-Kadenz)
+            # Scope: App-Instrumented-Tests (standard) plus die Encoder- und
+            # GL-Pfade von feature-streaming — beide in EINER Gradle-Invocation
+            # (Single-Install-Gate: getrennte Aufrufe können auf dem Gerät mit
+            # Signaturkonflikten scheitern, vgl. scripts/test_emulator_matrix.sh
+            # T15). Die beiden Hardware-Encoder-Tests (Bitrate-Modus, IDR-Kadenz)
             # überspringen sich auf Emulator-Images per JUnit-Assumption mit
             # sichtbarer Begründung und Encoder-Liste (HardwareVideoEncoder.kt):
             # Emulator-Images liefern nur Software-Encoder, eine Hardware-Aussage
             # gäbe es dort nicht. Der GL-/Shader-Teil (SceneCompositorGpuTest)
             # läuft vollständig — echte GLES2-Ausgabe statt Mocks.
-            bash scripts/emulator_gate_retry.sh ./gradlew :feature-streaming:connectedDebugAndroidTest
+            bash scripts/emulator_gate_retry.sh ./gradlew :app:connectedStandardDebugAndroidTest :feature-streaming:connectedDebugAndroidTest
 
       - name: Upload instrumented test reports
         if: always()
