@@ -322,13 +322,16 @@ sie ab, ohne im Release-Job zu warten.
 | ANR-Rate (`anr_rate()`) | `> 1.0 %` oder Anstieg `>= 0.5 pp` vs. Baseline | `RELEASE_HEALTH_ANR_MAX`, `RELEASE_HEALTH_ANR_RISE_PP` |
 | Aktive unresolved Crash-Gruppen | `> Baseline + 2` | `RELEASE_HEALTH_GROUPS_DELTA_MAX` |
 | Neue fatale unresolved Gruppe | `firstRelease == Release` und `level: fatal` | – |
+| Neue nicht-fatale unresolved Gruppen | `firstRelease == Release` und `level != fatal` | – |
 | Mindestdaten | `< 100 Sessions` → SKIP (keine Aussage) | `RELEASE_HEALTH_MIN_SESSIONS` |
 
 - **Baseline:** Median der letzten 3 vergleichbaren Releases **desselben
   Kanals** vor dem Ziel-Release (mit genug Sessions); kein Kanal-Mix. Ohne
   Vergleichsrelease: 7 Tage vor Publish als Fallback.
 - **Aktive Gruppen:** unresolved Issues, deren `firstRelease` oder
-  `lastRelease` das Release ist. **Neu:** `firstRelease == Release`.
+  `lastRelease` das Release ist. **Neu:** `firstRelease == Release`; zählt
+  unresolved Gruppen mit `level: fatal` (`new_fatal_group`) und nicht-fatale
+  Gruppen (`new_nonfatal_group`).
 - **ANR:** Die Sessions-API führt `anr_rate()` nur im Metrics-Backend. Antwortet
   sie mit HTTP 400, wiederholt der Guard die Abfrage ohne `anr_rate()` und
   vermerkt `anr_unavailable_http400` (kein WARN, Crash-/Gruppen-Check läuft
@@ -365,7 +368,7 @@ sie ab, ohne im Release-Job zu warten.
 ### Lokal testen und prüfen
 
 ```bash
-bash scripts/test_release_health.sh           # H1–H18, Offline-Fixtures
+bash scripts/test_release_health.sh           # H1–H19, Offline-Fixtures
 bash scripts/test_release_health_workflow.sh  # W1–W10, Workflow-Struktur
 bash scripts/check_release_health.sh --release v0.5.51-beta --window 24h --pilot
 bash scripts/check_release_health.sh --print-token-source
