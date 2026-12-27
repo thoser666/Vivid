@@ -13,6 +13,7 @@ Details stehen in den am Ende verlinkten Repo-Dokus.
 | 🩺 **Health** | Probe-Event an den echten Ingest senden — lebt der Endpunkt, wird gedrosselt? | `scripts/check_sentry_health.sh --live` (opt-in; wöchentlich im Ops-Workflow als sanktionierter Cron-Nutzer) | HP1–HP9 |
 | 🔒 **Opt-out** | Nutzer-Toggle „Fehlerberichte senden“ steuert Events, Error-Replay **und** Session-Envelopes | App: `VividApplication` + `SentryOptOut.kt` + `SentrySessionOptOut.kt` + `SentryReplayPolicy` | Unit-Tests + P1–P5 |
 | 🗺️ **Mapping- & Native-Symbol-Upload** | ProGuard-Mappings und native ELF-Symbole/Unwind-Info der `.so` hochladen, damit Crash-Reports symbolisiert im Dashboard landen | Release-Build: Gradle-Plugin `autoUploadProguardMapping` + `uploadNativeSymbols`/`autoUploadNativeSymbols` | Verify-Job der Release-Pipeline |
+| 🗺️ **Mapping-Check** | Nach jedem Release die Debug-Kennung aus dem veröffentlichten APK mit Sentry vergleichen; fehlender Upload öffnet Issue und macht den Lauf rot | `scripts/check_sentry_mapping_release.sh`, `automation-sentry-mapping.yml` (release + stündlich + dispatch) | M1–M20, W1–W10 |
 | 🔁 **Watchdog** | Neue/unresolved Sentry-Reports → automatisches GitHub-Issue (bug_report-Struktur + Sentry-Zusammenfassung, Dedup-Marker) | `scripts/check_sentry_issues.sh`, stündlich im `automation-sentry-issues.yml` (Failover zur nativen Integration) | I1–I16 |
 | 🩺 **Release Health** | Nach jedem Release Crash-freie Rate, offene Fehlergruppen (neu fatal/nicht-fatal, aktiv) und ANR-Trends gegen Baseline prüfen; WARN bei Verschlechterung, Pilot read-only | `scripts/check_release_health.sh`, `automation-release-health.yml` (6h-Cron + release/dispatch) | H1–H19, W1–W10 |
 
@@ -118,6 +119,14 @@ Details stehen in den am Ende verlinkten Repo-Dokus.
   stammt nur aus dem Play-`dry_run`-Selbsttest; der Auslieferungsjob
   `Publish GitHub Release` führte
   `uploadSentryProguardMappingsStandardRelease` aus.
+- **Automatischer Nachweis nach jedem Release:**
+  `scripts/check_sentry_mapping_release.sh` liest die UUID aus dem
+  veröffentlichten `app-standard-release.apk` und prüft per Sentry-API, ob
+  dazu eine Debug-Datei mit `symbolType=proguard` existiert. Der Workflow
+  `automation-sentry-mapping.yml` läuft bei `release: published`, stündlich
+  (24h-Fenster) und per Dispatch. FAIL macht den Lauf rot und öffnet genau ein
+  Issue pro Release (`<!-- sentry-mapping:<tag> -->`, Label `ops`); OK schließt
+  es. Details: [docs/sentry-stats.md §8](https://github.com/thoser666/Vivid/blob/develop/docs/sentry-stats.md#8-mapping-check-nach-jedem-release).
 
 ### 🩺 Release Health (Gate nach jedem Release)
 

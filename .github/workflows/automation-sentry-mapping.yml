@@ -1,0 +1,211 @@
+# Sentry-Mapping-Nachweis nach jedem Release (docs/sentry-stats.md §8):
+# Vergleicht die Debug-Kennung (io.sentry.ProguardUuids) aus dem
+# veröffentlichten Standard-APK mit den ProGuard-Debug-Dateien in Sentry.
+# Fängt einen fehlgeschlagenen oder übersprungenen Mapping-Upload auf.
+#
+# Trigger:
+#   - release: published (manuelle/UI-Releases; per GITHUB_TOKEN erstellte
+#     Releases feuern dieses Event nicht)
+#   - stündlicher Cron: findet Nightly-/Pipeline-Releases innerhalb einer
+#     Stunde und prüft die letzten 24h erneut (idempotente Issue-Pflege)
+#   - workflow_dispatch: ein Release gezielt prüfen
+#
+# Verdicts des Skripts: OK / FAIL (exit 1, Job rot) / SKIP (neutral bzw.
+# Konfiguration, exit 0) / FEHLER (API-Format oder Bedienfehler, exit 1).
+# FAIL öffnet genau EIN Issue pro Release (Marker
+# <!-- sentry-mapping:<tag> -->, Label ops) und schließt es bei einem
+# späteren OK. Konfigurations-/API-Fehler nutzen <!-- sentry-mapping-config -->.
+#
+# Token: SENTRY_MAPPING_CHECK_TOKEN (optional) → SENTRY_STATS_TOKEN →
+# SENTRY_RELEASE_HEALTH_TOKEN; lokal zusätzlich stats.token. Niemals
+# SENTRY_AUTH_TOKEN (Mapping-Upload-Token bleibt getrennt).
+name: Automation / Sentry Mapping Check
+
+on:
+  release:
+    types: [published]
+  schedule:
+    # Stündlich (Minute 41 meidet Watchdog :17, Release-Health :15 und Ops 06:30).
+    - cron: '41 * * * *'
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Release-Tag gezielt prüfen (leer = letzte 24h)'
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: sentry-mapping-check
+  cancel-in-progress: false
+
+jobs:
+  mapping:
+    name: Check Sentry mapping for published APK
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Mapping-Upload am veröffentlichten APK prüfen
+        id: mapping
+        env:
+          SENTRY_MAPPING_CHECK_TOKEN: ${{ secrets.SENTRY_MAPPING_CHECK_TOKEN }}
+          SENTRY_STATS_TOKEN: ${{ secrets.SENTRY_STATS_TOKEN }}
+          SENTRY_RELEASE_HEALTH_TOKEN: ${{ secrets.SENTRY_RELEASE_HEALTH_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SENTRY_ORG: privat-jb
+          SENTRY_PROJECT: vivid
+          SENTRY_MAPPING_SINCE_HOURS: '24'
+          # Input/Release-Event nur über Env — kein '${{ }}' im run-Block.
+          TARGET_RELEASE: ${{ inputs.release || github.event.release.tag_name }}
+        run: |
+          args=(--results "$RUNNER_TEMP/mapping-check-results.json")
+          if [ -n "${TARGET_RELEASE:-}" ]; then
+            args+=(--release "$TARGET_RELEASE")
+          fi
+          bash scripts/check_sentry_mapping_release.sh "${args[@]}" 2>&1 | tee mapping-check-output.txt
+          exit "${PIPESTATUS[0]}"
+
+      - name: Ergebnis-Issues verwalten
+        if: always()
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        env:
+          SCRIPT_OUTCOME: ${{ steps.mapping.outcome }}
+        with:
+          script: |
+            const fs = require('fs');
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const resultsPath = `${process.env.RUNNER_TEMP}/mapping-check-results.json`;
+
+            let out = '';
+            try { out = fs.readFileSync('mapping-check-output.txt', 'utf8'); }
+            catch (e) { out = '(keine Guard-Ausgabe verfügbar)'; }
+
+            let results = [];
+            try {
+              const raw = JSON.parse(fs.readFileSync(resultsPath, 'utf8'));
+              if (Array.isArray(raw)) results = raw;
+            } catch (e) { results = []; }
+
+            const lines = out.split('\n');
+            const stepFailed = String(process.env.SCRIPT_OUTCOME || '') === 'failure';
+            const resultsFail = results.some((r) => r.verdict === 'FAIL');
+            const outputFehler = lines.some((l) => l.startsWith('FEHLER:'));
+            const configSkipNeedles = [
+              'kein Sentry-Lese-Token',
+              'Lesescopes',
+              'ungültig/abgelaufen',
+              'kein GitHub-Token',
+              'GitHub-Token',
+              'unerwarteter HTTP-Status',
+              'Projekt nicht gefunden',
+            ];
+            const configSkip = lines.some((l) =>
+              l.startsWith('SKIP:') && configSkipNeedles.some((n) => l.includes(n)));
+            const anyConfig = (!resultsFail && (stepFailed || configSkip)) || outputFehler;
+
+            const markerFor = (tag) => `<!-- sentry-mapping:${tag} -->`;
+            const clamp = (s, n) => s.length > n ? s.slice(0, n) + '\n… (gekürzt — vollständige Ausgabe im Run-Log)' : s;
+            const filesFor = (r) => (r.sentry_files || []).map((f) =>
+              `${f.uuid} (Sentry-Datei ${f.id}, ${f.size ?? 'n/a'} Bytes, ${f.dateCreated || 'n/a'})`).join('; ') || '–';
+
+            const bodyFor = (r) => [
+              `<!-- sentry-mapping:${r.tag} -->`,
+              `## Sentry mapping missing: ${r.tag}`,
+              '',
+              'The published APK points to a ProGuard mapping that Sentry does not have as a ProGuard debug file. Stack traces from this release stay obfuscated.',
+              '',
+              `- **Release:** \`${r.tag}\``,
+              `- **Published:** ${r.published_at || 'unknown'}`,
+              `- **APK asset:** \`${r.apk_asset}\``,
+              `- **APK mapping UUID:** \`${r.apk_uuid || 'missing'}\``,
+              `- **Reason:** ${r.reason}`,
+              `- **Missing UUIDs in Sentry:** ${(r.missing_uuids || []).join(', ') || '–'}`,
+              `- **Files found in Sentry:** ${filesFor(r)}`,
+              '',
+              'Fix: check the Sentry mapping upload in the build log and the release setup in docs/sentry-stats.md §8. This issue closes when a later check verifies the same release as OK.',
+              '',
+              `Run: ${runUrl}`,
+            ].join('\n');
+
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'all',
+              per_page: 100,
+            });
+            const findByMarker = (marker) =>
+              issues.find((i) => !i.pull_request && String(i.body || '').includes(marker));
+            const comment = async (issue, body) => {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner, repo: context.repo.repo,
+                issue_number: issue.number, body,
+              });
+            };
+
+            for (const r of results) {
+              if (!r || !r.tag) continue;
+              const marker = markerFor(r.tag);
+              const existing = findByMarker(marker);
+              if (r.verdict === 'FAIL') {
+                if (!existing) {
+                  await github.rest.issues.create({
+                    owner: context.repo.owner, repo: context.repo.repo,
+                    title: `[Sentry Mapping] Missing upload for ${r.tag}`,
+                    body: bodyFor(r),
+                    labels: ['ops'],
+                  });
+                }
+              } else if (r.verdict === 'OK' && existing && existing.state === 'open') {
+                await comment(existing, `Mapping verified for ${r.tag}: UUID \`${r.apk_uuid}\` is present in Sentry as a ProGuard debug file (${filesFor(r)}). Closing this issue.\n\nRun: ${runUrl}`);
+                await github.rest.issues.update({
+                  owner: context.repo.owner, repo: context.repo.repo,
+                  issue_number: existing.number, state: 'closed',
+                });
+              }
+            }
+
+            const cfgTitle = 'Sentry mapping check: configuration or API error';
+            const cfgMarker = '<!-- sentry-mapping-config -->';
+            const cfgExisting = findByMarker(cfgMarker);
+            if (anyConfig) {
+              const detail = [
+                cfgMarker,
+                'The Sentry mapping check could not run completely (configuration, token, or API error).',
+                '',
+                '```',
+                clamp(out, 2500),
+                '```',
+                '',
+                `Run: ${runUrl}`,
+                '',
+                'Fix: set the read token `SENTRY_MAPPING_CHECK_TOKEN` or `SENTRY_STATS_TOKEN` with `project:read` + `org:read` — details in docs/sentry-stats.md §8. This issue closes automatically when the next run is clean.',
+              ].join('\n');
+              if (cfgExisting) {
+                await comment(cfgExisting, detail);
+                if (cfgExisting.state !== 'open') {
+                  await github.rest.issues.update({
+                    owner: context.repo.owner, repo: context.repo.repo,
+                    issue_number: cfgExisting.number, state: 'open',
+                  });
+                }
+              } else {
+                await github.rest.issues.create({
+                  owner: context.repo.owner, repo: context.repo.repo,
+                  title: cfgTitle, body: detail, labels: ['ops'],
+                });
+              }
+            } else if (cfgExisting && cfgExisting.state === 'open') {
+              await comment(cfgExisting, `Last run clean — no configuration/API error.\n\nRun: ${runUrl}`);
+              await github.rest.issues.update({
+                owner: context.repo.owner, repo: context.repo.repo,
+                issue_number: cfgExisting.number, state: 'closed',
+              });
+            }
