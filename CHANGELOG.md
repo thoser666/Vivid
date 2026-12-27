@@ -9,6 +9,27 @@ Alle Änderungen an Vivid — **automatisch aus den GitHub-Releases gespiegelt**
 - 🎯 Feature-Tracking: [PARITY.md](PARITY.md)
 
 <!-- CHANGELOG-START -->
+## 🟡 **Beta** v0.5.52-beta — 2026-12-27
+
+[GitHub-Release](https://github.com/thoser666/Vivid/releases/tag/v0.5.52-beta)
+
+## What's Changed
+* docs: Update CHANGELOG from GitHub releases by @thoser666 in https://github.com/thoser666/Vivid/pull/614
+* feat(sentry): add CI guard for Sentry privacy settings by @thoser666 in https://github.com/thoser666/Vivid/pull/576
+* docs(parity): repoint the #576 squash-merge rows by @thoser666 in https://github.com/thoser666/Vivid/pull/616
+* docs: align README, index, release and parity by @thoser666 in https://github.com/thoser666/Vivid/pull/612
+* feat(sentry): warn on new non-fatal error groups in release health by @thoser666 in https://github.com/thoser666/Vivid/pull/575
+* feat(sentry): verify mapping upload on every published release by @thoser666 in https://github.com/thoser666/Vivid/pull/573
+* feat(sentry): auto-close GitHub issues for resolved or ignored groups by @thoser666 in https://github.com/thoser666/Vivid/pull/574
+* chore: update F-Droid repository by @thoser666 in https://github.com/thoser666/Vivid/pull/549
+* docs(parity): repoint the squash-merge rows by @thoser666 in https://github.com/thoser666/Vivid/pull/619
+* chore(release): prepare 0.5.52-beta (versionCode 5522) by @thoser666 in https://github.com/thoser666/Vivid/pull/617
+* docs(parity): repoint the squash-merge rows by @thoser666 in https://github.com/thoser666/Vivid/pull/620
+* fix(streaming): keep help entry in the easy-mode controls menu by @thoser666 in https://github.com/thoser666/Vivid/pull/621
+
+
+**Full Changelog**: https://github.com/thoser666/Vivid/compare/nightly-20261226-123616...v0.5.52-beta
+
 ## 🌙 **Nightly** 0.5.52-nightly.919 — 2026-12-27
 
 [GitHub-Release](https://github.com/thoser666/Vivid/releases/tag/nightly-20261227-125001)
