@@ -71,16 +71,16 @@ Ein Tag kann auf Remote landen, ohne dass ein GitHub-Release existiert (Tag-Push
 
 ## 🗺️ Roadmap (Version → Features)
 
-Welche offenen PARITY-Punkte in welcher Version released werden — Zählerstand: **44 ✅ / 7 🚧 / 38 📋** von 89 Features (84 anwendbare Moblin-Features + 5 Vivid-Extras; 1 n/a) — Stand 2026-12-24, aktueller Release `v0.5.51-beta` ([PARITY.md](PARITY.md)). Reihenfolge nach dem Prinzip: **erst Gate-Pflichten, dann Nutzer-Sichtbares, dann Streaming-Komfort, zuletzt Protokoll-Ausbau & Plattform** — jedes Release bleibt für sich testbar und läuft über die jeweilige Fastlane-Lane.
+Welche offenen PARITY-Punkte in welcher Version released werden — Zählerstand: **44 ✅ / 7 🚧 / 38 📋** von 89 anwendbaren Features (84 anwendbare Moblin-Features + 5 Vivid-Extras; zusätzlich 1 n/a-Zeile, 90 Tabellenzeilen) — Stand 2026-12-26, aktueller Release `v0.5.51-beta` ([PARITY.md](PARITY.md)). Die kanonische Feature-Roadmap mit Milestones und Buckets steht in [PARITY.md](PARITY.md); diese Tabelle ordnet nur Versionen und Gates zu. Reihenfolge nach dem Prinzip: **erst Gate-Pflichten, dann Nutzer-Sichtbares, dann Streaming-Komfort, zuletzt Protokoll-Ausbau & Plattform** — jedes Release bleibt für sich testbar und läuft über die jeweilige Fastlane-Lane.
 
 | Version | Inhalt (PARITY-Punkte) | Gate |
 |---------|------------------------|------|
-| `v0.5.51-beta` (aktuell, 2026-11-27) | Laufende Patch-Beta-Linie: Chat-Overlay, KI-Chat-Bot, OBS-Steuerung, Szenen, Replays, Widgets, Untertitel, Adaptive Bitrate, Kick/YouTube-Leser, Multi-Streaming — 44 ✅ / 7 🚧 / 38 📋 | Beta-Kanal (Feldtester) |
-| `v0.6.0-beta` | **Streaming-Erweiterung:** RIST, WHIP, RTMP-Pull/Ingest, 4K/HEVC, SRTLA-Bonding, Adaptive-Bitrate-/Upload-Statistik · OBS Snapshot/Audio-Levels/Mute · Game-Controller, Deep-Linking/Konfig-Import, Streamer-Browser · Landscape/Portrait | Beta #4 — **Nummer reserviert**, Tag wird abgelehnt, solange das Bucket in PARITY.md nicht vollständig ✅ ist (Safety 5) |
-| `v0.7.0` | **M2: Advanced Camera & Video** — Pro-Kamera-Steuerung, 4K/60fps + HEVC, Foto-Shoot, Externes Display/Cast, VTuber/PNGTuber (teilweise als Patch-Betas: Untertitel ✅, Replays ✅, 3D-LUTs ✅) | M2 |
-| `v0.8.0` | **M3: Multi-Platform & Pro** — Multi-Plattform-Chat (Kick/YouTube-Lesen ✅; SOOP und OAuth-Senden/-Moderation offen), SRTLA-Bonding, Streamer-Browser | M3 |
+| `v0.5.51-beta` (aktuell, 2026-11-27) | Laufende Patch-Beta-Linie: Chat-Overlay, KI-Chat-Bot, OBS-Steuerung, Szenen, Replays, Widgets, Untertitel, Adaptive Bitrate, Kick/YouTube-Leser, Multi-Streaming | Beta-Kanal (Feldtester) |
+| `v0.6.0-beta` | **Streaming-Erweiterung (reserviert):** RIST, WHIP, RTMP-Pull/Ingest, 4K/60fps + HEVC, SRTLA-Bonding | Beta #4 — **Nummer reserviert**, Tag wird abgelehnt, solange diese PARITY-Zeilen nicht ✅ sind (Safety 5) |
+| `v0.7.0` | **M2: Advanced Camera & Video** — Pro-Kamera-Steuerung, Foto-Shoot (Untertitel ✅, Replays ✅, 3D-LUTs ✅ als Patch-Betas; 4K/60fps + HEVC liefert v0.6.0) | M2 |
+| `v0.8.0` | **M3: Multi-Platform & Pro** — Multi-Plattform-Chat (Kick/YouTube-Lesen ✅; SOOP und OAuth-Senden/-Moderation offen), Adaptive Bitrate ✅, Streamer-Browser | M3 |
 | `v0.9.0` | **M4: Polish & Ecosystem** — Landscape/Portrait, VTuber/PNGTuber, Externes Display/Cast, BLE-Sensoren | M4 |
-| `v1.0.0-stable` | Restliche offene PARITY-Punkte (Chat-Anzeige-Details, Audio, Remote) · I18n (✅, 4 Sprachen: de/en/fr/ru) + Play-Store-Unterlagen (Icon, Screenshots, Listing) | Stable-Gate (≥90 % der 84 Moblin-Features ≈ ≥76) |
+| `v1.0.0-stable` | Restliche offene PARITY-Punkte (Audio, Remote, weitere Plattform-Punkte) · I18n (✅, 4 Sprachen: de/en/fr/ru) + Play-Store-Unterlagen (Icon, Screenshots, Listing) | Stable-Gate (≥90 % der 84 anwendbaren Moblin-Features ≈ ≥76) |
 
 > **Pflege:** Bei jeder Änderung an PARITY.md prüfen — neue Features wandern in den nächsten passenden Versions-Bucket; die Grenzen sind flexibel (ein Feature darf vorziehen, wenn es erst das Gate der nächsten Version schließbar macht).
 >
@@ -1794,7 +1794,7 @@ bundle exec fastlane release_alpha
 >   - Data Safety Section (welche Daten sammelt die App?)
 
 **Kriterien (alle müssen erfüllt sein):**
-- [x] ≥17 ✅ Feature-Parität in PARITY.md (44/84 ≈ 52 % — Stand 2026-12-24, 84 anwendbare Moblin-Features + 5 Vivid-Extras)
+- [x] ≥17 ✅ Feature-Parität in PARITY.md (44/89 ≈ 49 % — Stand 2026-12-26, 84 anwendbare Moblin-Features + 5 Vivid-Extras; 1 n/a)
 - [x] Chat implementiert & getestet (Twitch-Scope ✅, PARITY Row 77; Kick/YouTube/OAuth Post-Beta)
 - [x] Mindestens ein Overlay/Widget funktioniert (Text-/Info-Widget Zeit/GPS/Geschwindigkeit ✅, PARITY Row 87)
 - [ ] Kamera-Vorschau stabil (🚧 in PARITY.md)
