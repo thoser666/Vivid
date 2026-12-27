@@ -668,8 +668,12 @@ private fun BoxScope.StreamingControlsMenu(
                 CameraToggleItems(streamingEngine, navController, ::dismissControls)
                 VideoEffectItems(streamingEngine)
                 ExposureMenuItems(streamingEngine)
-                ControlsNavigationItems(navController, ::dismissControls)
             }
+            ControlsNavigationItems(
+                navController,
+                ::dismissControls,
+                includeReplayLibrary = studioMode,
+            )
         }
     }
 }
@@ -1015,15 +1019,21 @@ private fun ExposureMenuItems(streamingEngine: StreamingEngine) {
 }
 
 @Composable
-private fun ControlsNavigationItems(navController: NavController, onDismiss: () -> Unit) {
+private fun ControlsNavigationItems(
+    navController: NavController,
+    onDismiss: () -> Unit,
+    includeReplayLibrary: Boolean,
+) {
     HorizontalDivider()
-    DropdownMenuItem(
-        text = { Text(stringResource(R.string.replay_library_title)) },
-        onClick = {
-            onDismiss()
-            navController.navigate("replay_library")
-        },
-    )
+    if (includeReplayLibrary) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.replay_library_title)) },
+            onClick = {
+                onDismiss()
+                navController.navigate("replay_library")
+            },
+        )
+    }
     DropdownMenuItem(
         text = { Text(stringResource(R.string.streaming_help_content_desc)) },
         onClick = {

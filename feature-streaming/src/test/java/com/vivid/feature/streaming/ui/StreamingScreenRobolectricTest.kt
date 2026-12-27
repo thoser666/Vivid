@@ -418,6 +418,17 @@ class StreamingScreenRobolectricTest {
     }
 
     @Test
+    fun `easy mode controls keep the help entry available`() {
+        appSettings.value = com.vivid.core.data.AppSettings(uiMode = com.vivid.core.data.UiMode.EASY)
+        setContent()
+        openControls()
+
+        composeRule.onNodeWithText("Open Help").performScrollTo().performClick()
+
+        verify(exactly = 1) { navController.navigate("help_route") }
+    }
+
+    @Test
     fun `idle shows controls without an app bar`() {
         setContent()
 
