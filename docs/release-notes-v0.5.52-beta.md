@@ -60,6 +60,9 @@
   geklärt sind.
 
 ## 🐛 Fixes
+- **Help im Easy-Modus (#621):** Der Help-Eintrag ist jetzt auch im
+  Easy-Modus im Controls-Menü verfügbar; der Replay-Library-Eintrag bleibt
+  Studio-only.
 - Erwartete Betriebszustände loggen als `Timber.w` (#567), damit echte Fehler
   in Logs und Sentry leichter auffallen.
 - Alte CodeQL-Alerts sind behoben und Dismissals dokumentiert (#597).

@@ -1,35 +1,34 @@
 package com.vivid.feature.streaming.ui
 
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.assert
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.click
-import org.junit.Assert.assertEquals
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.assertWidthIsEqualTo
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import com.vivid.core.ui.LocalWindowWidthClass
 import com.vivid.feature.chat.twitch.TwitchChannelUiState
 import com.vivid.feature.chat.twitch.TwitchChannelViewModel
@@ -48,6 +47,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -187,12 +187,14 @@ class StreamingScreenRobolectricTest {
         every { engine.cameraZoomRange() } returns com.vivid.feature.streaming.ZoomRange(0.5f, 8f)
         every { engine.currentCameraZoom() } returns 1f
         composeRule.setContent {
-            androidx.compose.material3.MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme(
-                primary = androidx.compose.ui.graphics.Color(0xFF6BE59A),
-                onPrimary = androidx.compose.ui.graphics.Color(0xFF00391F),
-                primaryContainer = androidx.compose.ui.graphics.Color(0xFF00522E),
-                onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFF9EF5BC),
-            )) {
+            androidx.compose.material3.MaterialTheme(
+                colorScheme = androidx.compose.material3.darkColorScheme(
+                    primary = androidx.compose.ui.graphics.Color(0xFF6BE59A),
+                    onPrimary = androidx.compose.ui.graphics.Color(0xFF00391F),
+                    primaryContainer = androidx.compose.ui.graphics.Color(0xFF00522E),
+                    onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFF9EF5BC),
+                ),
+            ) {
                 StreamingScreen(navController, viewModel, twitchViewModel, overlayContent = {})
             }
         }
@@ -213,10 +215,12 @@ class StreamingScreenRobolectricTest {
         org.junit.Assert.assertTrue("Scene selector must leave Start accessible", scenesBounds.bottom <= start.top)
     }
 
-    @Test @Config(sdk = [34], qualifiers = "ru-w800dp-h400dp-land-xhdpi")
+    @Test
+    @Config(sdk = [34], qualifiers = "ru-w800dp-h400dp-land-xhdpi")
     fun `selection controls landscape preview`() = selectionPreview("landscape-v1")
 
-    @Test @Config(sdk = [34], qualifiers = "ru-w400dp-h800dp-port-xhdpi")
+    @Test
+    @Config(sdk = [34], qualifiers = "ru-w400dp-h800dp-port-xhdpi")
     fun `selection controls portrait preview`() = selectionPreview("portrait-v1")
 
     @Test fun `saved visibility toggles independently update selectors and all HUD indicators`() {
@@ -236,13 +240,21 @@ class StreamingScreenRobolectricTest {
         composeRule.onNodeWithTag("stream_uptime").assertDoesNotExist()
         composeRule.onNodeWithTag(SCENE_PICKER_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag(BITRATE_TAG).assertIsDisplayed()
-        composeRule.runOnIdle { settings.value = settings.value.copy(localOverlays =
-            settings.value.localOverlays.copy(showBitrate = false)) }
+        composeRule.runOnIdle {
+            settings.value = settings.value.copy(
+                localOverlays =
+                settings.value.localOverlays.copy(showBitrate = false),
+            )
+        }
         composeRule.onNodeWithTag(BITRATE_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(STATUS_OVERLAY_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(SCENE_PICKER_TAG).assertIsDisplayed()
-        composeRule.runOnIdle { settings.value = settings.value.copy(localOverlays =
-            com.vivid.core.data.LocalOverlaySettings(showScenes = false)) }
+        composeRule.runOnIdle {
+            settings.value = settings.value.copy(
+                localOverlays =
+                com.vivid.core.data.LocalOverlaySettings(showScenes = false),
+            )
+        }
         composeRule.onNodeWithTag(BITRATE_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag(SCENE_PICKER_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(ZOOM_PICKER_TAG).assertIsDisplayed()
@@ -254,8 +266,13 @@ class StreamingScreenRobolectricTest {
 
     @Test fun `front camera uses saved front presets and updates after settings change`() {
         var front = true
-        val settings = MutableStateFlow(com.vivid.core.data.AppSettings(uiMode = com.vivid.core.data.UiMode.STUDIO, cameraControls =
-            com.vivid.core.data.CameraControlSettings(frontZoomPresets = listOf(3f, 1f))))
+        val settings = MutableStateFlow(
+            com.vivid.core.data.AppSettings(
+                uiMode = com.vivid.core.data.UiMode.STUDIO,
+                cameraControls =
+                com.vivid.core.data.CameraControlSettings(frontZoomPresets = listOf(3f, 1f)),
+            ),
+        )
         every { viewModel.appSettings } returns settings
         every { engine.isFrontCamera() } answers { front }
         every { engine.cameraZoomRange() } returns com.vivid.feature.streaming.ZoomRange(1f, 4f)
@@ -264,8 +281,12 @@ class StreamingScreenRobolectricTest {
         composeRule.onNodeWithTag(ZOOM_PRESET_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag("preview_zoom_3.0").performClick()
         verify(exactly = 1) { engine.applyZoomPreset(true, 3f) }
-        composeRule.runOnIdle { settings.value = settings.value.copy(cameraControls =
-            settings.value.cameraControls.copy(frontZoomPresets = listOf(2f, 1f))) }
+        composeRule.runOnIdle {
+            settings.value = settings.value.copy(
+                cameraControls =
+                settings.value.cameraControls.copy(frontZoomPresets = listOf(2f, 1f)),
+            )
+        }
         composeRule.onNodeWithTag("preview_zoom_3.0").assertDoesNotExist()
         composeRule.onNodeWithTag("preview_zoom_2.0").assertIsDisplayed()
         val two = composeRule.onNodeWithTag("preview_zoom_2.0").fetchSemanticsNode().boundsInRoot
@@ -283,8 +304,13 @@ class StreamingScreenRobolectricTest {
         every { viewModel.activeSceneId } returns MutableStateFlow<String?>(FIRST_SCENE_ID)
         every { engine.cameraZoomRange() } returns com.vivid.feature.streaming.ZoomRange(1f, 4f)
         every { engine.currentCameraZoom() } returns 1f
-        every { viewModel.appSettings } returns MutableStateFlow(com.vivid.core.data.AppSettings(uiMode = com.vivid.core.data.UiMode.STUDIO, cameraControls =
-            com.vivid.core.data.CameraControlSettings(rearZoomPresets = listOf(0.5f, 1f, 2f))))
+        every { viewModel.appSettings } returns MutableStateFlow(
+            com.vivid.core.data.AppSettings(
+                uiMode = com.vivid.core.data.UiMode.STUDIO,
+                cameraControls =
+                com.vivid.core.data.CameraControlSettings(rearZoomPresets = listOf(0.5f, 1f, 2f)),
+            ),
+        )
         setContent()
         composeRule.onNodeWithTag("preview_zoom_0.5").assertIsNotEnabled().performClick()
         verify(exactly = 0) { engine.applyZoomPreset(any(), any()) }
@@ -294,40 +320,58 @@ class StreamingScreenRobolectricTest {
     }
 
     @Test fun `controls and selected scenes follow primary accent roles`() {
-        val colors = androidx.compose.runtime.mutableStateOf(androidx.compose.material3.darkColorScheme(
-            primary = androidx.compose.ui.graphics.Color.Magenta,
-            primaryContainer = androidx.compose.ui.graphics.Color.Blue))
+        val colors = androidx.compose.runtime.mutableStateOf(
+            androidx.compose.material3.darkColorScheme(
+                primary = androidx.compose.ui.graphics.Color.Magenta,
+                primaryContainer = androidx.compose.ui.graphics.Color.Blue,
+            ),
+        )
         every { viewModel.scenes } returns MutableStateFlow(listOf(com.vivid.core.data.StreamScene(FIRST_SCENE_ID, MAIN_SCENE_NAME)))
         every { viewModel.activeSceneId } returns MutableStateFlow<String?>(FIRST_SCENE_ID)
-        composeRule.setContent { androidx.compose.material3.MaterialTheme(colorScheme = colors.value) {
-            StreamingScreen(navController, viewModel, twitchViewModel, overlayContent = {})
-        } }
+        composeRule.setContent {
+            androidx.compose.material3.MaterialTheme(colorScheme = colors.value) {
+                StreamingScreen(navController, viewModel, twitchViewModel, overlayContent = {})
+            }
+        }
         fun background(tag: String): Int {
             val bitmap = composeRule.onNodeWithTag(tag).captureToImage().asAndroidBitmap()
             return bitmap.getPixel(bitmap.width / 2, bitmap.height / 8)
         }
         assertEquals(android.graphics.Color.MAGENTA, background(CONTROLS_BUTTON_TAG))
         assertEquals(android.graphics.Color.MAGENTA, background("preview_scene_one"))
-        composeRule.runOnIdle { colors.value = colors.value.copy(primary = androidx.compose.ui.graphics.Color.Cyan,
-            primaryContainer = androidx.compose.ui.graphics.Color.Red) }
+        composeRule.runOnIdle {
+            colors.value = colors.value.copy(
+                primary = androidx.compose.ui.graphics.Color.Cyan,
+                primaryContainer = androidx.compose.ui.graphics.Color.Red,
+            )
+        }
         assertEquals(android.graphics.Color.CYAN, background(CONTROLS_BUTTON_TAG))
         assertEquals(android.graphics.Color.CYAN, background("preview_scene_one"))
     }
 
     @Test fun `screen capture scene waits for consent and cancel restores the previous source`() {
-        val scene = com.vivid.core.data.StreamScene("screen", "Screen scene",
-            videoSource = com.vivid.core.data.SceneVideoSource.SCREEN_CAPTURE)
+        val scene = com.vivid.core.data.StreamScene(
+            "screen",
+            "Screen scene",
+            videoSource = com.vivid.core.data.SceneVideoSource.SCREEN_CAPTURE,
+        )
         every { viewModel.scenes } returns MutableStateFlow(listOf(scene))
         val source = MutableStateFlow(VideoSourceKind.CAMERA)
         every { engine.activeSourceKind } returns source
-        every { engine.switchSource(any()) } answers { source.value = firstArg(); true }
+        every { engine.switchSource(any()) } answers {
+            source.value = firstArg()
+            true
+        }
         every { engine.createScreenCaptureConsentIntent() } returns android.content.Intent("test.capture")
         every { engine.onScreenCaptureConsentResult(android.app.Activity.RESULT_OK, any()) } returns true
         val launched = mutableListOf<Int>()
         val registry = object : androidx.activity.result.ActivityResultRegistry() {
-            override fun <I, O> onLaunch(requestCode: Int,
-                contract: androidx.activity.result.contract.ActivityResultContract<I, O>, input: I,
-                options: androidx.core.app.ActivityOptionsCompat?) { launched += requestCode }
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: androidx.activity.result.contract.ActivityResultContract<I, O>,
+                input: I,
+                options: androidx.core.app.ActivityOptionsCompat?,
+            ) { launched += requestCode }
         }
         val owner = object : androidx.activity.result.ActivityResultRegistryOwner {
             override val activityResultRegistry = registry
@@ -348,7 +392,6 @@ class StreamingScreenRobolectricTest {
         composeRule.runOnIdle { registry.dispatchResult(launched.last(), android.app.Activity.RESULT_OK, android.content.Intent()) }
         verify(exactly = 1) { viewModel.applyScene(scene) }
     }
-
 
     @Test
     fun `easy mode keeps source controls but hides studio controls until switching back`() {
@@ -415,6 +458,17 @@ class StreamingScreenRobolectricTest {
 
         composeRule.onNodeWithText("Open OBS Control").assertDoesNotExist()
         composeRule.onNodeWithTag(RECORD_ITEM_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `easy mode controls keep the help entry available`() {
+        appSettings.value = com.vivid.core.data.AppSettings(uiMode = com.vivid.core.data.UiMode.EASY)
+        setContent()
+        openControls()
+
+        composeRule.onNodeWithText("Open Help").performScrollTo().performClick()
+
+        verify(exactly = 1) { navController.navigate("help_route") }
     }
 
     @Test
@@ -501,7 +555,6 @@ class StreamingScreenRobolectricTest {
     private fun openControls() {
         composeRule.onNodeWithTag(CONTROLS_BUTTON_TAG).performClick()
     }
-
 
     @Test
     @Config(sdk = [34], qualifiers = "ru")
@@ -780,7 +833,8 @@ class StreamingScreenRobolectricTest {
         composeRule.onNodeWithTag(PREVIEW_NOTICE_TAG).assertDoesNotExist()
     }
 
-    @Test @Config(sdk = [34], qualifiers = "en-w800dp-h400dp-land-xhdpi")
+    @Test
+    @Config(sdk = [34], qualifiers = "en-w800dp-h400dp-land-xhdpi")
     fun `landscape feedback stays between buttons and selectors and does not intercept controls`() {
         every { viewModel.scenes } returns MutableStateFlow(listOf(com.vivid.core.data.StreamScene(FIRST_SCENE_ID, MAIN_SCENE_NAME)))
         every { engine.cameraZoomRange() } returns com.vivid.feature.streaming.ZoomRange(1f, 4f)
@@ -791,10 +845,15 @@ class StreamingScreenRobolectricTest {
         org.robolectric.Shadows.shadowOf(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>())
             .grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         configIssues.value = listOf(
-            com.vivid.feature.streaming.StreamConfigIssue(com.vivid.feature.streaming.ConfigIssueSeverity.ERROR,
-                com.vivid.feature.streaming.R.string.stream_error_bad_scheme, listOf("djfj")),
-            com.vivid.feature.streaming.StreamConfigIssue(com.vivid.feature.streaming.ConfigIssueSeverity.ERROR,
-                com.vivid.feature.streaming.R.string.stream_error_no_host))
+            com.vivid.feature.streaming.StreamConfigIssue(
+                com.vivid.feature.streaming.ConfigIssueSeverity.ERROR,
+                com.vivid.feature.streaming.R.string.stream_error_bad_scheme, listOf("djfj"),
+            ),
+            com.vivid.feature.streaming.StreamConfigIssue(
+                com.vivid.feature.streaming.ConfigIssueSeverity.ERROR,
+                com.vivid.feature.streaming.R.string.stream_error_no_host,
+            ),
+        )
         setContent()
         val banner = composeRule.onNodeWithTag(PREFLIGHT_PANEL_TAG).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val top = listOf(CONTROLS_BUTTON_TAG, SETTINGS_BUTTON_TAG).map { composeRule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
@@ -1036,12 +1095,13 @@ class StreamingScreenRobolectricTest {
         private const val FULL_FRAME_TOGGLE_TAG = "full_frame_toggle"
     }
 
-
     private fun opaqueOverlay(onOverlayClick: () -> Unit) {
         composeRule.setContent {
             StreamingScreen(navController, viewModel, twitchViewModel, overlayContent = {
-                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Magenta)
-                    .clickable(onClick = onOverlayClick))
+                Box(
+                    Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Magenta)
+                        .clickable(onClick = onOverlayClick),
+                )
             })
         }
     }
