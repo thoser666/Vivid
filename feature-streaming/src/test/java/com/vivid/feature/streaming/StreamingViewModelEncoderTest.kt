@@ -1,6 +1,8 @@
 package com.vivid.feature.streaming
 
 import com.vivid.core.data.AppSettings
+import com.vivid.core.data.AudioChainRepository
+import com.vivid.core.data.AudioChainState
 import com.vivid.core.data.ZoneRepository
 import com.vivid.core.data.EncoderCapabilities
 import com.vivid.core.data.EncoderPreset
@@ -63,6 +65,9 @@ class StreamingViewModelEncoderTest {
         every { fullFrameBlurEnabledFlow } returns MutableStateFlow(false)
         every { environmentBlurEnabledFlow } returns MutableStateFlow(false)
     }
+    private val audioChainRepository = mockk<AudioChainRepository>(relaxed = true) {
+        every { state } returns MutableStateFlow(AudioChainState())
+    }
 
     @AfterEach
     fun tearDown() {
@@ -83,6 +88,7 @@ class StreamingViewModelEncoderTest {
             autoSceneSwitcher,
             zoneRepository,
             StreamStartCoordinator(repository, engine, launcher, com.vivid.core.data.AndroidEncoderCapabilities()),
+            audioChainRepository,
         )
 
     private suspend fun startViaRoute(remote: Boolean, settings: AppSettings, caps: EncoderCapabilities, scope: CoroutineScope) {

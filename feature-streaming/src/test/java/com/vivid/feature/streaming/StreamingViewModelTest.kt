@@ -1,6 +1,11 @@
 package com.vivid.feature.streaming
 
 import com.vivid.core.data.AppSettings
+import com.vivid.core.data.AudioChainDocument
+import com.vivid.core.data.AudioChainIssue
+import com.vivid.core.data.AudioChainRepository
+import com.vivid.core.data.AudioChainState
+import com.vivid.core.data.MicBypassReason
 import com.vivid.core.data.PrivacyZone
 import com.vivid.core.data.SceneRepository
 import com.vivid.core.data.SceneVideoSource
@@ -86,10 +91,14 @@ class StreamingViewModelTest {
         coEvery { setFullFrameBlurEnabled(any()) } just Runs
         coEvery { setEnvironmentBlurEnabled(any()) } just Runs
     }
+    private val audioChainRepository = mockk<AudioChainRepository>(relaxed = true) {
+        every { state } returns MutableStateFlow(AudioChainState())
+    }
 
     private fun viewModel(
         repository: SettingsRepository = repositoryWith(AppSettings()),
-    ) = StreamingViewModel(engine, repository, launcher, sceneRepository, sceneController, autoSceneSwitcher, zoneRepository, StreamStartCoordinator(repository, engine, launcher, com.vivid.core.data.AndroidEncoderCapabilities()))
+        audioChainRepository: AudioChainRepository = this.audioChainRepository,
+    ) = StreamingViewModel(engine, repository, launcher, sceneRepository, sceneController, autoSceneSwitcher, zoneRepository, StreamStartCoordinator(repository, engine, launcher, com.vivid.core.data.AndroidEncoderCapabilities()), audioChainRepository)
 
     private fun prepareEditor() {
         every { engine.sceneComposition } returns MutableStateFlow(null)
@@ -763,6 +772,7 @@ class StreamingViewModelTest {
             autoSceneSwitcher,
             zoneRepositoryWithZones,
             StreamStartCoordinator(repositoryWith(AppSettings()), engine, launcher, com.vivid.core.data.AndroidEncoderCapabilities()),
+            audioChainRepository,
         )
         advanceUntilIdle()
 
@@ -819,6 +829,7 @@ class StreamingViewModelTest {
             autoSceneSwitcher,
             zoneRepositoryWithFullFrame,
             StreamStartCoordinator(repositoryWith(AppSettings()), engine, launcher, com.vivid.core.data.AndroidEncoderCapabilities()),
+            audioChainRepository,
         )
         advanceUntilIdle()
 
@@ -863,12 +874,63 @@ class StreamingViewModelTest {
             autoSceneSwitcher,
             zoneRepositoryWithEnvironment,
             StreamStartCoordinator(repositoryWith(AppSettings()), engine, launcher, com.vivid.core.data.AndroidEncoderCapabilities()),
+            audioChainRepository,
         )
         advanceUntilIdle()
 
         // Die Engine erzeugt die Maske beim Einschalten selbst; der Aufruf
         // darf nicht am noch ausgeschalteten Master-Toggle scheitern.
         verify(exactly = 1) { engine.setEnvironmentBlur(true) }
+    }
+
+    @Test
+    fun `init applies the persisted audio chain to the engine`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val document = AudioChainDocument(
+            chainEnabled = true,
+            muted = true,
+            presetId = com.vivid.core.data.AudioChainPresetId.QUIET_ROOM.key,
+        )
+        val audioRepository = mockk<AudioChainRepository>(relaxed = true) {
+            every { state } returns MutableStateFlow(AudioChainState(document))
+        }
+        viewModel(audioChainRepository = audioRepository)
+        advanceUntilIdle()
+
+        verify(exactly = 1) { engine.configureAudioChain(document, null) }
+    }
+
+    @Test
+    fun `future audio schema disables the chain with a visible diagnostic reason`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val state = AudioChainState(
+            document = AudioChainDocument(),
+            writable = false,
+            issue = AudioChainIssue.FUTURE_SCHEMA,
+        )
+        val audioRepository = mockk<AudioChainRepository>(relaxed = true) {
+            every { this@mockk.state } returns MutableStateFlow(state)
+        }
+        viewModel(audioChainRepository = audioRepository)
+        advanceUntilIdle()
+
+        verify(exactly = 1) {
+            engine.configureAudioChain(state.document, MicBypassReason.UNSUPPORTED_SCHEMA)
+        }
+    }
+
+    @Test
+    fun `mic mute and preset selection persist through the audio repository`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val viewModel = viewModel()
+        viewModel.setMicMuted(true)
+        viewModel.selectAudioPreset(com.vivid.core.data.AudioChainPresetId.LOUD_CROWD.key)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { audioChainRepository.setMuted(true) }
+        coVerify(exactly = 1) {
+            audioChainRepository.selectPreset(com.vivid.core.data.AudioChainPresetId.LOUD_CROWD.key)
+        }
     }
 }
 

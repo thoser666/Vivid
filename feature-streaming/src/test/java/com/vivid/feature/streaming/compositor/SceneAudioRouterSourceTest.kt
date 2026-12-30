@@ -3,6 +3,10 @@ package com.vivid.feature.streaming.compositor
 import com.pedro.encoder.Frame
 import com.pedro.encoder.input.audio.GetMicrophoneData
 import com.pedro.encoder.input.sources.audio.AudioSource
+import com.vivid.core.data.AudioChainDocument
+import com.vivid.core.data.AudioChainPresetId
+import com.vivid.core.data.MicAudioState
+import com.vivid.core.data.MicBypassReason
 import com.vivid.feature.streaming.compositor.audio.*
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
@@ -24,6 +28,12 @@ class SceneAudioRouterSourceTest {
         override fun isRunning() = starts > stops
         override fun release() { releases++; releaseError?.let { throw it } }
         fun emit(value: Byte = 1) = Frame(byteArrayOf(value, 0), 0, 2, 1000).also { receiver?.inputPCMData(it) }
+        fun emitPcm(left: Int, right: Int = left) = Frame(
+            byteArrayOf(
+                (left and 0xFF).toByte(), ((left shr 8) and 0xFF).toByte(),
+                (right and 0xFF).toByte(), ((right shr 8) and 0xFF).toByte(),
+            ), 0, 4, 2000,
+        ).also { receiver?.inputPCMData(it) }
     }
     private val frames = mutableListOf<Frame>()
     private val receiver = object : GetMicrophoneData { override fun inputPCMData(frame: Frame) { frames.add(frame) } }
@@ -128,5 +138,75 @@ class SceneAudioRouterSourceTest {
         assertEquals(32_000, second.single().sampleRate); assertTrue(second.single().isStereo)
         assertTrue(second.single().echoCanceler); assertFalse(second.single().noiseSuppressor)
         router.release()
+    }
+
+    @Test fun `microphone route applies mute and emits state while file audio bypasses untouched`() {
+        var now = 0L
+        val made = mutableListOf<Input>()
+        val fileMade = mutableListOf<Input>()
+        val states = mutableListOf<MicAudioState>()
+        val wired = SceneAudioRouterSource(timeSourceMs = { now }).also {
+            assertTrue(it.init(32_000, true, true, false))
+        }
+        wired.setAudioStateListener { state -> states.add(state) }
+        wired.configureAudioChain(AudioChainDocument(muted = true))
+        val mic = SceneAudioInput(SceneAudioInputKind.MICROPHONE) { Input().also(made::add) }
+        wired.select(mic); wired.start(receiver)
+        made.single().emitPcm(12_000, -12_000)
+        val muted = frames.last()
+        assertNotSame(made.single(), muted)
+        assertEquals(4, muted.size)
+        assertEquals(2000L, muted.timeStamp)
+        assertTrue(muted.buffer.copyOfRange(0, 4).all { it.toInt() == 0 })
+        val mutedState = states.last()
+        assertTrue(mutedState.muted)
+        assertEquals(MicBypassReason.CHAIN_DISABLED, mutedState.bypassReason)
+        assertEquals(-120f, mutedState.levelDbfs)
+
+        now = 100L
+        wired.select(SceneAudioInput("file") { Input().also(fileMade::add) })
+        val original = fileMade.single().emitPcm(9_000, 9_000)
+        assertSame(original, frames.last())
+        assertEquals(9_000, frames.last().buffer[0].toInt() and 0xFF or ((frames.last().buffer[1].toInt() and 0xFF) shl 8))
+        val fileState = states.last()
+        assertEquals(MicBypassReason.NON_MIC_INPUT, fileState.bypassReason)
+        assertEquals(-120f, fileState.levelDbfs)
+        wired.release()
+    }
+
+    @Test fun `microphone chain processes only after unmute and resets when the source returns`() {
+        var now = 0L
+        val made = mutableListOf<Input>()
+        val fileMade = mutableListOf<Input>()
+        val wired = SceneAudioRouterSource(timeSourceMs = { now }).also {
+            assertTrue(it.init(32_000, true, true, false))
+        }
+        val mic = SceneAudioInput(SceneAudioInputKind.MICROPHONE) { Input().also(made::add) }
+        wired.select(mic); wired.start(receiver)
+        wired.configureAudioChain(AudioChainDocument(
+            chainEnabled = true,
+            presetId = AudioChainPresetId.LOUD_CROWD.key,
+            parameters = AudioChainPresetId.LOUD_CROWD.parameters,
+        ))
+        // LOUD_CROWD disables the gate and limits at -1 dBFS; full-scale input is clamped.
+        made.single().emitPcm(32_767, -32_768)
+        val processed = frames.last()
+        assertNotSame(made.single(), processed)
+        val ceiling = kotlin.math.floor(Math.pow(10.0, -1.0 / 20.0) * 32_767).toInt()
+        val left = (processed.buffer[0].toInt() and 0xFF) or (processed.buffer[1].toInt() shl 8)
+        val right = (processed.buffer[2].toInt() and 0xFF) or (processed.buffer[3].toInt() shl 8)
+        assertTrue(kotlin.math.abs(left) <= ceiling && kotlin.math.abs(right) <= ceiling)
+
+        // Switching to file audio bypasses byte-identically, then returning to the mic resets state.
+        now = 100L
+        wired.select(SceneAudioInput("file") { Input().also(fileMade::add) })
+        val original = fileMade.single().emitPcm(12_345, -12_345)
+        assertSame(original, frames.last())
+        wired.select(mic)
+        made.last().emitPcm(1_000, -1_000)
+        val afterReturn = frames.last()
+        assertNotSame(made.last(), afterReturn)
+        assertEquals(1_000, (afterReturn.buffer[0].toInt() and 0xFF) or (afterReturn.buffer[1].toInt() shl 8))
+        wired.release()
     }
 }

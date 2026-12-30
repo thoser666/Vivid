@@ -18,6 +18,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.vivid.R
+import com.vivid.core.data.AudioChainIssue
+import com.vivid.core.data.AudioChainRepository
+import com.vivid.core.data.MicBypassReason
 import com.vivid.core.data.SceneSourceType
 import com.vivid.feature.chat.bot.ChatBotController
 import com.vivid.feature.streaming.ReplayState
@@ -63,15 +66,33 @@ class StreamingService : Service() {
     @Inject
     lateinit var chatBotController: ChatBotController
 
+    @Inject
+    lateinit var audioChainRepository: AudioChainRepository
+
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var wakeLock: PowerManager.WakeLock? = null
     private var stopped = false
     private var stateJob: Job? = null
     private var projectionJob: Job? = null
+    private var audioChainJob: Job? = null
     private var pendingProjection = false
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        if (::audioChainRepository.isInitialized) {
+            audioChainJob = serviceScope.launch {
+                audioChainRepository.state.collect { state ->
+                    streamingEngine.configureAudioChain(
+                        state.document,
+                        if (state.issue == AudioChainIssue.FUTURE_SCHEMA) MicBypassReason.UNSUPPORTED_SCHEMA else null,
+                    )
+                }
+            }
+        }
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
@@ -201,8 +222,8 @@ class StreamingService : Service() {
         projectionJob = serviceScope.launch {
             combine(
                 streamingEngine.sceneProjectionActive, streamingEngine.streamingState,
-                streamingEngine.replayState,
-            ) { projection, stream, replay -> Triple(projection, stream, replay) }
+                streamingEngine.replayState, streamingEngine.micAudioState,
+            ) { projection, stream, replay, _ -> Triple(projection, stream, replay) }
                 .collect { (projection, stream, replay) ->
                     if (!projection && stream is StreamingState.Idle && replay !is ReplayState.Recording) {
                         stopService()
@@ -310,7 +331,8 @@ class StreamingService : Service() {
         stateJob?.cancel()
         stateJob = serviceScope.launch {
             var previous: StreamingState = StreamingState.Idle
-            streamingEngine.streamingState.collect { state ->
+            combine(streamingEngine.streamingState, streamingEngine.micAudioState) { state, _ -> state }
+                .collect { state ->
                 // Remote-Controlled-Stopp (z. B. Web-Remote-Control / OBS) beendet den Service.
                 if (state is StreamingState.Idle && previous !is StreamingState.Idle && !stopped) {
                     // Preview capture may keep the service alive after a remote stream stop.
@@ -375,6 +397,8 @@ class StreamingService : Service() {
     private fun teardown() {
         projectionJob?.cancel()
         projectionJob = null
+        audioChainJob?.cancel()
+        audioChainJob = null
         streamingEngine.stopSceneProjections()
         stateJob?.cancel()
         stateJob = null
@@ -385,6 +409,8 @@ class StreamingService : Service() {
     }
 
     override fun onDestroy() {
+        audioChainJob?.cancel()
+        audioChainJob = null
         streamingEngine.stopSceneProjections()
         serviceScope.cancel()
         chatBotController.onStreamStopped()
@@ -452,10 +478,14 @@ class StreamingService : Service() {
         // von String.format ignoriert.
         val failureReason = StreamingServiceSupport.failureText(state, ::getString)
         val previewCapture = state is StreamingState.Idle && (pendingProjection || streamingEngine.sceneProjectionActive.value)
+        val baseText = getString(if (previewCapture) R.string.notif_scene_capture_text else StreamingServiceSupport.notificationTextRes(state), failureReason)
+        val contentText = if (streamingEngine.micAudioState.value.muted) {
+            baseText + " · " + getString(R.string.notif_mic_muted)
+        } else baseText
         return NotificationCompat.Builder(this, StreamingServiceSupport.CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(getString(if (previewCapture) R.string.notif_scene_capture_title else StreamingServiceSupport.notificationTitleRes(state)))
-            .setContentText(getString(if (previewCapture) R.string.notif_scene_capture_text else StreamingServiceSupport.notificationTextRes(state), failureReason))
+            .setContentText(contentText)
             .setContentIntent(contentIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

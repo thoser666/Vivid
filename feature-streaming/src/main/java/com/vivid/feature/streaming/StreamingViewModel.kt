@@ -2,7 +2,11 @@ package com.vivid.feature.streaming
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.vivid.core.data.AudioChainIssue
+import com.vivid.core.data.AudioChainRepository
+import com.vivid.core.data.AudioChainState
 import com.vivid.core.data.EncoderCapabilities
+import com.vivid.core.data.MicBypassReason
 import com.vivid.core.data.PrivacyZone
 import com.vivid.core.data.SceneRepository
 import com.vivid.core.data.SceneVideoSource
@@ -27,6 +31,8 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
 @HiltViewModel
@@ -39,6 +45,7 @@ class StreamingViewModel @Inject constructor(
     private val autoSceneSwitcher: AutoSceneSwitcher,
     private val zoneRepository: ZoneRepository,
     private val streamStartCoordinator: StreamStartCoordinator,
+    private val audioChainRepository: AudioChainRepository,
 ) : ViewModel() {
 
 
@@ -173,8 +180,27 @@ class StreamingViewModel @Inject constructor(
      */
     val configIssues: StateFlow<List<StreamConfigIssue>> = streamStartCoordinator.configIssues
 
+    val audioChainState: StateFlow<AudioChainState> = audioChainRepository.state
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AudioChainState())
+
+    fun setMicMuted(muted: Boolean) {
+        viewModelScope.launch { audioChainRepository.setMuted(muted) }
+    }
+
+    fun selectAudioPreset(presetId: String) {
+        viewModelScope.launch { audioChainRepository.selectPreset(presetId) }
+    }
+
     init {
         runConfigCheck()
+        viewModelScope.launch {
+            audioChainRepository.state.distinctUntilChanged().collect { state ->
+                streamingEngine.configureAudioChain(
+                    state.document,
+                    if (state.issue == AudioChainIssue.FUTURE_SCHEMA) MicBypassReason.UNSUPPORTED_SCHEMA else null,
+                )
+            }
+        }
         viewModelScope.launch {
             settingsRepository.appSettingsFlow.map { it.cameraControls }.distinctUntilChanged().collect {
                 streamingEngine.configureCameraControls(it)

@@ -41,7 +41,10 @@ import com.pedro.library.view.GlStreamInterface
 import com.vivid.core.data.AdaptiveBitrateConfig
 import com.vivid.core.data.AdaptiveBitrateController
 import com.vivid.core.data.AndroidEncoderCapabilities
+import com.vivid.core.data.AudioChainDocument
 import com.vivid.core.data.CameraMode
+import com.vivid.core.data.MicAudioState
+import com.vivid.core.data.MicBypassReason
 import com.vivid.core.data.EncoderCapabilities
 import com.vivid.core.data.EncoderPreset
 import com.vivid.core.data.PrivacyZone
@@ -53,6 +56,7 @@ import com.vivid.feature.streaming.compositor.SceneProducerState
 import com.vivid.feature.streaming.compositor.SceneRenderState
 import com.vivid.feature.streaming.compositor.capture.SceneBitmapRegistry
 import com.vivid.feature.streaming.compositor.capture.SceneProjectionRegistry
+import com.vivid.feature.streaming.compositor.audio.MicrophoneAudioProcessor
 import com.vivid.feature.streaming.compositor.capture.SceneUsbDevices
 import com.vivid.feature.streaming.compositor.gl.AndroidSceneTextureProvider
 import com.vivid.feature.streaming.compositor.gl.SceneCompositorFilterRender
@@ -164,6 +168,12 @@ class StreamingEngine @Inject constructor(
     }
     internal var dispatchSceneTask: (() -> Unit) -> Unit = { action -> android.os.Handler(context.mainLooper).post(action) }
     private var sceneSessionGeneration = 0L
+    private val _micAudioState = MutableStateFlow(MicAudioState(bypassReason = MicBypassReason.CHAIN_DISABLED))
+    val micAudioState: StateFlow<MicAudioState> = _micAudioState.asStateFlow()
+    @Volatile private var audioChainDocument = AudioChainDocument()
+    @Volatile private var audioChainBlockedReason: MicBypassReason? = null
+    private val effectiveAudioChainDocument: AudioChainDocument
+        get() = if (audioChainBlockedReason != null) audioChainDocument.copy(chainEnabled = false) else audioChainDocument
     private var sceneReplayController: ReplayController? = null
     private var sceneReplayAudio: Boolean? = null
     private var sceneSelectedCameraId: String? = null
@@ -3177,7 +3187,13 @@ class StreamingEngine @Inject constructor(
             prepareCameraVideo(cam, deviceFallback)
         }
         if (!audioReady || !videoReady) return false
-        if (!recording) updateBitrateDiagnostics(cam)
+        if (!recording) {
+            updateBitrateDiagnostics(cam)
+            _micAudioState.value = MicAudioState(
+                muted = audioChainDocument.muted,
+                bypassReason = MicBypassReason.LEGACY_PATH,
+            )
+        }
         return true
     }
 
@@ -3698,6 +3714,10 @@ class StreamingEngine @Inject constructor(
         }
         return sceneSessionFactory(checkers).also { session ->
             sceneSession = session
+            session.configureAudioChain(effectiveAudioChainDocument)
+            session.setMicAudioStateListener { state ->
+                if (sceneSession === session) publishMicAudioState(state)
+            }
             session.beforeGlStop = ::retireSceneSurfaces
             session.setRecordController(monitorKeyframes(AndroidMuxerRecordController()))
             session.setFpsListener { fps ->
@@ -3739,12 +3759,54 @@ class StreamingEngine @Inject constructor(
         }
     }
 
+    /** Applies the persisted audio chain; the scene microphone route is processed, file audio bypasses it. */
+    fun configureAudioChain(document: AudioChainDocument, blockedReason: MicBypassReason? = null) {
+        val normalized = document.normalized()
+        audioChainDocument = normalized
+        audioChainBlockedReason = blockedReason
+        val effective = effectiveAudioChainDocument
+        val session = sceneSession
+        if (session != null) {
+            session.configureAudioChain(effective)
+            session.setMicAudioStateListener { state ->
+                if (sceneSession === session) publishMicAudioState(state)
+            }
+        } else if (camera?.isStreaming == true || camera?.isRecording == true) {
+            _micAudioState.value = MicAudioState(muted = normalized.muted, bypassReason = MicBypassReason.LEGACY_PATH)
+        } else {
+            _micAudioState.value = MicAudioState(
+                muted = normalized.muted,
+                bypassReason = blockedReason ?: MicBypassReason.CHAIN_DISABLED,
+            )
+        }
+    }
+
+    private fun publishMicAudioState(state: MicAudioState) {
+        val blocked = audioChainBlockedReason
+        _micAudioState.value = if (blocked != null && blocked != MicBypassReason.LEGACY_PATH) {
+            state.copy(
+                muted = audioChainDocument.muted,
+                levelDbfs = MicrophoneAudioProcessor.FLOOR_DB,
+                peakHoldDbfs = MicrophoneAudioProcessor.FLOOR_DB,
+                gateOpen = false,
+                agcGainDb = 0f,
+                limiterActive = false,
+                bypassReason = blocked,
+            )
+        } else state
+    }
+
     private fun closeSceneSession() {
         val session = sceneSession ?: return
         check(!sceneEncoding())
         detachGlPreview()
         faceProducer.detach()
         sceneSession = null
+        session.setMicAudioStateListener(null)
+        _micAudioState.value = MicAudioState(
+            muted = audioChainDocument.muted,
+            bypassReason = audioChainBlockedReason ?: MicBypassReason.CHAIN_DISABLED,
+        )
         sceneFileAudioKey = null
         sceneSessionGeneration++
         sceneReplayController = null

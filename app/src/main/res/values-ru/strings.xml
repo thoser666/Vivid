@@ -94,4 +94,5 @@
     <!-- Таймер Помодоро (ui/pomodoro/PomodoroScreen.kt) -->
     <string name="notif_scene_capture_title">Захват сцены активен</string>
     <string name="notif_scene_capture_text">Захват экрана для предпросмотра сцены</string>
+    <string name="notif_mic_muted">Микрофон выключен</string>
 </resources>

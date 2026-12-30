@@ -7,6 +7,7 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Videocam
@@ -46,6 +47,12 @@ object SettingsCategories {
             subtitleRes = R.string.camera_section_desc,
             icon = Icons.Filled.CameraAlt,
             route = "settings_camera",
+        ),
+        SettingsCategory(
+            titleRes = R.string.cat_audio_title,
+            subtitleRes = R.string.cat_audio_subtitle,
+            icon = Icons.Filled.Mic,
+            route = "settings_audio",
         ),
         SettingsCategory(
             titleRes = R.string.cat_appearance_title,

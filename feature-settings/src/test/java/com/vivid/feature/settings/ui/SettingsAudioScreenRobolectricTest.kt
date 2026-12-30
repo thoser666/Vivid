@@ -1,0 +1,108 @@
+package com.vivid.feature.settings.ui
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import com.vivid.core.data.AudioChainDocument
+import com.vivid.core.data.AudioChainIssue
+import com.vivid.core.data.AudioChainPresetId
+import com.vivid.core.data.AudioChainState
+import com.vivid.core.data.MicAudioState
+import com.vivid.core.data.MicBypassReason
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "en")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class SettingsAudioScreenRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun render(
+        state: AudioChainState,
+        micState: MicAudioState = MicAudioState(bypassReason = MicBypassReason.CHAIN_DISABLED),
+        onChainEnabledChange: (Boolean) -> Unit = {},
+        onMutedChange: (Boolean) -> Unit = {},
+        onSelectPreset: (String) -> Unit = {},
+        onSavePreset: (String) -> Unit = {},
+        onDeletePreset: (String) -> Unit = {},
+        onUpdateParameters: ((com.vivid.core.data.AudioChainParameters) -> com.vivid.core.data.AudioChainParameters) -> Unit = {},
+    ) {
+        composeRule.setContent {
+            SettingsAudioScreen(
+                state = state,
+                micAudioState = micState,
+                onBack = {},
+                onChainEnabledChange = onChainEnabledChange,
+                onMutedChange = onMutedChange,
+                onSelectPreset = onSelectPreset,
+                onSavePreset = onSavePreset,
+                onDeletePreset = onDeletePreset,
+                onUpdateParameters = onUpdateParameters,
+            )
+        }
+    }
+
+    @Test
+    fun `chain toggle and presets forward changes and parameters start disabled while chain is off`() {
+        var chainEnabled: Boolean? = null
+        var selectedPreset: String? = null
+        render(
+            AudioChainState(AudioChainDocument()),
+            onChainEnabledChange = { chainEnabled = it },
+            onSelectPreset = { selectedPreset = it },
+        )
+        composeRule.onNodeWithTag("audio_chain_toggle").performClick()
+        assertEquals(true, chainEnabled)
+        composeRule.onNodeWithTag("audio_settings_preset_QUIET_ROOM").performClick()
+        assertEquals(AudioChainPresetId.QUIET_ROOM.key, selectedPreset)
+        composeRule.onNodeWithTag("audio_gate_enabled").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag("audio_gate_threshold").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun `enabled chain exposes parameter controls and diagnostics`() {
+        render(
+            AudioChainState(AudioChainDocument(chainEnabled = true, presetId = AudioChainPresetId.QUIET_ROOM.key)),
+            MicAudioState(levelDbfs = -12f, peakHoldDbfs = -3f, gateOpen = true, bypassReason = null),
+        )
+        composeRule.onNodeWithTag("audio_gate_enabled").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("audio_gate_threshold").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("audio_diag_gate").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Gate: open").assertIsDisplayed()
+        composeRule.onNodeWithTag("audio_diag_level").performScrollTo()
+        composeRule.onNodeWithText("Level: -12.0 dBFS (peak hold -3.0 dBFS)").assertIsDisplayed()
+    }
+
+    @Test
+    fun `future schema shows diagnostic and disables every control`() {
+        var called = false
+        render(
+            AudioChainState(
+                document = AudioChainDocument(),
+                writable = false,
+                issue = AudioChainIssue.FUTURE_SCHEMA,
+            ),
+            onChainEnabledChange = { called = true },
+            onMutedChange = { called = true },
+            onSelectPreset = { called = true },
+        )
+        composeRule.onNodeWithTag("audio_chain_issue").assertIsDisplayed()
+        composeRule.onNodeWithTag("audio_chain_toggle").assertIsNotEnabled()
+        composeRule.onNodeWithTag("audio_mute_toggle").assertIsNotEnabled()
+        composeRule.onNodeWithTag("audio_settings_preset_QUIET_ROOM").assertIsNotEnabled()
+        assertTrue(!called)
+    }
+}

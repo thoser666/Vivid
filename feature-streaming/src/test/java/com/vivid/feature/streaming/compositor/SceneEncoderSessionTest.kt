@@ -251,6 +251,19 @@ class SceneEncoderSessionTest {
         session.close()
     }
 
+    @Test fun `audio chain configuration and state listener are forwarded to the stable router`() {
+        val audio = mockk<SceneAudioRouterSource>(relaxed = true)
+        val session = SceneEncoderSession(stream, 2, audio)
+        val document = com.vivid.core.data.AudioChainDocument(chainEnabled = true, muted = true)
+        val listener: (com.vivid.core.data.MicAudioState) -> Unit = {}
+        session.configureAudioChain(document)
+        session.setMicAudioStateListener(listener)
+        verify {
+            audio.configureAudioChain(document)
+            audio.setAudioStateListener(listener)
+        }
+    }
+
     @Test fun `root release failure still retires the stable audio router and GL`() {
         val audio = mockk<SceneAudioRouterSource>(relaxed = true)
         val session = SceneEncoderSession(stream, 2, audio)

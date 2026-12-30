@@ -258,4 +258,29 @@
     <string name="preview_zoom_picker">Управление масштабом</string>
     <string name="preview_zoom_ratio">%1$s×</string>
     <string name="streaming_fps_pending">— FPS</string>
+
+    <!-- Отключение микрофона, уровень и аудиоцепочка (#483/#583) -->
+    <string name="streaming_mic_mute">Выключить микрофон</string>
+    <string name="streaming_mic_unmute">Включить микрофон</string>
+    <string name="streaming_mic_muted">Микрофон выключен</string>
+    <string name="streaming_mic_live">Микрофон активен</string>
+    <string name="streaming_mic_gate_open">Гейт открыт</string>
+    <string name="streaming_mic_gate_closed">Гейт закрыт</string>
+    <string name="streaming_mic_gate_off">Гейт выключен</string>
+    <string name="streaming_mic_level_value">%1$d дБ</string>
+    <string name="streaming_mic_meter_desc">Уровень микрофона %1$d дБ, %2$s</string>
+    <string name="streaming_mic_bypass_chain_disabled">Аудиоцепочка выключена</string>
+    <string name="streaming_mic_bypass_non_mic">Аудио из файла</string>
+    <string name="streaming_mic_bypass_unsupported_schema">Более новая конфигурация — аудиоцепочка выключена</string>
+    <string name="streaming_mic_bypass_error">Ошибка обработки — обход</string>
+    <string name="streaming_mic_bypass_legacy">Устаревший путь — аудиоцепочка недоступна</string>
+    <string name="streaming_audio_presets">Аудиопресет</string>
+    <string name="streaming_audio_preset_current">Аудиопресет: %1$s</string>
+    <string name="streaming_audio_preset_close">Закрыть</string>
+    <string name="streaming_audio_preset_off">Выкл.</string>
+    <string name="streaming_audio_preset_quiet_room">Тихая комната</string>
+    <string name="streaming_audio_preset_outdoors_wind">Улица / ветер</string>
+    <string name="streaming_audio_preset_loud_crowd">Шумная толпа</string>
+    <string name="streaming_audio_preset_custom">Пользовательский</string>
+    <string name="streaming_audio_preset_selected">Выбрано</string>
 </resources>

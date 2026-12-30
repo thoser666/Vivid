@@ -56,6 +56,7 @@ import com.vivid.feature.playback.PlaybackScreen
 import com.vivid.feature.streaming.ui.ReplayLibraryScreen
 import com.vivid.feature.settings.ui.SettingsAboutScreen
 import com.vivid.feature.settings.ui.SettingsAppearanceScreen
+import com.vivid.feature.settings.ui.SettingsAudioRoute
 import com.vivid.feature.settings.ui.SettingsLocalOverlaysRoute
 import com.vivid.feature.settings.ui.SettingsCameraRoute
 import com.vivid.feature.settings.ui.SettingsChatBotScreen
@@ -319,6 +320,9 @@ fun VividAppNavigation(
         }
         composable("settings_camera") {
             SettingsCameraRoute(onBack = { navController.popBackStack() })
+        }
+        composable("settings_audio") {
+            SettingsAudioRoute(onBack = { navController.popBackStack() })
         }
         composable("settings_appearance") {
             val viewModel: SettingsViewModel = hiltViewModel()
