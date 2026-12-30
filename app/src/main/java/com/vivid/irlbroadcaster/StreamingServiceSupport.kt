@@ -21,6 +21,12 @@ object StreamingServiceSupport {
     val CHANNEL_NAME_RES: Int = R.string.notif_channel_name
     const val NOTIFICATION_ID = 1001
 
+    const val MIC_SILENCE_CHANNEL_ID = "vivid_mic_silence"
+
+    @StringRes
+    val MIC_SILENCE_CHANNEL_NAME_RES: Int = R.string.notif_channel_mic_silence_name
+    const val MIC_SILENCE_NOTIFICATION_ID = 1002
+
     const val ACTION_START_STREAM = "com.vivid.action.START_STREAM"
     const val ACTION_GRANT_SCENE_PROJECTION = "com.vivid.action.GRANT_SCENE_PROJECTION"
     const val EXTRA_SCENE_SOURCE_ID = "com.vivid.extra.SCENE_SOURCE_ID"

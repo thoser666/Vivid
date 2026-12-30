@@ -14,6 +14,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -23,6 +24,7 @@ import com.vivid.core.data.AudioChainRepository
 import com.vivid.core.data.MicBypassReason
 import com.vivid.core.data.SceneSourceType
 import com.vivid.feature.chat.bot.ChatBotController
+import com.vivid.feature.streaming.MicSilenceWatchdog
 import com.vivid.feature.streaming.ReplayState
 import com.vivid.feature.streaming.StreamingEngine
 import com.vivid.feature.streaming.StreamingState
@@ -35,6 +37,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
@@ -76,7 +79,12 @@ class StreamingService : Service() {
     private var stateJob: Job? = null
     private var projectionJob: Job? = null
     private var audioChainJob: Job? = null
+    private var micSilenceJob: Job? = null
+    private var micSilenceAlerting = false
     private var pendingProjection = false
+
+    internal var micSilenceWatchdog: MicSilenceWatchdog = MicSilenceWatchdog()
+    internal var micSilenceClock: () -> Long = { SystemClock.elapsedRealtime() }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -166,6 +174,7 @@ class StreamingService : Service() {
                 }
                 chatBotController.onStreamStarted()
                 observeStreamState()
+                observeMicSilence()
                 scheduleStartupWatchdog()
             }
 
@@ -351,6 +360,79 @@ class StreamingService : Service() {
         }
     }
 
+    /**
+     * Polls the microphone state while the service is alive. The watchdog is a
+     * pure state machine; polling ensures the 10 s timer still advances when a
+     * silent microphone emits no new distinct [com.vivid.core.data.MicAudioState].
+     */
+    private fun observeMicSilence() {
+        micSilenceJob?.cancel()
+        micSilenceWatchdog.reset()
+        if (micSilenceAlerting) {
+            micSilenceAlerting = false
+            clearMicSilenceNotification()
+        }
+        micSilenceJob = serviceScope.launch {
+            while (isActive) {
+                evaluateMicSilence()
+                delay(MIC_SILENCE_POLL_MS)
+            }
+        }
+    }
+
+    private fun evaluateMicSilence() {
+        val alerting = micSilenceWatchdog.update(
+            streamingEngine.streamingState.value,
+            streamingEngine.micAudioState.value,
+            micSilenceClock(),
+        )
+        if (alerting == micSilenceAlerting) return
+        micSilenceAlerting = alerting
+        if (alerting) showMicSilenceNotification() else clearMicSilenceNotification()
+    }
+
+    private fun showMicSilenceNotification() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        createMicSilenceNotificationChannel()
+        val contentIntent = PendingIntent.getActivity(
+            this,
+            3,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val text = getString(R.string.notif_mic_silence_text)
+        val notification = NotificationCompat.Builder(this, StreamingServiceSupport.MIC_SILENCE_CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(getString(R.string.notif_mic_silence_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(contentIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .build()
+        NotificationManagerCompat.from(this)
+            .notify(StreamingServiceSupport.MIC_SILENCE_NOTIFICATION_ID, notification)
+    }
+
+    private fun clearMicSilenceNotification() {
+        NotificationManagerCompat.from(this)
+            .cancel(StreamingServiceSupport.MIC_SILENCE_NOTIFICATION_ID)
+    }
+
+    private fun stopMicSilenceWatchdog() {
+        micSilenceJob?.cancel()
+        micSilenceJob = null
+        micSilenceWatchdog.reset()
+        micSilenceAlerting = false
+        clearMicSilenceNotification()
+    }
+
     /** Aktualisiert die bereits gezeigte Notification mit dem neuen Status. */
     private fun updateNotification(state: StreamingState) {
         // Auf Android 13+ braucht notify() die POST_NOTIFICATIONS-Berechtigung
@@ -399,6 +481,7 @@ class StreamingService : Service() {
         projectionJob = null
         audioChainJob?.cancel()
         audioChainJob = null
+        stopMicSilenceWatchdog()
         streamingEngine.stopSceneProjections()
         stateJob?.cancel()
         stateJob = null
@@ -411,6 +494,7 @@ class StreamingService : Service() {
     override fun onDestroy() {
         audioChainJob?.cancel()
         audioChainJob = null
+        stopMicSilenceWatchdog()
         streamingEngine.stopSceneProjections()
         serviceScope.cancel()
         chatBotController.onStreamStopped()
@@ -455,6 +539,20 @@ class StreamingService : Service() {
         ).apply {
             description = getString(R.string.notif_channel_desc)
             setShowBadge(false)
+        }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        createMicSilenceNotificationChannel()
+    }
+
+    private fun createMicSilenceNotificationChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val channel = NotificationChannel(
+            StreamingServiceSupport.MIC_SILENCE_CHANNEL_ID,
+            getString(StreamingServiceSupport.MIC_SILENCE_CHANNEL_NAME_RES),
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = getString(R.string.notif_channel_mic_silence_desc)
+            setShowBadge(true)
         }
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
@@ -507,6 +605,8 @@ class StreamingService : Service() {
     }
 
     companion object {
+        private const val MIC_SILENCE_POLL_MS = 500L
+
         fun grantSceneProjection(context: Context, sourceId: String, resultCode: Int, data: Intent) {
             val intent = Intent(context, StreamingService::class.java)
                 .setAction(StreamingServiceSupport.ACTION_GRANT_SCENE_PROJECTION)

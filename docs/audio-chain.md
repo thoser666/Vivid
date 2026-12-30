@@ -72,6 +72,16 @@ und enthält `muted`, `chainEnabled`, `presetId`, `parameters` und `userPresets`
   sich aus dem Controls-Menü.
 - **Benachrichtigung:** Bei Mute zeigt der laufende Stream den Mute-Status; sie
   kann dem Mute-Zustand nicht widersprechen.
+- **Stille-Wächter:** Läuft der Stream (`StreamingState.Streaming`), ist das
+  Mikrofon nicht stumm und bleibt der gemessene Eingangspegel 10 s lang bei
+  höchstens -90 dBFS, erscheint eine eigene Benachrichtigung mit hoher
+  Priorität („Kein Mikrofon-Ton“). Der Wächter prüft alle 500 ms, auch wenn bei
+  Stille kein neuer Zustand eintrifft. Sobald Ton zurückkommt, das Mikrofon
+  stumm geschaltet oder der Stream beendet wird, verschwindet die
+  Benachrichtigung. Pfade ohne gemessenen Mikrofonpegel (`LEGACY_PATH`,
+  `NON_MIC_INPUT`, `UNSUPPORTED_SCHEMA`, `PROCESSING_ERROR`) lösen keinen
+  Fehlalarm aus. Ohne `POST_NOTIFICATIONS` wird keine Benachrichtigung
+  eingeblendet.
 - **Einstellungen → Audio:** Kette ein/aus, Mute, Presets, eigene Presets,
   Regler für Gate, AGC und Limiter sowie Live-Diagnose (Pegel, Peak-Hold, Gate,
   AGC-Gain, Limiter, Bypass-Grund). Bei ausgeschalteter Kette sind die Regler
@@ -104,3 +114,8 @@ und enthält `muted`, `chainEnabled`, `presetId`, `parameters` und `userPresets`
 - `StreamingScreenRobolectricTest`, `SettingsAudioScreenRobolectricTest`,
   `AudioChainSettingsViewModelTest`: Semantik, 48-dp-Schalter, Menü, Dialog,
   Regler und Diagnose.
+- `MicSilenceWatchdogTest`: Haltedauer, Rücksetzen durch kurzen Ton, Mute,
+  Nicht-Live-Zustände, Schwellwertgrenze, gemessene vs. nicht gemessene Pfade.
+- `StreamingServiceMicSilenceWatchdogTest`: Benachrichtigung nach 10 s mit
+  hoher Priorität, Entfernen bei Ton/Mute/Stopp, kein Alarm bei nicht
+  messbaren Pfaden oder in Nicht-Live-Zuständen.
