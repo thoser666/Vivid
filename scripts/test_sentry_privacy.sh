@@ -24,8 +24,8 @@
 #   T19 P5 if-Opt-out-Pruefung im Transport entfernt -> rot
 #   T20 P1 Manifest fehlt -> rot (fail-closed, kein stiller Skip)
 #   T21 P3 deprecated sendDefaultPii-Zuweisung -> rot
-#   T22 P6 Debug-Guard aus der Init-Bedingung entfernt -> rot
-#   T23 P6 FOSS-Guard aus der Init-Bedingung entfernt -> rot
+#   T22 P6 Debug-Guard aus dem when-Zweig entfernt -> rot
+#   T23 P6 FOSS-Guard aus dem when-Zweig entfernt -> rot
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -186,13 +186,13 @@ expect_red "T21 P3 deprecated sendDefaultPii-Zuweisung" "P3" "SENTRY_APP_OVERRID
 
 # P6: Debug-/Test-Builds schreiben nicht in Sentry (#595/#608)
 f=$(copy_mut "app-debug-guard.kt" "$APP_SRC" \
-  'if (!BuildConfig.FOSS_BUILD && !BuildConfig.DEBUG && !safeMode) {' \
-  'if (!BuildConfig.FOSS_BUILD && !safeMode) {')
+  '!BuildConfig.FOSS_BUILD && !BuildConfig.DEBUG && !safeMode -> {' \
+  '!BuildConfig.FOSS_BUILD && !safeMode -> {')
 expect_red "T22 P6 Debug-Guard entfernt" "P6" "SENTRY_APP_OVERRIDE=$f"
 
 f=$(copy_mut "app-foss-guard.kt" "$APP_SRC" \
-  'if (!BuildConfig.FOSS_BUILD && !BuildConfig.DEBUG && !safeMode) {' \
-  'if (!BuildConfig.DEBUG && !safeMode) {')
+  '!BuildConfig.FOSS_BUILD && !BuildConfig.DEBUG && !safeMode -> {' \
+  '!BuildConfig.DEBUG && !safeMode -> {')
 expect_red "T23 P6 FOSS-Guard entfernt" "P6" "SENTRY_APP_OVERRIDE=$f"
 
 echo "✅ [test-sentry-privacy] Sentry-Datenschutz-Guard vertragstreu (T1–T23)."

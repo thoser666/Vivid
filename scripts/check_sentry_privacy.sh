@@ -20,7 +20,7 @@
 #       verwirft Session-Envelopes bei deaktiviertem Reporting live pro Envelope
 #       und reicht andere Envelopes an den Delegate weiter.
 #   P6  Build-Gate: VividApplication initialisiert Sentry nur fuer
-#       Standard-Release-Builds — die Init-Bedingung enthaelt !BuildConfig.FOSS_BUILD,
+#       Standard-Release-Builds — der when-Zweig enthaelt !BuildConfig.FOSS_BUILD,
 #       !BuildConfig.DEBUG und !safeMode, und es gibt genau einen
 #       SentryAndroid.init(this)-Aufruf. Debug-/Test-Builds schreiben nicht in
 #       das Produktions-Sentry (#595/#608, docs/sentry-issues.md §5.30).
@@ -144,9 +144,9 @@ grep -qF 'SentryOptOutTransport(delegate.create(options, requestDetails), isEnab
   fail "P5: SentryOptOutTransportFactory muss den Wrapper um den Delegate-Transport bauen"
 
 # P6: Debug-/Test-Builds duerfen nicht in Sentry schreiben (#595/#608).
-init_guard_count=$(grep -cF 'if (!BuildConfig.FOSS_BUILD && !BuildConfig.DEBUG && !safeMode) {' "$APP_SRC" || true)
+init_guard_count=$(grep -cF '!BuildConfig.FOSS_BUILD && !BuildConfig.DEBUG && !safeMode -> {' "$APP_SRC" || true)
 [[ "$init_guard_count" -eq 1 ]] || \
-  fail "P6: Sentry-Init muss genau einmal unter 'if (!BuildConfig.FOSS_BUILD && !BuildConfig.DEBUG && !safeMode) {' stehen (gefunden: $init_guard_count)"
+  fail "P6: Sentry-Init muss genau einmal im when-Zweig '!BuildConfig.FOSS_BUILD && !BuildConfig.DEBUG && !safeMode -> {' stehen (gefunden: $init_guard_count)"
 sentry_init_count=$(grep -cF 'SentryAndroid.init(this) {' "$APP_SRC" || true)
 [[ "$sentry_init_count" -eq 1 ]] || \
   fail "P6: genau ein SentryAndroid.init(this)-Aufruf erwartet (gefunden: $sentry_init_count)"
