@@ -25,8 +25,10 @@ class MicrophoneAudioProcessorTest {
 
     private fun pcm(left: Int, right: Int = left): ByteArray =
         byteArrayOf(
-            (left and 0xFF).toByte(), ((left shr 8) and 0xFF).toByte(),
-            (right and 0xFF).toByte(), ((right shr 8) and 0xFF).toByte(),
+            (left and 0xFF).toByte(),
+            ((left shr 8) and 0xFF).toByte(),
+            (right and 0xFF).toByte(),
+            ((right shr 8) and 0xFF).toByte(),
         )
 
     private fun frame(left: Int, right: Int = left, timestamp: Long = 10L, repeat: Int = 1): Frame {
@@ -103,8 +105,14 @@ class MicrophoneAudioProcessorTest {
     fun `unmute resets filters and applies a 10 ms fade in with agc at zero db`() {
         val params = AudioChainParameters(
             gate = quietGate,
-            agc = AgcSettings(enabled = true, targetDb = -6f, maxBoostDb = 12f, maxCutDb = 6f,
-                attackMs = 10f, releaseMs = 10f),
+            agc = AgcSettings(
+                enabled = true,
+                targetDb = -6f,
+                maxBoostDb = 12f,
+                maxCutDb = 6f,
+                attackMs = 10f,
+                releaseMs = 10f,
+            ),
             limiter = quietLimiter,
         )
         val processor = MicrophoneAudioProcessor()
@@ -158,10 +166,23 @@ class MicrophoneAudioProcessorTest {
 
     @Test
     fun `closed gate applies floor attenuation and freezes agc`() {
-        val gate = NoiseGateSettings(enabled = true, thresholdDb = -30f, hysteresisDb = 6f,
-            attackMs = 1f, holdMs = 0f, releaseMs = 1f, floorDb = -30f)
-        val agc = AgcSettings(enabled = true, targetDb = -18f, maxBoostDb = 12f, maxCutDb = 6f,
-            attackMs = 10f, releaseMs = 10f)
+        val gate = NoiseGateSettings(
+            enabled = true,
+            thresholdDb = -30f,
+            hysteresisDb = 6f,
+            attackMs = 1f,
+            holdMs = 0f,
+            releaseMs = 1f,
+            floorDb = -30f,
+        )
+        val agc = AgcSettings(
+            enabled = true,
+            targetDb = -18f,
+            maxBoostDb = 12f,
+            maxCutDb = 6f,
+            attackMs = 10f,
+            releaseMs = 10f,
+        )
         val processor = MicrophoneAudioProcessor()
         processor.configure(enabled(AudioChainParameters(gate = gate, agc = agc, limiter = quietLimiter)))
         // Quiet signal below gate threshold: gate stays closed, AGC remains at 0 dB.
@@ -176,8 +197,14 @@ class MicrophoneAudioProcessorTest {
 
     @Test
     fun `agc respects boost and cut bounds and stereo linked gain`() {
-        val agc = AgcSettings(enabled = true, targetDb = -18f, maxBoostDb = 12f, maxCutDb = 6f,
-            attackMs = 5f, releaseMs = 5f)
+        val agc = AgcSettings(
+            enabled = true,
+            targetDb = -18f,
+            maxBoostDb = 12f,
+            maxCutDb = 6f,
+            attackMs = 5f,
+            releaseMs = 5f,
+        )
         val processor = MicrophoneAudioProcessor()
         processor.configure(enabled(allOff.copy(agc = agc)))
         repeat(400) { processor.process(frame(dbToAmplitude(-30f), timestamp = it.toLong(), repeat = 32)) }

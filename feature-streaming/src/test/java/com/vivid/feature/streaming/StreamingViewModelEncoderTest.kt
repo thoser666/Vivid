@@ -3,13 +3,13 @@ package com.vivid.feature.streaming
 import com.vivid.core.data.AppSettings
 import com.vivid.core.data.AudioChainRepository
 import com.vivid.core.data.AudioChainState
-import com.vivid.core.data.ZoneRepository
 import com.vivid.core.data.EncoderCapabilities
 import com.vivid.core.data.EncoderPreset
 import com.vivid.core.data.ResolvedEncoderConfig
 import com.vivid.core.data.SceneRepository
 import com.vivid.core.data.SettingsRepository
 import com.vivid.core.data.VideoCodecPreference
+import com.vivid.core.data.ZoneRepository
 import com.vivid.feature.streaming.scene.AutoSceneSwitcher
 import com.vivid.feature.streaming.scene.SceneController
 import io.mockk.every
@@ -17,8 +17,6 @@ import io.mockk.mockk
 import io.mockk.verify
 import io.mockk.verifyOrder
 import kotlinx.coroutines.CoroutineScope
-import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.ValueSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,8 +26,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 
 /**
  * Encoder-Preset-Auflösung im [StreamingViewModel] (v0.6.0 „4K/60fps + HEVC“):
@@ -114,8 +113,11 @@ class StreamingViewModelEncoderTest {
         stored.value = initial.copy(videoBitrateKbps = 11_000)
         advanceUntilIdle()
         verify(exactly = 1) { engine.configurePreviewVideo(any()) }
-        val next = stored.value.copy(encoderPreset = EncoderPreset.FHD60, videoFps = 60,
-            cameraMode = if (experimental) com.vivid.core.data.CameraMode.EXPERIMENTAL_60_FPS else com.vivid.core.data.CameraMode.STANDARD)
+        val next = stored.value.copy(
+            encoderPreset = EncoderPreset.FHD60,
+            videoFps = 60,
+            cameraMode = if (experimental) com.vivid.core.data.CameraMode.EXPERIMENTAL_60_FPS else com.vivid.core.data.CameraMode.STANDARD,
+        )
         stored.value = next
         advanceUntilIdle()
         verify { engine.configurePreviewVideo(PreviewVideoConfiguration(next)) }
@@ -128,7 +130,8 @@ class StreamingViewModelEncoderTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val saved = settings(adaptiveBitrate = true).copy(
             streamUseTls = true,
-            secondaryStreamUrl = "rtmp://second.example/app", secondaryStreamKey = "key-2",
+            secondaryStreamUrl = "rtmp://second.example/app",
+            secondaryStreamKey = "key-2",
         )
         startViaRoute(remote, saved, FakeCaps(setOf(Cap("video/hevc", 1280, 720, 30))), backgroundScope)
         advanceUntilIdle()

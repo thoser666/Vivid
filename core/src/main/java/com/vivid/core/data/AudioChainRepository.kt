@@ -17,6 +17,7 @@ import javax.inject.Singleton
 enum class AudioChainIssue {
     /** Stored JSON could not be decoded; defaults are used and the raw value stays in place. */
     CORRUPT,
+
     /** Stored document was written by a newer app version; it is never overwritten. */
     FUTURE_SCHEMA,
 }

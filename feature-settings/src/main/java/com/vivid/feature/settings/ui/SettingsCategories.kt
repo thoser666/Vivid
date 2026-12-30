@@ -1,6 +1,5 @@
 package com.vivid.feature.settings.ui
 
-import com.vivid.feature.settings.R
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
@@ -14,6 +13,7 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.vivid.core.data.UiMode
+import com.vivid.feature.settings.R
 
 /**
  * Eine Kategorie der Einstellungen (Übersichts-Screen). Die Routen müssen mit

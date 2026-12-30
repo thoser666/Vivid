@@ -30,10 +30,12 @@ internal class SceneAudioRouterSource(
     private val delivery = Any()
     private data class Profile(val rate: Int, val stereo: Boolean, val echo: Boolean, val noise: Boolean)
     private var profile: Profile? = null
+
     @Volatile private var desired = disabled()
     private var delegate: AudioSource? = null
     private var generation = 0L
     private var running = false
+
     @Volatile private var closed = false
     private var recoveryNeeded = false
 
@@ -59,7 +61,11 @@ internal class SceneAudioRouterSource(
         synchronized(control) {
             check(!closed)
             if (input.key == desired.key && !force && !recoveryNeeded) return
-            if (!isRunning()) { desired = input; recoveryNeeded = false; return }
+            if (!isRunning()) {
+                desired = input
+                recoveryNeeded = false
+                return
+            }
             val candidate = prepare(input.create) // The previous delegate is still running.
             val previous = desired
             val old = detach()
@@ -92,7 +98,10 @@ internal class SceneAudioRouterSource(
             } catch (error: Throwable) {
                 val failed = detach()
                 (failed ?: candidate)?.let { cleanup(it, error) }
-                synchronized(delivery) { running = false; this.getMicrophoneData = null }
+                synchronized(delivery) {
+                    running = false
+                    this.getMicrophoneData = null
+                }
                 throw error
             }
         }
@@ -104,7 +113,10 @@ internal class SceneAudioRouterSource(
         try {
             check(candidate.init(config.rate, config.stereo, config.echo, config.noise)) { "Could not prepare scene audio input" }
             return candidate
-        } catch (error: Throwable) { cleanup(candidate, error); throw error }
+        } catch (error: Throwable) {
+            cleanup(candidate, error)
+            throw error
+        }
     }
 
     private fun activate(candidate: AudioSource) {
@@ -171,7 +183,9 @@ internal class SceneAudioRouterSource(
                 limiterActive = false,
                 bypassReason = MicBypassReason.PROCESSING_ERROR,
             )
-        } else current
+        } else {
+            current
+        }
     }
 
     private fun shouldEmitLocked(state: MicAudioState, now: Long): Boolean {
@@ -227,8 +241,14 @@ internal class SceneAudioRouterSource(
     }
 
     private fun recoverSwitch(previous: SceneAudioInput, error: Throwable) {
-        if (error is Exception) recover(previous, error)
-        else synchronized(delivery) { running = false; getMicrophoneData = null }
+        if (error is Exception) {
+            recover(previous, error)
+        } else {
+            synchronized(delivery) {
+                running = false
+                getMicrophoneData = null
+            }
+        }
     }
 
     private fun recover(previous: SceneAudioInput, error: Exception) {
@@ -248,7 +268,10 @@ internal class SceneAudioRouterSource(
             } catch (silent: Exception) {
                 error.addSuppressed(silent)
                 (detach() ?: candidate)?.let { cleanup(it, error) }
-                synchronized(delivery) { running = false; getMicrophoneData = null }
+                synchronized(delivery) {
+                    running = false
+                    getMicrophoneData = null
+                }
             }
         }
     }
@@ -289,8 +312,11 @@ internal class SceneAudioRouterSource(
         synchronized(control) {
             if (closed) return
             closed = true
-            try { stop() }
-            finally { created = false; profile = null; desired = disabled() }
+            try { stop() } finally {
+                created = false
+                profile = null
+                desired = disabled()
+            }
         }
     }
 

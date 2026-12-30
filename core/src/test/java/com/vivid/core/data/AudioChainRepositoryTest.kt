@@ -31,7 +31,10 @@ class AudioChainRepositoryTest {
     }
 
     private fun repository(store: FakeDataStore) = AudioChainRepository(store)
-    private fun json() = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+    private fun json() = Json {
+        encodeDefaults = true
+        ignoreUnknownKeys = true
+    }
 
     @Test
     fun `missing document yields defaults with chain and mute off`() = runTest {
@@ -49,9 +52,17 @@ class AudioChainRepositoryTest {
         val repo = repository(store)
         assertTrue(repo.setMuted(true))
         assertTrue(repo.selectPreset(AudioChainPresetId.OUTDOORS_WIND.key))
-        assertTrue(repo.saveUserPreset(UserAudioPreset("u42", "Hall", AudioChainParameters(
-            gate = NoiseGateSettings(thresholdDb = -40f),
-        ))))
+        assertTrue(
+            repo.saveUserPreset(
+                UserAudioPreset(
+                    "u42",
+                    "Hall",
+                    AudioChainParameters(
+                        gate = NoiseGateSettings(thresholdDb = -40f),
+                    ),
+                ),
+            ),
+        )
         val stored = repo.state.first()
         assertTrue(stored.document.muted)
         assertTrue(stored.document.chainEnabled)

@@ -8,31 +8,30 @@ import com.vivid.core.data.AudioChainState
 import com.vivid.core.data.EncoderCapabilities
 import com.vivid.core.data.MicBypassReason
 import com.vivid.core.data.PrivacyZone
+import com.vivid.core.data.SceneComposition
 import com.vivid.core.data.SceneRepository
+import com.vivid.core.data.SceneSourceType
 import com.vivid.core.data.SceneVideoSource
 import com.vivid.core.data.SettingsRepository
 import com.vivid.core.data.StreamScene
-import com.vivid.core.data.SceneComposition
-import com.vivid.core.data.SceneSourceType
-import com.vivid.core.data.effectiveComposition
-import com.vivid.feature.streaming.scene.editor.SceneEditorSession
-import com.vivid.feature.streaming.scene.editor.SceneEditorState
 import com.vivid.core.data.ZoneRepository
-import com.vivid.feature.streaming.ReplayState
+import com.vivid.core.data.effectiveComposition
 import com.vivid.feature.streaming.scene.AutoSceneSwitcher
 import com.vivid.feature.streaming.scene.SceneController
+import com.vivid.feature.streaming.scene.editor.SceneEditorSession
+import com.vivid.feature.streaming.scene.editor.SceneEditorState
 import com.vivid.feature.streaming.source.VideoSourceKind
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
 @HiltViewModel
@@ -47,7 +46,6 @@ class StreamingViewModel @Inject constructor(
     private val streamStartCoordinator: StreamStartCoordinator,
     private val audioChainRepository: AudioChainRepository,
 ) : ViewModel() {
-
 
     /**
      * P1: Merker für einen Master-Toggle, den die Engine abgelehnt hat (keine
@@ -75,10 +73,12 @@ class StreamingViewModel @Inject constructor(
         var graph = liveGraph ?: scene.effectiveComposition()
         if (scene.composition == null && liveGraph == null) {
             val size = streamingEngine.scenePreviewSize()
-            graph = graph.copy(canvasWidth = size.first, canvasHeight = size.second,
+            graph = graph.copy(
+                canvasWidth = size.first, canvasHeight = size.second,
                 sources = graph.sources.map {
                     if (it.type == SceneSourceType.CAMERA) it.copy(locator = editorOriginalCamera.orEmpty()) else it
-                })
+                },
+            )
         }
         editorSession = SceneEditorSession(scene, graph)
         publishEditor()

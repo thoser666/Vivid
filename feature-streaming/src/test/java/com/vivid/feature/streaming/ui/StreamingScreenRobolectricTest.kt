@@ -11,16 +11,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
-import com.vivid.core.data.AudioChainDocument
-import com.vivid.core.data.AudioChainPresetId
-import com.vivid.core.data.AudioChainState
-import com.vivid.core.data.MicAudioState
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.captureToImage
@@ -37,6 +33,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import com.vivid.core.data.AudioChainDocument
+import com.vivid.core.data.AudioChainPresetId
+import com.vivid.core.data.AudioChainState
+import com.vivid.core.data.MicAudioState
 import com.vivid.core.ui.LocalWindowWidthClass
 import com.vivid.feature.chat.twitch.TwitchChannelUiState
 import com.vivid.feature.chat.twitch.TwitchChannelViewModel
@@ -885,9 +885,11 @@ class StreamingScreenRobolectricTest {
     @Test
     fun `mic mute toggle has switch semantics and a 48dp target and persists the change`() {
         val micState = MutableStateFlow(MicAudioState(levelDbfs = -12f, gateOpen = true, bypassReason = null))
-        val chainState = MutableStateFlow(AudioChainState(
-            AudioChainDocument(chainEnabled = true, presetId = AudioChainPresetId.QUIET_ROOM.key),
-        ))
+        val chainState = MutableStateFlow(
+            AudioChainState(
+                AudioChainDocument(chainEnabled = true, presetId = AudioChainPresetId.QUIET_ROOM.key),
+            ),
+        )
         every { engine.micAudioState } returns micState
         every { viewModel.audioChainState } returns chainState
         setContent()

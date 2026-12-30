@@ -16,6 +16,7 @@ import android.view.ViewTreeObserver
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,7 +79,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -900,8 +900,11 @@ private fun MicAudioControls(
                                 .fillMaxWidth(meterFraction)
                                 .height(8.dp)
                                 .background(
-                                    if (state.muted) MaterialTheme.colorScheme.onSurfaceVariant
-                                    else MaterialTheme.colorScheme.primary,
+                                    if (state.muted) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
                                     MaterialTheme.shapes.small,
                                 ),
                         )

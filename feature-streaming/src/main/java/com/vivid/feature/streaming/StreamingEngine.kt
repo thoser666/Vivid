@@ -43,10 +43,10 @@ import com.vivid.core.data.AdaptiveBitrateController
 import com.vivid.core.data.AndroidEncoderCapabilities
 import com.vivid.core.data.AudioChainDocument
 import com.vivid.core.data.CameraMode
-import com.vivid.core.data.MicAudioState
-import com.vivid.core.data.MicBypassReason
 import com.vivid.core.data.EncoderCapabilities
 import com.vivid.core.data.EncoderPreset
+import com.vivid.core.data.MicAudioState
+import com.vivid.core.data.MicBypassReason
 import com.vivid.core.data.PrivacyZone
 import com.vivid.core.data.ResolvedEncoderConfig
 import com.vivid.core.data.SceneComposition
@@ -54,9 +54,9 @@ import com.vivid.core.data.SceneSourceType
 import com.vivid.core.data.VideoCodecPreference
 import com.vivid.feature.streaming.compositor.SceneProducerState
 import com.vivid.feature.streaming.compositor.SceneRenderState
+import com.vivid.feature.streaming.compositor.audio.MicrophoneAudioProcessor
 import com.vivid.feature.streaming.compositor.capture.SceneBitmapRegistry
 import com.vivid.feature.streaming.compositor.capture.SceneProjectionRegistry
-import com.vivid.feature.streaming.compositor.audio.MicrophoneAudioProcessor
 import com.vivid.feature.streaming.compositor.capture.SceneUsbDevices
 import com.vivid.feature.streaming.compositor.gl.AndroidSceneTextureProvider
 import com.vivid.feature.streaming.compositor.gl.SceneCompositorFilterRender
@@ -170,7 +170,9 @@ class StreamingEngine @Inject constructor(
     private var sceneSessionGeneration = 0L
     private val _micAudioState = MutableStateFlow(MicAudioState(bypassReason = MicBypassReason.CHAIN_DISABLED))
     val micAudioState: StateFlow<MicAudioState> = _micAudioState.asStateFlow()
+
     @Volatile private var audioChainDocument = AudioChainDocument()
+
     @Volatile private var audioChainBlockedReason: MicBypassReason? = null
     private val effectiveAudioChainDocument: AudioChainDocument
         get() = if (audioChainBlockedReason != null) audioChainDocument.copy(chainEnabled = false) else audioChainDocument
@@ -3793,7 +3795,9 @@ class StreamingEngine @Inject constructor(
                 limiterActive = false,
                 bypassReason = blocked,
             )
-        } else state
+        } else {
+            state
+        }
     }
 
     private fun closeSceneSession() {

@@ -145,7 +145,8 @@ enum class AudioChainPresetId(val key: String) {
     QUIET_ROOM("QUIET_ROOM"),
     OUTDOORS_WIND("OUTDOORS_WIND"),
     LOUD_CROWD("LOUD_CROWD"),
-    CUSTOM("CUSTOM");
+    CUSTOM("CUSTOM"),
+    ;
 
     val parameters: AudioChainParameters
         get() = when (this) {
@@ -270,10 +271,14 @@ object AudioChainPresets {
             userPresets = next,
             presetId = if (selectedDeleted) {
                 if (document.chainEnabled) AudioChainPresetId.QUIET_ROOM.key else AudioChainPresetId.OFF.key
-            } else document.presetId,
+            } else {
+                document.presetId
+            },
             parameters = if (selectedDeleted) {
                 if (document.chainEnabled) AudioChainPresetId.QUIET_ROOM.parameters else document.parameters
-            } else document.parameters,
+            } else {
+                document.parameters
+            },
         )
     }
 

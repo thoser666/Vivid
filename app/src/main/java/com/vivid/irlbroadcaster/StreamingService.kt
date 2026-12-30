@@ -333,21 +333,21 @@ class StreamingService : Service() {
             var previous: StreamingState = StreamingState.Idle
             combine(streamingEngine.streamingState, streamingEngine.micAudioState) { state, _ -> state }
                 .collect { state ->
-                // Remote-Controlled-Stopp (z. B. Web-Remote-Control / OBS) beendet den Service.
-                if (state is StreamingState.Idle && previous !is StreamingState.Idle && !stopped) {
-                    // Preview capture may keep the service alive after a remote stream stop.
-                    // The chat bot still follows the stream, rather than the capture grant.
-                    chatBotController.onStreamStopped()
-                    if (streamingEngine.sceneProjectionActive.value) {
-                        updateNotification(state)
+                    // Remote-Controlled-Stopp (z. B. Web-Remote-Control / OBS) beendet den Service.
+                    if (state is StreamingState.Idle && previous !is StreamingState.Idle && !stopped) {
+                        // Preview capture may keep the service alive after a remote stream stop.
+                        // The chat bot still follows the stream, rather than the capture grant.
+                        chatBotController.onStreamStopped()
+                        if (streamingEngine.sceneProjectionActive.value) {
+                            updateNotification(state)
+                        } else {
+                            stopService()
+                        }
                     } else {
-                        stopService()
+                        updateNotification(state)
                     }
-                } else {
-                    updateNotification(state)
+                    previous = state
                 }
-                previous = state
-            }
         }
     }
 
@@ -481,7 +481,9 @@ class StreamingService : Service() {
         val baseText = getString(if (previewCapture) R.string.notif_scene_capture_text else StreamingServiceSupport.notificationTextRes(state), failureReason)
         val contentText = if (streamingEngine.micAudioState.value.muted) {
             baseText + " · " + getString(R.string.notif_mic_muted)
-        } else baseText
+        } else {
+            baseText
+        }
         return NotificationCompat.Builder(this, StreamingServiceSupport.CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(getString(if (previewCapture) R.string.notif_scene_capture_title else StreamingServiceSupport.notificationTitleRes(state)))
