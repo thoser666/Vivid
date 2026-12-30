@@ -133,75 +133,79 @@ class VividApplication : Application(), ImageLoaderFactory {
         //    onErrorSampleRate 1.0, sessionSampleRate 0.0 - no continuous recording;
         //    the opt-out steers it on two levels (rates + buffering), because
         //    beforeSend does not filter replay envelopes (see SentryReplayPolicy).
-        if (!BuildConfig.FOSS_BUILD && !BuildConfig.DEBUG && !safeMode) {
-            SentryAndroid.init(this) { options ->
-                // Data Collection replaces the deprecated sendDefaultPii option.
-                // Set every category explicitly: configuring any field makes the
-                // defaults authoritative, and those defaults collect more PII.
-                options.dataCollection.apply {
-                    userInfo = false
-                    cookies = KeyValueCollectionBehavior.off()
-                    urlQueryParams = KeyValueCollectionBehavior.off()
-                    httpBodies = emptySet()
-                    databaseQueryData = false
-                    filePaths = false
-                    httpHeaders.request = KeyValueCollectionBehavior.off()
-                    httpHeaders.response = KeyValueCollectionBehavior.off()
-                    graphql.document = false
-                    graphql.variables = false
-                }
-                // App context as Sentry tags (flavor + exact version): every
-                // report is attributable to its build (watchdog + triage, see
-                // SentryAppTags). Keys app.flavor/app.version_code/app.version_name.
-                val appTags = SentryAppTags(
-                    flavor = BuildConfig.FLAVOR,
-                    versionCode = BuildConfig.VERSION_CODE,
-                    versionName = BuildConfig.VERSION_NAME,
-                ).toSentryTags()
-                appTags.forEach { (tag, value) -> options.setTag(tag, value) }
-                // beforeSend → two filters in one chain: (1) the user's opt-out,
-                // (2) expected network operating states (SentryTransportFilter).
-                // Point (2) prevents the GitHub issue watchdog from creating an
-                // issue for every unreachable OBS/WHIP host (Sentry VIVID-3P
-                // #267 and its predecessors #217/#219/#220/#224/#244/#248). Real
-                // FATAL crashes always get through.
-                options.beforeSend = sentryBeforeSendWithTransportFilter { sentryEnabled }
-                // Error replay configuration (opt-out capable, see SentryReplayPolicy):
-                val replayPlan = SentryReplayPolicy.plan(sentryEnabled)
-                options.sessionReplay.onErrorSampleRate = replayPlan.errorSampleRate
-                options.sessionReplay.sessionSampleRate = replayPlan.sessionSampleRate
-                // Replays are their own envelopes - the opt-out filters them separately:
-                options.beforeSendReplay = sentryBeforeSendReplayCallback { sentryEnabled }
-                // Sessions are their own envelopes too and pass neither beforeSend
-                // nor beforeSendReplay. The transport wrapper drops session envelopes
-                // live per envelope when error reporting is disabled.
-                options.setTransportFactory(SentryOptOutTransportFactory(isEnabled = { sentryEnabled }))
-            }
-            // Track the opt-out state live (for beforeSend/beforeSendReplay)
-            // and also steer error replay buffering (start/stop only on an
-            // actual change - no flicker on settings re-collection).
-            applicationScope.launch {
-                var previousEnabled: Boolean? = null
-                settingsRepository.appSettingsFlow.collect { settings ->
-                    sentryEnabled = settings.sentryEnabled
-                    when (SentryReplayPolicy.runtimeAction(settings.sentryEnabled, previousEnabled)) {
-                        SentryReplayPolicy.RuntimeAction.REPLAY_START ->
-                            runCatching { io.sentry.Sentry.replay().startBuffering() }
-                                .onFailure { Timber.w(it, "Replay buffering could not be started") }
-                        SentryReplayPolicy.RuntimeAction.REPLAY_STOP ->
-                            runCatching { io.sentry.Sentry.replay().stop() }
-                                .onFailure { Timber.w(it, "Replay buffering could not be stopped") }
-                        SentryReplayPolicy.RuntimeAction.NONE -> Unit
+        when {
+            !BuildConfig.FOSS_BUILD && !BuildConfig.DEBUG && !safeMode -> {
+                SentryAndroid.init(this) { options ->
+                    // Data Collection replaces the deprecated sendDefaultPii option.
+                    // Set every category explicitly: configuring any field makes the
+                    // defaults authoritative, and those defaults collect more PII.
+                    options.dataCollection.apply {
+                        userInfo = false
+                        cookies = KeyValueCollectionBehavior.off()
+                        urlQueryParams = KeyValueCollectionBehavior.off()
+                        httpBodies = emptySet()
+                        databaseQueryData = false
+                        filePaths = false
+                        httpHeaders.request = KeyValueCollectionBehavior.off()
+                        httpHeaders.response = KeyValueCollectionBehavior.off()
+                        graphql.document = false
+                        graphql.variables = false
                     }
-                    previousEnabled = settings.sentryEnabled
+                    // App context as Sentry tags (flavor + exact version): every
+                    // report is attributable to its build (watchdog + triage, see
+                    // SentryAppTags). Keys app.flavor/app.version_code/app.version_name.
+                    val appTags = SentryAppTags(
+                        flavor = BuildConfig.FLAVOR,
+                        versionCode = BuildConfig.VERSION_CODE,
+                        versionName = BuildConfig.VERSION_NAME,
+                    ).toSentryTags()
+                    appTags.forEach { (tag, value) -> options.setTag(tag, value) }
+                    // beforeSend → two filters in one chain: (1) the user's opt-out,
+                    // (2) expected network operating states (SentryTransportFilter).
+                    // Point (2) prevents the GitHub issue watchdog from creating an
+                    // issue for every unreachable OBS/WHIP host (Sentry VIVID-3P
+                    // #267 and its predecessors #217/#219/#220/#224/#244/#248). Real
+                    // FATAL crashes always get through.
+                    options.beforeSend = sentryBeforeSendWithTransportFilter { sentryEnabled }
+                    // Error replay configuration (opt-out capable, see SentryReplayPolicy):
+                    val replayPlan = SentryReplayPolicy.plan(sentryEnabled)
+                    options.sessionReplay.onErrorSampleRate = replayPlan.errorSampleRate
+                    options.sessionReplay.sessionSampleRate = replayPlan.sessionSampleRate
+                    // Replays are their own envelopes - the opt-out filters them separately:
+                    options.beforeSendReplay = sentryBeforeSendReplayCallback { sentryEnabled }
+                    // Sessions are their own envelopes too and pass neither beforeSend
+                    // nor beforeSendReplay. The transport wrapper drops session envelopes
+                    // live per envelope when error reporting is disabled.
+                    options.setTransportFactory(SentryOptOutTransportFactory(isEnabled = { sentryEnabled }))
+                }
+                // Track the opt-out state live (for beforeSend/beforeSendReplay)
+                // and also steer error replay buffering (start/stop only on an
+                // actual change - no flicker on settings re-collection).
+                applicationScope.launch {
+                    var previousEnabled: Boolean? = null
+                    settingsRepository.appSettingsFlow.collect { settings ->
+                        sentryEnabled = settings.sentryEnabled
+                        when (SentryReplayPolicy.runtimeAction(settings.sentryEnabled, previousEnabled)) {
+                            SentryReplayPolicy.RuntimeAction.REPLAY_START ->
+                                runCatching { io.sentry.Sentry.replay().startBuffering() }
+                                    .onFailure { Timber.w(it, "Replay buffering could not be started") }
+                            SentryReplayPolicy.RuntimeAction.REPLAY_STOP ->
+                                runCatching { io.sentry.Sentry.replay().stop() }
+                                    .onFailure { Timber.w(it, "Replay buffering could not be stopped") }
+                            SentryReplayPolicy.RuntimeAction.NONE -> Unit
+                        }
+                        previousEnabled = settings.sentryEnabled
+                    }
                 }
             }
-        } else if (BuildConfig.FOSS_BUILD) {
-            // FOSS build: Sentry disabled for F-Droid compliance
-            Timber.i("FOSS build - Sentry disabled for F-Droid compliance")
-        } else if (BuildConfig.DEBUG) {
-            // Debug/test builds never report to production Sentry (#595/#608)
-            Timber.i("Debug build - Sentry disabled; only release builds report")
+            BuildConfig.FOSS_BUILD -> {
+                // FOSS build: Sentry disabled for F-Droid compliance
+                Timber.i("FOSS build - Sentry disabled for F-Droid compliance")
+            }
+            BuildConfig.DEBUG -> {
+                // Debug/test builds never report to production Sentry (#595/#608)
+                Timber.i("Debug build - Sentry disabled; only release builds report")
+            }
         }
         // Start web remote control over LAN - fault-tolerant and only when
         // the setting is on (kill switch against the EADDRINUSE startup crash,
