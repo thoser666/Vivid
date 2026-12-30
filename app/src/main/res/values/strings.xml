@@ -95,4 +95,8 @@
     <string name="notif_scene_capture_title">Szenenaufnahme aktiv</string>
     <string name="notif_scene_capture_text">Bildschirmaufnahme für die Szenenvorschau</string>
     <string name="notif_mic_muted">Mikrofon stumm</string>
+    <string name="notif_channel_mic_silence_name">Mikrofon-Warnung</string>
+    <string name="notif_channel_mic_silence_desc">Warnt, wenn der Livestream läuft, das Mikrofon nicht stumm ist und kein Ton ankommt.</string>
+    <string name="notif_mic_silence_title">Kein Mikrofon-Ton</string>
+    <string name="notif_mic_silence_text">Das Mikrofon ist nicht stumm, liefert aber seit 10 s keinen Pegel. Prüfe die Mikrofonverbindung.</string>
 </resources>

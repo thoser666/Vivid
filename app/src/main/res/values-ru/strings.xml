@@ -95,4 +95,8 @@
     <string name="notif_scene_capture_title">Захват сцены активен</string>
     <string name="notif_scene_capture_text">Захват экрана для предпросмотра сцены</string>
     <string name="notif_mic_muted">Микрофон выключен</string>
+    <string name="notif_channel_mic_silence_name">Предупреждение о микрофоне</string>
+    <string name="notif_channel_mic_silence_desc">Предупреждает, если прямая трансляция идёт, микрофон не выключен и звук не поступает.</string>
+    <string name="notif_mic_silence_title">Нет звука с микрофона</string>
+    <string name="notif_mic_silence_text">Микрофон не выключен, но уровень не поступает уже 10 с. Проверьте подключение микрофона.</string>
 </resources>
