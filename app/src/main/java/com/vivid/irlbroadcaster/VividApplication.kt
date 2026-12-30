@@ -127,11 +127,13 @@ class VividApplication : Application(), ImageLoaderFactory {
         //  - transport wrapper → drops session envelopes under the same opt-out
         //    (sessions bypass beforeSend/beforeSendReplay)
         //  - FOSS_BUILD → no Sentry for F-Droid (no tracking, no telemetry)
+        //  - DEBUG → no Sentry for debug/test builds (only release/playRelease report,
+        //    see docs/sentry-issues.md §5.30)
         //  - Session replay as error replay (retro buffer ~30 s before an error):
         //    onErrorSampleRate 1.0, sessionSampleRate 0.0 - no continuous recording;
         //    the opt-out steers it on two levels (rates + buffering), because
         //    beforeSend does not filter replay envelopes (see SentryReplayPolicy).
-        if (!BuildConfig.FOSS_BUILD && !safeMode) {
+        if (!BuildConfig.FOSS_BUILD && !BuildConfig.DEBUG && !safeMode) {
             SentryAndroid.init(this) { options ->
                 // Data Collection replaces the deprecated sendDefaultPii option.
                 // Set every category explicitly: configuring any field makes the
@@ -194,9 +196,12 @@ class VividApplication : Application(), ImageLoaderFactory {
                     previousEnabled = settings.sentryEnabled
                 }
             }
-        } else {
+        } else if (BuildConfig.FOSS_BUILD) {
             // FOSS build: Sentry disabled for F-Droid compliance
             Timber.i("FOSS build - Sentry disabled for F-Droid compliance")
+        } else if (BuildConfig.DEBUG) {
+            // Debug/test builds never report to production Sentry (#595/#608)
+            Timber.i("Debug build - Sentry disabled; only release builds report")
         }
         // Start web remote control over LAN - fault-tolerant and only when
         // the setting is on (kill switch against the EADDRINUSE startup crash,

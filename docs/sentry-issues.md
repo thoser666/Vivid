@@ -1896,6 +1896,48 @@ identisch restauriert.
 belegt die HTTP-Verträge, der nächste stündliche Lauf schließt real nur
 Issues, deren Sentry-Gruppe Sentry selbst als `resolved`/`ignored` meldet.
 
+### 5.30 Debug-/Test-Builds schreiben nicht in Sentry (Entscheid 30.12.2026)
+
+**Anlass.** #595 (VIVID-66, fatal, 1 Event) stammt aus
+`com.vivid.irlbroadcaster.debug@0.0.1-debug+1`, `environment=production` — ein
+2025er Debug-Build vor der Paketumbenennung und vor dem `environment`-Mapping
+(#324), nie ausgeliefert. #608 (VIVID-67, error, 29 Events) stammt aus
+`com.vivid.xiaomi.test@0.5.99-xiaomi-t215-call-p2p-6066+6066` — ein externer
+Test-Build, dessen Quellcode nicht auf `develop` liegt.
+
+**Prüfung des Ist-Stands.** Das Repo hat keinen `test`-Flavor; es gibt nur
+`standard`/`foss` und `debug`/`release`/`playRelease`. `standardDebug`
+initialisierte Sentry bis hierhin sehr wohl (`environment=development` seit
+#324) und konnte damit GitHub-Issues erzeugen; `foss` nie. Die beiden Fälle
+sind keine aktuellen Repo-Debug-Builds, zeigen aber dieselbe Klasse:
+Nicht-Produktions-Builds zählen im Sentry-Projekt `vivid` mit.
+
+**Entscheid.** Nein — Debug-/Test-Builds schreiben nicht mehr in das
+Produktions-Sentry. Telemetrie nur für offizielle Release-Builds
+(`standardRelease`, `playRelease`, Nightly-Release); `standardDebug` und `foss`
+initialisieren Sentry nicht. Eigene Test-Flavors außerhalb des Repos sind
+nicht erzwingbar; für sie gilt die Regel, eine eigene DSN zu nutzen oder
+Sentry auszuschalten — Events mit Nicht-Release-Paketen/-Versionen sind kein
+Produktionsbefund und lösen keinen Fix oder Advisory aus.
+
+**Umsetzung.** `VividApplication`: Init-Bedingung
+`!BuildConfig.FOSS_BUILD && !BuildConfig.DEBUG && !safeMode`; der
+`SENTRY_ENVIRONMENT`-Platzhalter bleibt für Debug auf `development` als
+Manifest-Marker (kein stiller Rücksprung auf `production`). Guard
+`scripts/check_sentry_privacy.sh` P6 pinnt die Bedingung und genau einen
+`SentryAndroid.init(this)`-Aufruf; `scripts/test_sentry_privacy.sh` T22/T23
+entfernen Debug- bzw. FOSS-Guard als Mutation (rot).
+
+**Belege.** `check_sentry_privacy.sh` P1–P6 grün; `test_sentry_privacy.sh`
+T1–T23 grün; Mutationen T22 (Debug-Guard entfernt) und T23 (FOSS-Guard
+entfernt) rot.
+
+**Grenze.** Alte oder externe Builds, die bereits installiert sind, können
+weiter senden (die DSN ist öffentlich im Manifest); sie bleiben an ihrer
+Release-Spur erkennbar und werden als Nicht-Produktion eingeordnet. Die
+bestehende Historie (#595/#608) bleibt in Sentry erhalten; die GitHub-Issues
+sind mit diesem Entscheid geschlossen.
+
 ## 6. Sicherheit
 
 - Token getrennt vom CI-Mapping-Token (`auth.token`) — getrennte Scopes,

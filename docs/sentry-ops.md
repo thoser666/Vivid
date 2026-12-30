@@ -1,7 +1,8 @@
 # Sentry-Ops: Kurzübersicht (Stats, Health, Opt-out, Mapping, Watchdog)
 
-Sentry ist die einzige Telemetrie der **Standard-Builds** — der FOSS-Build
-(F-Droid) und der Startup-Safe-Mode initialisieren Sentry gar nicht. Diese
+Sentry ist die einzige Telemetrie der **Standard-Release-Builds** (`release`,
+`playRelease`) — der FOSS-Build (F-Droid), Debug-/Test-Builds und der
+Startup-Safe-Mode initialisieren Sentry gar nicht. Diese
 Seite fasst die Bausteine der Sentry-Ops-Landschaft kompakt zusammen;
 Details stehen in den am Ende verlinkten Repo-Dokus.
 
@@ -11,7 +12,7 @@ Details stehen in den am Ende verlinkten Repo-Dokus.
 |---|---|---|---|
 | 📊 **Stats** | Event-Statistiken (30 Tage) abfragen, Quota-Drops sichtbar machen | `scripts/check_sentry_stats.sh` (lokal/CI), wöchentlich im Ops-Workflow | S1–S9 |
 | 🩺 **Health** | Probe-Event an den echten Ingest senden — lebt der Endpunkt, wird gedrosselt? | `scripts/check_sentry_health.sh --live` (opt-in; wöchentlich im Ops-Workflow als sanktionierter Cron-Nutzer) | HP1–HP9 |
-| 🔒 **Opt-out** | Nutzer-Toggle „Fehlerberichte senden“ steuert Events, Error-Replay **und** Session-Envelopes | App: `VividApplication` + `SentryOptOut.kt` + `SentrySessionOptOut.kt` + `SentryReplayPolicy` | Unit-Tests + P1–P5 |
+| 🔒 **Opt-out** | Nutzer-Toggle „Fehlerberichte senden“ steuert Events, Error-Replay **und** Session-Envelopes | App: `VividApplication` + `SentryOptOut.kt` + `SentrySessionOptOut.kt` + `SentryReplayPolicy` | Unit-Tests + P1–P6 |
 | 🗺️ **Mapping- & Native-Symbol-Upload** | ProGuard-Mappings und native ELF-Symbole/Unwind-Info der `.so` hochladen, damit Crash-Reports symbolisiert im Dashboard landen | Release-Build: Gradle-Plugin `autoUploadProguardMapping` + `uploadNativeSymbols`/`autoUploadNativeSymbols` | Verify-Job der Release-Pipeline |
 | 🗺️ **Mapping-Check** | Nach jedem Release die Debug-Kennung aus dem veröffentlichten APK mit Sentry vergleichen; fehlender Upload öffnet Issue und macht den Lauf rot | `scripts/check_sentry_mapping_release.sh`, `automation-sentry-mapping.yml` (release + stündlich + dispatch) | M1–M20, W1–W10 |
 | 🔁 **Watchdog** | Neue/unresolved Sentry-Reports → automatisches GitHub-Issue (bug_report-Struktur + Sentry-Zusammenfassung, Dedup-Marker); offene Issues schließen, wenn die verknüpfte Sentry-Gruppe `resolved`/`ignored` ist | `scripts/check_sentry_issues.sh`, stündlich im `automation-sentry-issues.yml` (Failover zur nativen Integration) | I1–I36 |
@@ -59,22 +60,35 @@ Details stehen in den am Ende verlinkten Repo-Dokus.
   hochgeladen; drei Verteidigungslinien (Rates, Buffering-Start/Stop,
   separater Callback).
 - **CI-Guard:** `scripts/check_sentry_privacy.sh` pinnt die
-  Datenschutz-Einstellungen (P1–P5): Manifest `auto-init=false` und
+  Datenschutz-Einstellungen (P1–P6): Manifest `auto-init=false` und
   `attach-screenshot=false`, explizite DataCollection (alle Kategorien aus,
   keine `sendDefaultPii`-Zuweisung), Replay-Raten
   (`ERROR_SAMPLE_RATE 1.0`, `SESSION_SAMPLE_RATE 0.0`) samt Verdrahtung in
-  `VividApplication` und den live gelesenen Session-Opt-out-Wrapper. Der
-  Offline-Selbsttest `scripts/test_sentry_privacy.sh` (T1–T21) mutiert die
-  echten Quellen; beides läuft im Pre-Push-Gate und im CI-Job `Build & Test`.
+  `VividApplication`, den live gelesenen Session-Opt-out-Wrapper und das
+  Debug-Gate der Sentry-Init (P6). Der Offline-Selbsttest
+  `scripts/test_sentry_privacy.sh` (T1–T23) mutiert die echten Quellen;
+  beides läuft im Pre-Push-Gate und im CI-Job `Build & Test`.
 - Der Toggle entscheidet nur, **was die App sendet** — nicht, was die
   Ops-Seite abfragt. Beide Welten teilen sich lediglich das Dashboard.
+- **Debug- und Test-Builds schreiben nicht in Sentry (Entscheid 30.12.2026,
+  #595/#608):** Nur Standard-Release-Builds (`standardRelease`, `playRelease`,
+  Nightly-Release) initialisieren Sentry. `VividApplication` prüft
+  `!BuildConfig.FOSS_BUILD && !BuildConfig.DEBUG && !safeMode`; Guard P6 pinnt
+  die Bedingung. Eigene Test-Flavors außerhalb des Repos (`com.vivid.xiaomi.test`,
+  `com.vivid.vivo.test`) sind nicht erzwingbar: Sie dürfen die öffentliche
+  Produktions-DSN nicht verwenden und brauchen eine eigene DSN oder deaktivieren
+  Sentry. Ihre Events bleiben an der Release-Spur erkennbar und gelten in der
+  Triage als Nicht-Produktions-Build ([docs/sentry-issues.md §5.30](sentry-issues.md#530-debug-test-builds-schreiben-nicht-in-sentry-entscheid-30122026)).
 - **Der `environment`-Tag trägt die Build-Identität**: `io.sentry.environment`
   steht als Manifest-Meta-Data über ein `manifestPlaceholders`-Mapping in
   `app/build.gradle.kts` — `debug` → `development`, `release`/`playRelease` →
-  `production`. Ohne den Eintrag defaultet Sentry überall auf `production` und
-  der Tag unterscheidet Store- nicht mehr von Test-Build (#324). Ein fehlendes
-  Mapping fällt beim Manifest-Merge hart auf (kein stummer Default); die drei
-  Varianten tragen den gesetzten Wert nachweislich.
+  `production`. Debug-Builds initialisieren Sentry nicht mehr; der Platzhalter
+  `development` bleibt als Manifest-Marker, damit eine versehentliche
+  Init-Änderung nicht als `production` erscheint. Ohne den Eintrag defaultet
+  Sentry überall auf `production`; der Tag unterscheidet Store- von
+  Test-Build (#324). Ein fehlendes Mapping fällt beim Manifest-Merge hart auf
+  (kein stummer Default); die drei Varianten tragen den gesetzten Wert
+  nachweislich.
 
 ### 🗺️ Mapping-Upload und Native-Symbol-Upload
 

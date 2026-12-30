@@ -14,8 +14,8 @@ plugins {
     alias(libs.plugins.roborazzi)
 }
 
-// Sentry configuration - only active for standard builds
-// FOSS builds will have Sentry disabled at runtime
+// Sentry configuration - only active for standard release builds
+// FOSS and debug builds do not initialize Sentry at runtime (#595/#608, §5.30)
 sentry {
     // Skip all Sentry uploads when no token is available. An env var that is
     // SET BUT EMPTY (`SENTRY_AUTH_TOKEN: ""`, what a missing CI secret produces)
@@ -399,11 +399,12 @@ android {
             applicationIdSuffix = ".debug"
             isDebuggable = true
             // Sentry environment je Build-Typ (#324): Debug-Builds sind Dev- und
-            // CI-Bauten (PR-Validierung läuft auf Debug-APKs). Ohne diesen Tag
-            // defaultet Sentry ueberall auf "production" und der environment-Tag
-            // unterscheidet Store- von Test-Builds nicht (Beleg in #324).
-            // Fehlt ein kuenftiger Build-Type ohne Mapping, bricht die
-            // Manifest-Komposition am unersetzten ${SENTRY_ENVIRONMENT} ab.
+            // CI-Bauten. VividApplication initialisiert Sentry fuer Debug-Builds
+            // nicht (#595/#608, docs/sentry-issues.md §5.30); der Placeholder
+            // bleibt als Manifest-Marker "development", damit eine versehentliche
+            // Init-Aenderung nicht als "production" erscheint. Fehlt ein kuenftiger
+            // Build-Type ohne Mapping, bricht die Manifest-Komposition am
+            // unersetzten ${SENTRY_ENVIRONMENT} ab.
             manifestPlaceholders["SENTRY_ENVIRONMENT"] = "development"
         }
 

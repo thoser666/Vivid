@@ -19,6 +19,11 @@
 #       SentryOptOutTransportFactory genau einmal; SentrySessionOptOut.kt
 #       verwirft Session-Envelopes bei deaktiviertem Reporting live pro Envelope
 #       und reicht andere Envelopes an den Delegate weiter.
+#   P6  Build-Gate: VividApplication initialisiert Sentry nur fuer
+#       Standard-Release-Builds — die Init-Bedingung enthaelt !BuildConfig.FOSS_BUILD,
+#       !BuildConfig.DEBUG und !safeMode, und es gibt genau einen
+#       SentryAndroid.init(this)-Aufruf. Debug-/Test-Builds schreiben nicht in
+#       das Produktions-Sentry (#595/#608, docs/sentry-issues.md §5.30).
 #
 # Die Pfade sind per Env ueberschreibbar (nur fuer den Offline-Selbsttest).
 # Aufruf: bash scripts/check_sentry_privacy.sh
@@ -138,4 +143,12 @@ send_count=$(grep -cF 'delegate.send(envelope, hint)' "$SESSION_SRC" || true)
 grep -qF 'SentryOptOutTransport(delegate.create(options, requestDetails), isEnabled)' "$SESSION_SRC" || \
   fail "P5: SentryOptOutTransportFactory muss den Wrapper um den Delegate-Transport bauen"
 
-echo "✅ [sentry-privacy] explizite DataCollection (alle Kategorien aus), keine Screenshots, Replay-Raten und Session-Opt-out-Wrapper gepinnt (P1–P5 ok)."
+# P6: Debug-/Test-Builds duerfen nicht in Sentry schreiben (#595/#608).
+init_guard_count=$(grep -cF 'if (!BuildConfig.FOSS_BUILD && !BuildConfig.DEBUG && !safeMode) {' "$APP_SRC" || true)
+[[ "$init_guard_count" -eq 1 ]] || \
+  fail "P6: Sentry-Init muss genau einmal unter 'if (!BuildConfig.FOSS_BUILD && !BuildConfig.DEBUG && !safeMode) {' stehen (gefunden: $init_guard_count)"
+sentry_init_count=$(grep -cF 'SentryAndroid.init(this) {' "$APP_SRC" || true)
+[[ "$sentry_init_count" -eq 1 ]] || \
+  fail "P6: genau ein SentryAndroid.init(this)-Aufruf erwartet (gefunden: $sentry_init_count)"
+
+echo "✅ [sentry-privacy] explizite DataCollection (alle Kategorien aus), keine Screenshots, Replay-Raten, Session-Opt-out-Wrapper und Debug-Gate gepinnt (P1–P6 ok)."
