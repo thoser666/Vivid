@@ -207,7 +207,7 @@ Open features, partial features and their module-level tasks are tracked per row
 
 ## 🛣️ Roadmap
 
-**Current stage: Beta** — the [Beta-Gate is formally reached](RELEASE.md) (17/17 Moblin parity ✅, Twitch chat ✅ with scope, ≥1 widget ✅); current release: `v0.5.51-beta` (2026-11-27) with F-Droid repo. The canonical feature roadmap is [PARITY.md](PARITY.md) with milestones M1–M4, the post-beta buckets and the per-row status. Release numbering and gates — including the reserved `v0.6.0-beta` streaming bucket — are documented in [RELEASE.md](RELEASE.md). M1 is complete and shipped in the `v0.5.12-beta` patch line: Slideshow Widget, Twitch OAuth browser flow (PKCE) and optional Twitch start ads; M2/M3 work is already partially shipped as patch betas (Speech-to-Text, OBS snapshot/audio controls, replays, color spaces/3D-LUTs, adaptive bitrate, Kick/YouTube chat readers). The next focus is production hardening and the remaining multi-platform/streaming work: SOOP, OAuth sending/moderation, SRTLA bonding and the streamer browser.
+**Current stage: Beta** — the [Beta-Gate is formally reached](RELEASE.md) (17/17 Moblin parity ✅, Twitch chat ✅ with scope, ≥1 widget ✅); current release: `v0.5.52-beta` (2026-12-27) with F-Droid repo. The canonical feature roadmap is [PARITY.md](PARITY.md) with milestones M1–M4, the post-beta buckets and the per-row status. Release numbering and gates — including the reserved `v0.6.0-beta` streaming bucket — are documented in [RELEASE.md](RELEASE.md). M1 is complete and shipped in the `v0.5.12-beta` patch line: Slideshow Widget, Twitch OAuth browser flow (PKCE) and optional Twitch start ads; M2/M3 work is already partially shipped as patch betas (Speech-to-Text, OBS snapshot/audio controls, replays, color spaces/3D-LUTs, adaptive bitrate, Kick/YouTube chat readers). The next focus is production hardening and the remaining multi-platform/streaming work: SOOP, OAuth sending/moderation, SRTLA bonding and the streamer browser.
 
 ### Offene Checklists
 
@@ -475,7 +475,7 @@ Bild läuft, aber Zuschauer hören nichts? Das sind die häufigsten Ursachen:
 
 **Symptom:** Obtainium meldet „Installierte Version ist 0.5.3-beta“, aber „Neueste Version ist v0.2.5“ (oder eine andere Version, die es in Vivid nie gab).
 
-**Ursache:** Vivid veröffentlicht ausschließlich unter `vX.Y.Z-alpha`/`-beta` (aktuell `v0.5.51-beta`), Nightly-Builds als Pre-Release. Eine „v0.2.5“ existiert weder als Release noch als Tag. Die Anzeige stammt dann aus einem **veralteten Cache** des Obtainium-Eintrags oder der Eintrag zeigt auf eine **falsche/alte Quelle**.
+**Ursache:** Vivid veröffentlicht ausschließlich unter `vX.Y.Z-alpha`/`-beta` (aktuell `v0.5.52-beta`), Nightly-Builds als Pre-Release. Eine „v0.2.5“ existiert weder als Release noch als Tag. Die Anzeige stammt dann aus einem **veralteten Cache** des Obtainium-Eintrags oder der Eintrag zeigt auf eine **falsche/alte Quelle**.
 
 **Lösung:**
 
@@ -513,7 +513,7 @@ Status: ✅ implemented · 🚧 in progress · 📋 planned
 
 > 📋 Full per-feature tracking (responsible module + open tasks) lives in [PARITY.md](PARITY.md).
 
-**Tracker totals (2026-12-26): 44 ✅ / 7 🚧 / 38 📋 — 89 applicable features (84 Moblin features + 5 Vivid extras) plus 1 n/a row (90 rows total). Current release: `v0.5.51-beta`.**
+**Tracker totals (2026-12-30): 44 ✅ / 7 🚧 / 38 📋 — 89 applicable features (84 Moblin features + 5 Vivid extras) plus 1 n/a row (90 rows total). Current release: `v0.5.52-beta`.**
 
 | Category | ✅ | 🚧 | 📋 | Total |
 |----------|----|----|----|-------|
