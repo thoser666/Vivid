@@ -57,9 +57,10 @@ Vivid is an open-source IRL streaming app. Security issues particularly relevant
 | **beforeSend Opt-out** | ✅ | `applySentryOptOut()` verwirft alle Events wenn Nutzer das Toggle in Settings ausschaltet; live gelesen pro Event |
 | **Session-Opt-out** | ✅ | `SentryOptOutTransportFactory` (`SentrySessionOptOut.kt`) verwirft Session-Envelopes bei deaktivierten Fehlerberichten live pro Envelope, bevor sie den SDK-Transport erreichen |
 | **FOSS-Build deaktiviert Sentry** | ✅ | `BuildConfig.FOSS_BUILD=true` → kein Sentry-Init, kein Tracking, kein Telemetry (F-Droid-Konformität) |
+| **Nur Release-Builds senden** | ✅ | `BuildConfig.DEBUG` und Safe-Mode initialisieren Sentry nicht; nur `standardRelease`/`playRelease` senden (Guard P6, `docs/sentry-issues.md` §5.30, Entscheid zu #595/#608) |
 | **Screenshot-Attach deaktiviert** | ✅ | `attachScreenshot=false` — keine Bildschirmfotos in Crash-Reports |
 | **Mapping-Check in CI** | ✅ | `check_sentry_optout_mapping.sh` beweist per R8-Mapping, dass die Opt-out-Logik im Release-Build enthalten ist (Pre-Push-Gate + Fastlane-CI) |
-| **Datenschutz-Guard in CI** | ✅ | `check_sentry_privacy.sh` pinnt die explizite DataCollection (alle Kategorien aus, keine `sendDefaultPii`-Zuweisung), keine Screenshots (`attach-screenshot=false`), Error-only-Replay-Raten (1.0/0.0) und den Session-Opt-out-Wrapper (Pre-Push-Gate + CI); Offline-Selbsttest `test_sentry_privacy.sh` (T1–T21) |
+| **Datenschutz-Guard in CI** | ✅ | `check_sentry_privacy.sh` pinnt die explizite DataCollection (alle Kategorien aus, keine `sendDefaultPii`-Zuweisung), keine Screenshots (`attach-screenshot=false`), Error-only-Replay-Raten (1.0/0.0), den Session-Opt-out-Wrapper und das Debug-Gate der Sentry-Init (Pre-Push-Gate + CI); Offline-Selbsttest `test_sentry_privacy.sh` (T1–T23) |
 
 ### Log-Redactor (In-App-Logs)
 
