@@ -77,6 +77,7 @@ class StreamingScreenPermissionContractTest {
         com.vivid.feature.streaming.PreflightSession.warningsAcknowledged = false
         engine = mockk(relaxed = true)
         every { engine.cameraModeStatus } returns MutableStateFlow(com.vivid.feature.streaming.CameraModeStatus())
+        every { engine.micAudioState } returns MutableStateFlow(com.vivid.core.data.MicAudioState())
         every { engine.streamingState } returns streamingState
         every { engine.streamStartedAtMs } returns MutableStateFlow<Long?>(null)
         every { engine.targetStates } returns targetStates
@@ -115,6 +116,8 @@ class StreamingScreenPermissionContractTest {
         every { viewModel.privacyEnabled } returns MutableStateFlow(false)
         every { viewModel.privacyZones } returns MutableStateFlow(emptyList())
         every { viewModel.fullFrameBlurEnabled } returns MutableStateFlow(false)
+        every { viewModel.audioChainState } returns MutableStateFlow(com.vivid.core.data.AudioChainState())
+        every { viewModel.audioChainState } returns MutableStateFlow(com.vivid.core.data.AudioChainState())
 
         twitchViewModel = mockk(relaxed = true)
         every { twitchViewModel.uiState } returns MutableStateFlow(TwitchChannelUiState())

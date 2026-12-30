@@ -11,6 +11,8 @@ import com.pedro.library.base.recording.RecordController
 import com.pedro.library.multiple.MultiStream
 import com.pedro.library.multiple.MultiType
 import com.pedro.library.view.GlStreamInterface
+import com.vivid.core.data.AudioChainDocument
+import com.vivid.core.data.MicAudioState
 import com.vivid.core.data.ResolvedEncoderConfig
 import com.vivid.core.data.VideoCodecPreference
 import com.vivid.feature.streaming.KeyframeIntervalController
@@ -202,6 +204,11 @@ class SceneEncoderSession internal constructor(
     }
 
     internal fun seekFileAudio(positionSeconds: Double) = audio.seekFileAudio(positionSeconds)
+
+    internal fun configureAudioChain(document: AudioChainDocument) = audio.configureAudioChain(document)
+
+    internal fun setMicAudioStateListener(listener: ((MicAudioState) -> Unit)?) =
+        audio.setAudioStateListener(listener)
 
     private fun syncAudio() {
         audio.select(if (isStreaming || recordingAudio == true) requestedAudio else SceneAudioRouterSource.disabled())

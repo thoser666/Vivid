@@ -9,11 +9,15 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
@@ -29,6 +33,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import com.vivid.core.data.AudioChainDocument
+import com.vivid.core.data.AudioChainPresetId
+import com.vivid.core.data.AudioChainState
+import com.vivid.core.data.MicAudioState
 import com.vivid.core.ui.LocalWindowWidthClass
 import com.vivid.feature.chat.twitch.TwitchChannelUiState
 import com.vivid.feature.chat.twitch.TwitchChannelViewModel
@@ -114,6 +122,7 @@ class StreamingScreenRobolectricTest {
         com.vivid.feature.streaming.PreflightSession.warningsAcknowledged = false
         engine = mockk(relaxed = true)
         every { engine.cameraModeStatus } returns MutableStateFlow(com.vivid.feature.streaming.CameraModeStatus())
+        every { engine.micAudioState } returns MutableStateFlow(com.vivid.core.data.MicAudioState())
         every { engine.streamingState } returns streamingState
         every { engine.streamStartedAtMs } returns MutableStateFlow<Long?>(null)
         every { engine.targetStates } returns targetStates
@@ -154,6 +163,7 @@ class StreamingScreenRobolectricTest {
         every { viewModel.privacyEnabled } returns MutableStateFlow(false)
         every { viewModel.privacyZones } returns MutableStateFlow(emptyList())
         every { viewModel.fullFrameBlurEnabled } returns MutableStateFlow(false)
+        every { viewModel.audioChainState } returns MutableStateFlow(com.vivid.core.data.AudioChainState())
 
         twitchViewModel = mockk(relaxed = true)
         every { twitchViewModel.uiState } returns MutableStateFlow(TwitchChannelUiState())
@@ -870,6 +880,41 @@ class StreamingScreenRobolectricTest {
         verify(exactly = 1) { navController.navigate(SETTINGS_ROUTE) }
         composeRule.onNodeWithTag(CONTROLS_BUTTON_TAG).performTouchInput { click() }
         composeRule.onNodeWithTag(CONTROLS_MENU_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun `mic mute toggle has switch semantics and a 48dp target and persists the change`() {
+        val micState = MutableStateFlow(MicAudioState(levelDbfs = -12f, gateOpen = true, bypassReason = null))
+        val chainState = MutableStateFlow(
+            AudioChainState(
+                AudioChainDocument(chainEnabled = true, presetId = AudioChainPresetId.QUIET_ROOM.key),
+            ),
+        )
+        every { engine.micAudioState } returns micState
+        every { viewModel.audioChainState } returns chainState
+        setContent()
+
+        composeRule.onNodeWithTag("mic_mute_toggle")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+            .assert(hasStateDescription("Microphone live"))
+            .performClick()
+        verify(exactly = 1) { viewModel.setMicMuted(true) }
+        composeRule.onNodeWithContentDescription("Microphone level -12 dB, Gate open").assertIsDisplayed()
+    }
+
+    @Test
+    fun `controls menu lists audio presets and forwards the selected preset`() {
+        val chainState = MutableStateFlow(AudioChainState(AudioChainDocument()))
+        every { viewModel.audioChainState } returns chainState
+        setContent()
+
+        composeRule.onNodeWithTag("open_controls").performClick()
+        composeRule.onNodeWithTag(CONTROLS_MENU_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag("audio_preset_menu").performClick()
+        composeRule.onNodeWithTag("audio_preset_QUIET_ROOM").performClick()
+        verify(exactly = 1) { viewModel.selectAudioPreset(AudioChainPresetId.QUIET_ROOM.key) }
     }
 
     @Test

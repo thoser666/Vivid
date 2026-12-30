@@ -256,4 +256,29 @@
     <string name="preview_zoom_picker">Zoom-Steuerung</string>
     <string name="preview_zoom_ratio">%1$s×</string>
     <string name="streaming_fps_pending">— FPS</string>
+
+    <!-- Mikrofon-Mute, Pegel und Audiokette (#483/#583) -->
+    <string name="streaming_mic_mute">Mikrofon stumm</string>
+    <string name="streaming_mic_unmute">Mikrofon einschalten</string>
+    <string name="streaming_mic_muted">Mikrofon stumm</string>
+    <string name="streaming_mic_live">Mikrofon aktiv</string>
+    <string name="streaming_mic_gate_open">Gate offen</string>
+    <string name="streaming_mic_gate_closed">Gate geschlossen</string>
+    <string name="streaming_mic_gate_off">Gate aus</string>
+    <string name="streaming_mic_level_value">%1$d dB</string>
+    <string name="streaming_mic_meter_desc">Mikrofonpegel %1$d dB, %2$s</string>
+    <string name="streaming_mic_bypass_chain_disabled">Audiokette aus</string>
+    <string name="streaming_mic_bypass_non_mic">Datei-Audio</string>
+    <string name="streaming_mic_bypass_unsupported_schema">Neuere Konfiguration — Audiokette aus</string>
+    <string name="streaming_mic_bypass_error">Verarbeitungsfehler — Bypass</string>
+    <string name="streaming_mic_bypass_legacy">Legacy-Pfad — Audiokette nicht verfügbar</string>
+    <string name="streaming_audio_presets">Audio-Preset</string>
+    <string name="streaming_audio_preset_current">Audio-Preset: %1$s</string>
+    <string name="streaming_audio_preset_close">Schließen</string>
+    <string name="streaming_audio_preset_off">Aus</string>
+    <string name="streaming_audio_preset_quiet_room">Ruhiger Raum</string>
+    <string name="streaming_audio_preset_outdoors_wind">Draußen / Wind</string>
+    <string name="streaming_audio_preset_loud_crowd">Laute Menge</string>
+    <string name="streaming_audio_preset_custom">Benutzerdefiniert</string>
+    <string name="streaming_audio_preset_selected">Ausgewählt</string>
 </resources>

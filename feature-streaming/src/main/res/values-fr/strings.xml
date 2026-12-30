@@ -257,4 +257,29 @@
     <string name="preview_zoom_picker">Commandes de zoom</string>
     <string name="preview_zoom_ratio">%1$s×</string>
     <string name="streaming_fps_pending">— FPS</string>
+
+    <!-- Coupure micro, niveau et chaîne audio (#483/#583) -->
+    <string name="streaming_mic_mute">Couper le micro</string>
+    <string name="streaming_mic_unmute">Réactiver le micro</string>
+    <string name="streaming_mic_muted">Micro coupé</string>
+    <string name="streaming_mic_live">Micro actif</string>
+    <string name="streaming_mic_gate_open">Gate ouvert</string>
+    <string name="streaming_mic_gate_closed">Gate fermé</string>
+    <string name="streaming_mic_gate_off">Gate désactivé</string>
+    <string name="streaming_mic_level_value">%1$d dB</string>
+    <string name="streaming_mic_meter_desc">Niveau du micro %1$d dB, %2$s</string>
+    <string name="streaming_mic_bypass_chain_disabled">Chaîne audio désactivée</string>
+    <string name="streaming_mic_bypass_non_mic">Audio de fichier</string>
+    <string name="streaming_mic_bypass_unsupported_schema">Configuration plus récente — chaîne audio désactivée</string>
+    <string name="streaming_mic_bypass_error">Erreur de traitement — bypass</string>
+    <string name="streaming_mic_bypass_legacy">Ancien chemin — chaîne audio indisponible</string>
+    <string name="streaming_audio_presets">Préréglage audio</string>
+    <string name="streaming_audio_preset_current">Préréglage audio : %1$s</string>
+    <string name="streaming_audio_preset_close">Fermer</string>
+    <string name="streaming_audio_preset_off">Désactivé</string>
+    <string name="streaming_audio_preset_quiet_room">Pièce calme</string>
+    <string name="streaming_audio_preset_outdoors_wind">Extérieur / vent</string>
+    <string name="streaming_audio_preset_loud_crowd">Foule bruyante</string>
+    <string name="streaming_audio_preset_custom">Personnalisé</string>
+    <string name="streaming_audio_preset_selected">Sélectionné</string>
 </resources>

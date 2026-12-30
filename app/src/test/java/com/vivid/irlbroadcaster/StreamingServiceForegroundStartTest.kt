@@ -5,6 +5,7 @@ import android.app.Notification
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import com.vivid.R
+import com.vivid.core.data.MicAudioState
 import com.vivid.feature.chat.bot.ChatBotController
 import com.vivid.feature.streaming.ReplayState
 import com.vivid.feature.streaming.StreamingEngine
@@ -69,6 +70,7 @@ class StreamingServiceForegroundStartTest {
         every { streamingEngine.activeSourceKind } returns activeSourceKind
         every { streamingEngine.sceneProjectionActive } returns sceneProjection
         every { streamingEngine.replayState } returns replayState
+        every { streamingEngine.micAudioState } returns MutableStateFlow(MicAudioState())
         chatBotController = mockk(relaxed = true)
 
         service = Robolectric.buildService(StreamingService::class.java).get()

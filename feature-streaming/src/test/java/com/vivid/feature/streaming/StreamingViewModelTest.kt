@@ -1,6 +1,11 @@
 package com.vivid.feature.streaming
 
 import com.vivid.core.data.AppSettings
+import com.vivid.core.data.AudioChainDocument
+import com.vivid.core.data.AudioChainIssue
+import com.vivid.core.data.AudioChainRepository
+import com.vivid.core.data.AudioChainState
+import com.vivid.core.data.MicBypassReason
 import com.vivid.core.data.PrivacyZone
 import com.vivid.core.data.SceneRepository
 import com.vivid.core.data.SceneVideoSource
@@ -86,10 +91,14 @@ class StreamingViewModelTest {
         coEvery { setFullFrameBlurEnabled(any()) } just Runs
         coEvery { setEnvironmentBlurEnabled(any()) } just Runs
     }
+    private val audioChainRepository = mockk<AudioChainRepository>(relaxed = true) {
+        every { state } returns MutableStateFlow(AudioChainState())
+    }
 
     private fun viewModel(
         repository: SettingsRepository = repositoryWith(AppSettings()),
-    ) = StreamingViewModel(engine, repository, launcher, sceneRepository, sceneController, autoSceneSwitcher, zoneRepository, StreamStartCoordinator(repository, engine, launcher, com.vivid.core.data.AndroidEncoderCapabilities()))
+        audioChainRepository: AudioChainRepository = this.audioChainRepository,
+    ) = StreamingViewModel(engine, repository, launcher, sceneRepository, sceneController, autoSceneSwitcher, zoneRepository, StreamStartCoordinator(repository, engine, launcher, com.vivid.core.data.AndroidEncoderCapabilities()), audioChainRepository)
 
     private fun prepareEditor() {
         every { engine.sceneComposition } returns MutableStateFlow(null)
@@ -105,24 +114,39 @@ class StreamingViewModelTest {
         val vm = viewModel()
         every { engine.isSceneEmpty() } returns true
         vm.openSceneEditor(StreamScene(SCENE_DRAFT_ID, SCENE_DRAFT_NAME))
-        vm.editScene { rename(SCENE_CHANGED_NAME); duplicateSelected() }
+        vm.editScene {
+            rename(SCENE_CHANGED_NAME)
+            duplicateSelected()
+        }
         assertEquals(2, vm.sceneEditor.value!!.composition.layers.size)
         assertEquals(720, vm.sceneEditor.value!!.composition.canvasWidth)
         coVerify(exactly = 0) { sceneRepository.saveScene(any()) }
         vm.cancelSceneEditor()
         assertNull(vm.sceneEditor.value)
-        verify { engine.setSceneComposition(null, animate = false); engine.selectLens("rear") }
-        io.mockk.verifyOrder { engine.setSceneEmpty(false); engine.setSceneEmpty(true) }
-        verify { autoSceneSwitcher.setEnabled(false); autoSceneSwitcher.setEnabled(true) }
+        verify {
+            engine.setSceneComposition(null, animate = false)
+            engine.selectLens("rear")
+        }
+        io.mockk.verifyOrder {
+            engine.setSceneEmpty(false)
+            engine.setSceneEmpty(true)
+        }
+        verify {
+            autoSceneSwitcher.setEnabled(false)
+            autoSceneSwitcher.setEnabled(true)
+        }
     }
 
     @Test
     fun `editor reuses live source identities and canvas rather than migrating the saved legacy scene again`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         prepareEditor()
-        val graph = com.vivid.core.data.SceneComposition(canvasWidth = 1920, canvasHeight = 1080,
+        val graph = com.vivid.core.data.SceneComposition(
+            canvasWidth = 1920,
+            canvasHeight = 1080,
             sources = listOf(com.vivid.core.data.SceneSource("consented-screen", com.vivid.core.data.SceneSourceType.SCREEN_CAPTURE)),
-            layers = listOf(com.vivid.core.data.SceneLayer("screen-layer", "consented-screen")))
+            layers = listOf(com.vivid.core.data.SceneLayer("screen-layer", "consented-screen")),
+        )
         every { engine.sceneComposition } returns MutableStateFlow(graph)
         val vm = viewModel()
         vm.openSceneEditor(StreamScene(SCENE_DRAFT_ID, SCENE_DRAFT_NAME))
@@ -137,7 +161,10 @@ class StreamingViewModelTest {
         prepareEditor()
         val vm = viewModel()
         vm.openSceneEditor(StreamScene(SCENE_DRAFT_ID, SCENE_DRAFT_NAME, streamKey = "keep"))
-        vm.editScene { rename(SCENE_CHANGED_NAME); duplicateSelected() }
+        vm.editScene {
+            rename(SCENE_CHANGED_NAME)
+            duplicateSelected()
+        }
         val draft = vm.sceneEditor.value!!.scene
         vm.saveSceneEditor()
         vm.editScene { rename("Ignored") }
@@ -612,10 +639,14 @@ class StreamingViewModelTest {
         every { sceneRepository.libraryInitializedFlow } returns MutableStateFlow(initialized)
         every { engine.activeSourceKind } returns MutableStateFlow(VideoSourceKind.CAMERA)
         every { engine.activeReplayFile } returns null
-        val active = StreamScene("active", "Active", widgets = listOf(
-            com.vivid.core.data.SceneWidget("score", x = 30f, y = 40f),
-            com.vivid.core.data.SceneWidget("hidden", enabled = false),
-        ))
+        val active = StreamScene(
+            "active",
+            "Active",
+            widgets = listOf(
+                com.vivid.core.data.SceneWidget("score", x = 30f, y = 40f),
+                com.vivid.core.data.SceneWidget("hidden", enabled = false),
+            ),
+        )
         scenesState.value = listOf(active)
         activeSceneState.value = active.id
         val viewModel = viewModel(repositoryWith(AppSettings(widgetEnabled = true, widgetTemplate = "1:0")))
@@ -623,9 +654,13 @@ class StreamingViewModelTest {
         viewModel.saveScene("  New scene  ")
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { sceneRepository.saveScene(match {
-            it.id != active.id && it.name == "New scene" && it.widgets == emptyList<com.vivid.core.data.SceneWidget>()
-        }) }
+        coVerify(exactly = 1) {
+            sceneRepository.saveScene(
+                match {
+                    it.id != active.id && it.name == "New scene" && it.widgets == emptyList<com.vivid.core.data.SceneWidget>()
+                },
+            )
+        }
         assertEquals(listOf(active), scenesState.value)
         assertEquals(active.id, activeSceneState.value)
     }
@@ -763,6 +798,7 @@ class StreamingViewModelTest {
             autoSceneSwitcher,
             zoneRepositoryWithZones,
             StreamStartCoordinator(repositoryWith(AppSettings()), engine, launcher, com.vivid.core.data.AndroidEncoderCapabilities()),
+            audioChainRepository,
         )
         advanceUntilIdle()
 
@@ -819,6 +855,7 @@ class StreamingViewModelTest {
             autoSceneSwitcher,
             zoneRepositoryWithFullFrame,
             StreamStartCoordinator(repositoryWith(AppSettings()), engine, launcher, com.vivid.core.data.AndroidEncoderCapabilities()),
+            audioChainRepository,
         )
         advanceUntilIdle()
 
@@ -863,12 +900,63 @@ class StreamingViewModelTest {
             autoSceneSwitcher,
             zoneRepositoryWithEnvironment,
             StreamStartCoordinator(repositoryWith(AppSettings()), engine, launcher, com.vivid.core.data.AndroidEncoderCapabilities()),
+            audioChainRepository,
         )
         advanceUntilIdle()
 
         // Die Engine erzeugt die Maske beim Einschalten selbst; der Aufruf
         // darf nicht am noch ausgeschalteten Master-Toggle scheitern.
         verify(exactly = 1) { engine.setEnvironmentBlur(true) }
+    }
+
+    @Test
+    fun `init applies the persisted audio chain to the engine`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val document = AudioChainDocument(
+            chainEnabled = true,
+            muted = true,
+            presetId = com.vivid.core.data.AudioChainPresetId.QUIET_ROOM.key,
+        )
+        val audioRepository = mockk<AudioChainRepository>(relaxed = true) {
+            every { state } returns MutableStateFlow(AudioChainState(document))
+        }
+        viewModel(audioChainRepository = audioRepository)
+        advanceUntilIdle()
+
+        verify(exactly = 1) { engine.configureAudioChain(document, null) }
+    }
+
+    @Test
+    fun `future audio schema disables the chain with a visible diagnostic reason`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val state = AudioChainState(
+            document = AudioChainDocument(),
+            writable = false,
+            issue = AudioChainIssue.FUTURE_SCHEMA,
+        )
+        val audioRepository = mockk<AudioChainRepository>(relaxed = true) {
+            every { this@mockk.state } returns MutableStateFlow(state)
+        }
+        viewModel(audioChainRepository = audioRepository)
+        advanceUntilIdle()
+
+        verify(exactly = 1) {
+            engine.configureAudioChain(state.document, MicBypassReason.UNSUPPORTED_SCHEMA)
+        }
+    }
+
+    @Test
+    fun `mic mute and preset selection persist through the audio repository`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val viewModel = viewModel()
+        viewModel.setMicMuted(true)
+        viewModel.selectAudioPreset(com.vivid.core.data.AudioChainPresetId.LOUD_CROWD.key)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { audioChainRepository.setMuted(true) }
+        coVerify(exactly = 1) {
+            audioChainRepository.selectPreset(com.vivid.core.data.AudioChainPresetId.LOUD_CROWD.key)
+        }
     }
 }
 

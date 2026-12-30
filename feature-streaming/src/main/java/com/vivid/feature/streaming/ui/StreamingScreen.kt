@@ -16,6 +16,7 @@ import android.view.ViewTreeObserver
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,12 +41,15 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.WarningAmber
@@ -63,7 +67,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -83,6 +90,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.vivid.core.data.AppSettings
+import com.vivid.core.data.AudioChainPresetId
+import com.vivid.core.data.AudioChainState
+import com.vivid.core.data.MicAudioState
+import com.vivid.core.data.MicBypassReason
 import com.vivid.core.data.SceneVideoSource
 import com.vivid.core.data.StreamScene
 import com.vivid.core.data.UiMode
@@ -115,6 +126,7 @@ import com.vivid.feature.streaming.preflightPrompt
 import com.vivid.feature.streaming.source.VideoSourceKind
 import com.vivid.feature.streaming.ui.scene.SceneEditorScreen
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Screen-Geometrie dieser Seite — bewusst kein Design-Token (siehe
@@ -167,6 +179,8 @@ fun StreamingScreen(
     val cameraModeStatus by streamingEngine.cameraModeStatus.collectAsStateWithLifecycle()
     val bitrateDiagnostics by streamingEngine.bitrateDiagnostics.collectAsStateWithLifecycle()
     val activeSourceKind by streamingEngine.activeSourceKind.collectAsStateWithLifecycle()
+    val audioChainState by viewModel.audioChainState.collectAsStateWithLifecycle(AudioChainState())
+    val micAudioState by streamingEngine.micAudioState.collectAsStateWithLifecycle(MicAudioState())
     val appSettings by viewModel.appSettings.collectAsStateWithLifecycle(AppSettings())
     val scenes by viewModel.scenes.collectAsStateWithLifecycle(emptyList())
     val activeSceneId by viewModel.activeSceneId.collectAsStateWithLifecycle(null)
@@ -339,6 +353,10 @@ fun StreamingScreen(
                     onControlsExpandedChange = { controlsExpanded = it },
                     onScreenCapture = requestScreenCapture,
                     onVideoPicker = { requestVideoPicker() },
+                    audioChainState = audioChainState,
+                    micAudioState = micAudioState,
+                    onToggleMicMute = viewModel::setMicMuted,
+                    onSelectAudioPreset = viewModel::selectAudioPreset,
                     panelContent = preflightOverlay,
                 )
                 UiMode.STUDIO -> StudioModeContent(
@@ -362,6 +380,10 @@ fun StreamingScreen(
                     onScreenCapture = requestScreenCapture,
                     onVideoPicker = { requestVideoPicker() },
                     onEditScene = { scenes.firstOrNull { it.id == activeSceneId }?.let(viewModel::openSceneEditor) },
+                    audioChainState = audioChainState,
+                    micAudioState = micAudioState,
+                    onToggleMicMute = viewModel::setMicMuted,
+                    onSelectAudioPreset = viewModel::selectAudioPreset,
                     panelContent = preflightOverlay,
                 )
             }
@@ -453,6 +475,10 @@ private fun EasyModeContent(
     onControlsExpandedChange: (Boolean) -> Unit,
     onScreenCapture: () -> Unit,
     onVideoPicker: () -> Unit,
+    audioChainState: AudioChainState,
+    micAudioState: MicAudioState,
+    onToggleMicMute: (Boolean) -> Unit,
+    onSelectAudioPreset: (String) -> Unit,
     panelContent: @Composable BoxScope.() -> Unit = {},
 ) {
     PreviewOverlayFrame(
@@ -461,6 +487,12 @@ private fun EasyModeContent(
         onSettings = onSettings,
         panelContent = panelContent,
         bottomContent = {
+            MicAudioControls(
+                state = micAudioState,
+                document = audioChainState.document,
+                onMutedChange = onToggleMicMute,
+                modifier = Modifier.fillMaxWidth(),
+            )
             StreamStartButton(streamingState, onStop = onStop, onStart = onStart)
         },
         topContent = { topButtonMaxWidth ->
@@ -475,6 +507,8 @@ private fun EasyModeContent(
                 onScreenCapture = onScreenCapture,
                 onVideoPicker = onVideoPicker,
                 onEditScene = {},
+                audioChainState = audioChainState,
+                onSelectAudioPreset = onSelectAudioPreset,
             )
         },
     )
@@ -502,6 +536,10 @@ private fun StudioModeContent(
     onScreenCapture: () -> Unit,
     onVideoPicker: () -> Unit,
     onEditScene: () -> Unit,
+    audioChainState: AudioChainState,
+    micAudioState: MicAudioState,
+    onToggleMicMute: (Boolean) -> Unit,
+    onSelectAudioPreset: (String) -> Unit,
     panelContent: @Composable BoxScope.() -> Unit = {},
 ) {
     PreviewOverlayFrame(
@@ -520,6 +558,12 @@ private fun StudioModeContent(
                 showZoom = appSettings.localOverlays.showZoom,
                 showScenes = appSettings.localOverlays.showScenes,
                 modifier = Modifier.align(Alignment.End).widthIn(max = ControlPanelMaxWidth),
+            )
+            MicAudioControls(
+                state = micAudioState,
+                document = audioChainState.document,
+                onMutedChange = onToggleMicMute,
+                modifier = Modifier.fillMaxWidth(),
             )
             StreamStartButton(streamingState, onStop = onStop, onStart = onStart)
         },
@@ -560,6 +604,8 @@ private fun StudioModeContent(
                 onScreenCapture = onScreenCapture,
                 onVideoPicker = onVideoPicker,
                 onEditScene = onEditScene,
+                audioChainState = audioChainState,
+                onSelectAudioPreset = onSelectAudioPreset,
             )
         },
     )
@@ -632,7 +678,10 @@ private fun BoxScope.StreamingControlsMenu(
     onScreenCapture: () -> Unit,
     onVideoPicker: () -> Unit,
     onEditScene: () -> Unit,
+    audioChainState: AudioChainState,
+    onSelectAudioPreset: (String) -> Unit,
 ) {
+    var presetDialogOpen by remember { mutableStateOf(false) }
     fun dismissControls() { onControlsExpandedChange(false) }
     Box(
         modifier = Modifier.align(Alignment.TopStart).padding(top = VividSpacing.x3, start = VividSpacing.x4),
@@ -655,6 +704,10 @@ private fun BoxScope.StreamingControlsMenu(
         ) {
             MenuSystemBarsEffect()
             SourceSelectionItems(streamingEngine, ::dismissControls, onScreenCapture, onVideoPicker)
+            AudioPresetMenuItem(audioChainState) {
+                dismissControls()
+                presetDialogOpen = true
+            }
             if (studioMode) {
                 HorizontalDivider()
                 DropdownMenuItem(
@@ -674,6 +727,201 @@ private fun BoxScope.StreamingControlsMenu(
                 ::dismissControls,
                 includeReplayLibrary = studioMode,
             )
+        }
+        if (presetDialogOpen) {
+            AudioPresetDialog(
+                state = audioChainState,
+                onDismiss = { presetDialogOpen = false },
+                onSelect = { key ->
+                    presetDialogOpen = false
+                    onSelectAudioPreset(key)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AudioPresetMenuItem(state: AudioChainState, onClick: () -> Unit) {
+    val document = state.document
+    val label = when (val preset = AudioChainPresetId.fromKey(document.presetId)) {
+        null -> document.userPresets.firstOrNull { "user:${it.id}" == document.presetId || it.id == document.presetId }?.name
+            ?: stringResource(R.string.streaming_audio_preset_custom)
+        else -> stringResource(audioPresetLabelRes(preset))
+    }
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.streaming_audio_preset_current, label)) },
+        onClick = onClick,
+        modifier = Modifier.testTag("audio_preset_menu"),
+    )
+}
+
+@Composable
+private fun AudioPresetDialog(state: AudioChainState, onDismiss: () -> Unit, onSelect: (String) -> Unit) {
+    val document = state.document
+    val selectedDescription = stringResource(R.string.streaming_audio_preset_selected)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.streaming_audio_presets)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(VividSpacing.x1),
+            ) {
+                AudioChainPresetId.entries.forEach { preset ->
+                    val selected = document.presetId == preset.key
+                    TextButton(
+                        onClick = { onSelect(preset.key) },
+                        enabled = state.writable,
+                        modifier = Modifier.fillMaxWidth().testTag("audio_preset_${preset.key}"),
+                    ) {
+                        if (selected) {
+                            Icon(Icons.Filled.Check, contentDescription = selectedDescription)
+                            Spacer(Modifier.width(VividSpacing.x1))
+                        }
+                        Text(stringResource(audioPresetLabelRes(preset)))
+                    }
+                }
+                document.userPresets.forEach { userPreset ->
+                    val key = "user:${userPreset.id}"
+                    val selected = document.presetId == key
+                    TextButton(
+                        onClick = { onSelect(key) },
+                        enabled = state.writable,
+                        modifier = Modifier.fillMaxWidth().testTag("audio_preset_${userPreset.id}"),
+                    ) {
+                        if (selected) {
+                            Icon(Icons.Filled.Check, contentDescription = selectedDescription)
+                            Spacer(Modifier.width(VividSpacing.x1))
+                        }
+                        Text(userPreset.name)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.streaming_audio_preset_close))
+            }
+        },
+    )
+}
+
+@StringRes
+private fun audioPresetLabelRes(preset: AudioChainPresetId): Int = when (preset) {
+    AudioChainPresetId.OFF -> R.string.streaming_audio_preset_off
+    AudioChainPresetId.QUIET_ROOM -> R.string.streaming_audio_preset_quiet_room
+    AudioChainPresetId.OUTDOORS_WIND -> R.string.streaming_audio_preset_outdoors_wind
+    AudioChainPresetId.LOUD_CROWD -> R.string.streaming_audio_preset_loud_crowd
+    AudioChainPresetId.CUSTOM -> R.string.streaming_audio_preset_custom
+}
+
+@StringRes
+private fun bypassLabelRes(reason: MicBypassReason): Int = when (reason) {
+    MicBypassReason.CHAIN_DISABLED -> R.string.streaming_mic_bypass_chain_disabled
+    MicBypassReason.NON_MIC_INPUT -> R.string.streaming_mic_bypass_non_mic
+    MicBypassReason.UNSUPPORTED_SCHEMA -> R.string.streaming_mic_bypass_unsupported_schema
+    MicBypassReason.PROCESSING_ERROR -> R.string.streaming_mic_bypass_error
+    MicBypassReason.LEGACY_PATH -> R.string.streaming_mic_bypass_legacy
+}
+
+@Composable
+private fun MicAudioControls(
+    state: MicAudioState,
+    document: com.vivid.core.data.AudioChainDocument,
+    onMutedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bypassReason = state.bypassReason
+    val status = when {
+        state.muted -> stringResource(R.string.streaming_mic_muted)
+        bypassReason != null -> stringResource(bypassLabelRes(bypassReason))
+        !document.parameters.gate.enabled -> stringResource(R.string.streaming_mic_gate_off)
+        state.gateOpen -> stringResource(R.string.streaming_mic_gate_open)
+        else -> stringResource(R.string.streaming_mic_gate_closed)
+    }
+    val level = state.levelDbfs.roundToInt().coerceIn(-120, 0)
+    val meterFraction = ((state.levelDbfs + 60f) / 60f).coerceIn(0f, 1f)
+    val meterDescription = stringResource(R.string.streaming_mic_meter_desc, level, status)
+    val mutedState = stringResource(R.string.streaming_mic_muted)
+    val liveState = stringResource(R.string.streaming_mic_live)
+    val muteDescription = stringResource(R.string.streaming_mic_mute)
+    val unmuteDescription = stringResource(R.string.streaming_mic_unmute)
+    Surface(
+        modifier = modifier.testTag("mic_audio_controls"),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = VividSpacing.x2, vertical = VividSpacing.x1),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
+        ) {
+            Box(modifier = Modifier.size(VividSizes.touchTargetMin), contentAlignment = Alignment.Center) {
+                IconToggleButton(
+                    checked = state.muted,
+                    onCheckedChange = onMutedChange,
+                    modifier = Modifier
+                        .size(VividSizes.touchTargetMin)
+                        .testTag("mic_mute_toggle")
+                        .semantics {
+                            role = Role.Switch
+                            stateDescription = if (state.muted) mutedState else liveState
+                        },
+                ) {
+                    Icon(
+                        imageVector = if (state.muted) Icons.Filled.MicOff else Icons.Filled.Mic,
+                        contentDescription = if (state.muted) unmuteDescription else muteDescription,
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(8.dp)
+                            .background(
+                                MaterialTheme.colorScheme.surfaceVariant,
+                                MaterialTheme.shapes.small,
+                            )
+                            .testTag("mic_level_meter")
+                            .semantics {
+                                contentDescription = meterDescription
+                                progressBarRangeInfo = ProgressBarRangeInfo(meterFraction, 0f..1f)
+                            },
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(meterFraction)
+                                .height(8.dp)
+                                .background(
+                                    if (state.muted) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    MaterialTheme.shapes.small,
+                                ),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.streaming_mic_level_value, level),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

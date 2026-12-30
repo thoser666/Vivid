@@ -94,4 +94,5 @@
     <!-- Pomodoro-Timer (ui/pomodoro/PomodoroScreen.kt) -->
     <string name="notif_scene_capture_title">Szenenaufnahme aktiv</string>
     <string name="notif_scene_capture_text">Bildschirmaufnahme für die Szenenvorschau</string>
+    <string name="notif_mic_muted">Mikrofon stumm</string>
 </resources>

@@ -5,6 +5,7 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.util.Log
+import com.vivid.core.data.MicAudioState
 import com.vivid.feature.chat.bot.ChatBotController
 import com.vivid.feature.streaming.StreamingEngine
 import com.vivid.feature.streaming.StreamingState
@@ -56,6 +57,7 @@ class StreamingServiceOnStartCommandTest {
         every { streamingEngine.activeSourceKind } returns MutableStateFlow(VideoSourceKind.CAMERA)
         every { streamingEngine.streamingState } returns streamingState
         every { streamingEngine.sceneProjectionActive } returns sceneProjection
+        every { streamingEngine.micAudioState } returns MutableStateFlow(MicAudioState())
         chatBotController = mockk(relaxed = true)
 
         // Bewusst ohne create(): @AndroidEntryPoint injiziert dort den echten

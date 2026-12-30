@@ -256,4 +256,29 @@
     <string name="preview_zoom_picker">Zoom controls</string>
     <string name="preview_zoom_ratio">%1$s×</string>
     <string name="streaming_fps_pending">— FPS</string>
+
+    <!-- Microphone mute, level and audio chain (#483/#583) -->
+    <string name="streaming_mic_mute">Mute microphone</string>
+    <string name="streaming_mic_unmute">Unmute microphone</string>
+    <string name="streaming_mic_muted">Microphone muted</string>
+    <string name="streaming_mic_live">Microphone live</string>
+    <string name="streaming_mic_gate_open">Gate open</string>
+    <string name="streaming_mic_gate_closed">Gate closed</string>
+    <string name="streaming_mic_gate_off">Gate off</string>
+    <string name="streaming_mic_level_value">%1$d dB</string>
+    <string name="streaming_mic_meter_desc">Microphone level %1$d dB, %2$s</string>
+    <string name="streaming_mic_bypass_chain_disabled">Audio chain off</string>
+    <string name="streaming_mic_bypass_non_mic">File audio</string>
+    <string name="streaming_mic_bypass_unsupported_schema">Newer configuration — audio chain off</string>
+    <string name="streaming_mic_bypass_error">Processing error — bypass</string>
+    <string name="streaming_mic_bypass_legacy">Legacy path — audio chain unavailable</string>
+    <string name="streaming_audio_presets">Audio preset</string>
+    <string name="streaming_audio_preset_current">Audio preset: %1$s</string>
+    <string name="streaming_audio_preset_close">Close</string>
+    <string name="streaming_audio_preset_off">Off</string>
+    <string name="streaming_audio_preset_quiet_room">Quiet room</string>
+    <string name="streaming_audio_preset_outdoors_wind">Outdoors / wind</string>
+    <string name="streaming_audio_preset_loud_crowd">Loud crowd</string>
+    <string name="streaming_audio_preset_custom">Custom</string>
+    <string name="streaming_audio_preset_selected">Selected</string>
 </resources>
