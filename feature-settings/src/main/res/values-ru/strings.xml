@@ -502,7 +502,7 @@
     <string name="audio_preset_name_label">Название своего пресета</string>
     <string name="audio_preset_save">Сохранить текущие значения</string>
     <string name="audio_preset_delete">Удалить %1$s</string>
-    <string name="audio_preset_limit">Не более %1$d своих пресетов.</string>
+    <string name="audio_preset_limit">Пользовательские пресеты: максимум %1$d</string>
     <string name="audio_gate_title">Шумовой гейт</string>
     <string name="audio_gate_enabled">Включить гейт</string>
     <string name="audio_gate_threshold">Порог</string>

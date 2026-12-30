@@ -501,7 +501,7 @@
     <string name="audio_preset_name_label">Name des eigenen Presets</string>
     <string name="audio_preset_save">Aktuelle Werte speichern</string>
     <string name="audio_preset_delete">%1$s löschen</string>
-    <string name="audio_preset_limit">Maximal %1$d eigene Presets.</string>
+    <string name="audio_preset_limit">Eigene Presets: maximal %1$d</string>
     <string name="audio_gate_title">Noise Gate</string>
     <string name="audio_gate_enabled">Gate aktivieren</string>
     <string name="audio_gate_threshold">Schwelle</string>

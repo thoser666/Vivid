@@ -500,7 +500,7 @@
     <string name="audio_preset_name_label">Custom preset name</string>
     <string name="audio_preset_save">Save current values</string>
     <string name="audio_preset_delete">Delete %1$s</string>
-    <string name="audio_preset_limit">Up to %1$d custom presets.</string>
+    <string name="audio_preset_limit">Custom presets: maximum %1$d</string>
     <string name="audio_gate_title">Noise gate</string>
     <string name="audio_gate_enabled">Enable gate</string>
     <string name="audio_gate_threshold">Threshold</string>

@@ -501,7 +501,7 @@
     <string name="audio_preset_name_label">Nom du préréglage personnalisé</string>
     <string name="audio_preset_save">Enregistrer les valeurs actuelles</string>
     <string name="audio_preset_delete">Supprimer %1$s</string>
-    <string name="audio_preset_limit">Jusqu’à %1$d préréglages personnalisés.</string>
+    <string name="audio_preset_limit">Préréglages personnalisés : maximum %1$d</string>
     <string name="audio_gate_title">Noise gate</string>
     <string name="audio_gate_enabled">Activer le gate</string>
     <string name="audio_gate_threshold">Seuil</string>
