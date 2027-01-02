@@ -285,4 +285,11 @@
     <string name="streaming_audio_preset_loud_crowd">Шумная толпа</string>
     <string name="streaming_audio_preset_custom">Пользовательский</string>
     <string name="streaming_audio_preset_selected">Выбрано</string>
+    <string name="streaming_audio_bus_preset_unavailable">Пресет шины не найден — текущий микс сохранён.</string>
+    <string name="streaming_audio_buses_title">Уровни шин</string>
+    <string name="streaming_audio_bus_mic">Микрофон</string>
+    <string name="streaming_audio_bus_media">Медиа</string>
+    <string name="streaming_audio_bus_cues">Сигналы</string>
+    <string name="streaming_audio_bus_line">%1$s: %2$d dBFS%3$s</string>
+    <string name="streaming_audio_bus_limiter_suffix"> · лимитер активен</string>
 </resources>

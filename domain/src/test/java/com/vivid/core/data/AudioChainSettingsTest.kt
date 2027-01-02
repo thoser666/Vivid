@@ -10,12 +10,14 @@ class AudioChainSettingsTest {
     @Test
     fun `defaults disable the chain and preserve quiet room parameters`() {
         val document = AudioChainDocument()
-        assertEquals(2, document.schemaVersion)
+        assertEquals(3, document.schemaVersion)
         assertEquals(0, document.syncOffsetMs)
         assertFalse(document.chainEnabled)
         assertFalse(document.muted)
         assertEquals(AudioChainPresetId.OFF.key, document.presetId)
         assertEquals(AudioChainParameters(), document.parameters.normalized())
+        assertEquals(AudioBusMix(), document.busMix)
+        assertEquals(AudioBusPresetId.BALANCED.key, document.busPresetId)
     }
 
     @Test

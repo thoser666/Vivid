@@ -2,6 +2,8 @@ package com.vivid.feature.streaming.compositor.audio
 
 import com.pedro.encoder.Frame
 import com.vivid.core.data.AgcSettings
+import com.vivid.core.data.AudioBusMix
+import com.vivid.core.data.AudioBusStrip
 import com.vivid.core.data.AudioChainDocument
 import com.vivid.core.data.AudioChainParameters
 import com.vivid.core.data.AudioChainPresetId
@@ -22,6 +24,10 @@ class MicrophoneAudioProcessorTest {
     private val quietAgc = AgcSettings(enabled = false)
     private val quietLimiter = LimiterSettings(enabled = false)
     private val allOff = AudioChainParameters(gate = quietGate, agc = quietAgc, limiter = quietLimiter)
+
+    private fun withMicMute(document: AudioChainDocument, muted: Boolean): AudioChainDocument = document.copy(
+        busMix = AudioBusMix(microphone = AudioBusStrip(muted = muted)),
+    )
 
     private fun pcm(left: Int, right: Int = left): ByteArray =
         byteArrayOf(
@@ -86,7 +92,13 @@ class MicrophoneAudioProcessorTest {
     @Test
     fun `mute emits zero pcm with the same size and timestamp and does not tear down`() {
         val processor = MicrophoneAudioProcessor()
-        processor.configure(AudioChainDocument(chainEnabled = true, presetId = "QUIET_ROOM", muted = true))
+        processor.configure(
+            AudioChainDocument(
+                chainEnabled = true,
+                presetId = "QUIET_ROOM",
+                busMix = AudioBusMix(microphone = AudioBusStrip(muted = true)),
+            ),
+        )
         val input = frame(18_000, -18_000, timestamp = 987_654L, repeat = 5)
         val output = processor.process(input)
         assertNotSame(input, output)
@@ -120,9 +132,9 @@ class MicrophoneAudioProcessorTest {
         // Drive AGC down with a loud signal first.
         repeat(20) { processor.process(frame(32_000, timestamp = it.toLong(), repeat = 160)) }
         assertTrue(processor.snapshot().agcGainDb < -0.1f)
-        processor.configure(enabled(params).copy(muted = true))
+        processor.configure(withMicMute(enabled(params), true))
         processor.process(frame(32_000))
-        processor.configure(enabled(params).copy(muted = false))
+        processor.configure(withMicMute(enabled(params), false))
         assertEquals(0f, processor.snapshot().agcGainDb)
         // 10 ms at 32 kHz = 320 stereo frames; first frame is strongly faded.
         val first = processor.process(frame(16_000, timestamp = 100L))
@@ -295,10 +307,20 @@ class MicrophoneAudioProcessorTest {
         assertTrue(samples(processor.process(frame(2_000, timestamp = 2L, repeat = 32))).all { it == 0 })
         assertTrue(samples(processor.process(frame(3_000, timestamp = 3L, repeat = 32))).all { it == 2_000 })
 
-        processor.configure(AudioChainDocument(syncOffsetMs = 1, muted = true))
+        processor.configure(
+            AudioChainDocument(
+                syncOffsetMs = 1,
+                busMix = AudioBusMix(microphone = AudioBusStrip(muted = true)),
+            ),
+        )
         val muted = processor.process(frame(4_000, timestamp = 4L, repeat = 32))
         assertTrue(samples(muted).all { it == 0 })
-        processor.configure(AudioChainDocument(syncOffsetMs = 1, muted = false))
+        processor.configure(
+            AudioChainDocument(
+                syncOffsetMs = 1,
+                busMix = AudioBusMix(microphone = AudioBusStrip(muted = false)),
+            ),
+        )
         assertTrue(samples(processor.process(frame(5_000, timestamp = 5L, repeat = 32))).all { it == 0 })
         assertTrue(samples(processor.process(frame(6_000, timestamp = 6L, repeat = 32))).all { it == 5_000 })
     }

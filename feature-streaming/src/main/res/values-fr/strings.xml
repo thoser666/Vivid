@@ -284,4 +284,11 @@
     <string name="streaming_audio_preset_loud_crowd">Foule bruyante</string>
     <string name="streaming_audio_preset_custom">Personnalisé</string>
     <string name="streaming_audio_preset_selected">Sélectionné</string>
+    <string name="streaming_audio_bus_preset_unavailable">Préréglage de bus introuvable – le mixage actuel est conservé.</string>
+    <string name="streaming_audio_buses_title">Niveaux des bus</string>
+    <string name="streaming_audio_bus_mic">Microphone</string>
+    <string name="streaming_audio_bus_media">Médias</string>
+    <string name="streaming_audio_bus_cues">Signaux</string>
+    <string name="streaming_audio_bus_line">%1$s : %2$d dBFS%3$s</string>
+    <string name="streaming_audio_bus_limiter_suffix"> · limiteur actif</string>
 </resources>

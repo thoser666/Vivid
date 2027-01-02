@@ -34,6 +34,10 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vivid.core.data.AudioBus
+import com.vivid.core.data.AudioBusMixState
+import com.vivid.core.data.AudioBusPresetId
+import com.vivid.core.data.AudioBusStrip
 import com.vivid.core.data.AudioChainDocument
 import com.vivid.core.data.AudioChainIssue
 import com.vivid.core.data.AudioChainParameters
@@ -53,6 +57,7 @@ fun SettingsAudioRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val micAudioState by viewModel.micAudioState.collectAsStateWithLifecycle(MicAudioState())
+    val audioBusState by viewModel.audioBusState.collectAsStateWithLifecycle(AudioBusMixState())
     SettingsAudioScreen(
         state = state,
         micAudioState = micAudioState,
@@ -64,6 +69,11 @@ fun SettingsAudioRoute(
         onSavePreset = viewModel::saveUserPreset,
         onDeletePreset = viewModel::deleteUserPreset,
         onUpdateParameters = viewModel::updateParameters,
+        audioBusState = audioBusState,
+        onSelectBusPreset = viewModel::selectBusPreset,
+        onUpdateBusStrip = viewModel::updateBusStrip,
+        onSaveBusPreset = viewModel::saveUserBusPreset,
+        onDeleteBusPreset = viewModel::deleteUserBusPreset,
     )
 }
 
@@ -80,10 +90,16 @@ fun SettingsAudioScreen(
     onSavePreset: (String) -> Unit,
     onDeletePreset: (String) -> Unit,
     onUpdateParameters: ((AudioChainParameters) -> AudioChainParameters) -> Unit,
+    audioBusState: AudioBusMixState = AudioBusMixState(),
+    onSelectBusPreset: (String) -> Unit = {},
+    onUpdateBusStrip: (AudioBus, (AudioBusStrip) -> AudioBusStrip) -> Unit = { _, _ -> },
+    onSaveBusPreset: (String) -> Unit = {},
+    onDeleteBusPreset: (String) -> Unit = {},
 ) {
     val document = state.document
     val editable = state.writable
     var presetName by rememberSaveable { mutableStateOf("") }
+    var busPresetName by rememberSaveable { mutableStateOf("") }
     SettingsSectionScaffold(
         title = stringResource(R.string.cat_audio_title),
         onBack = onBack,
@@ -387,9 +403,156 @@ fun SettingsAudioScreen(
                 onCommit = { value -> onUpdateParameters { it.copy(limiter = it.limiter.copy(releaseMs = value)) } },
             )
 
+            AudioSectionTitle(R.string.audio_buses_title)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().testTag("audio_bus_preset_chips"),
+                horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
+                verticalArrangement = Arrangement.spacedBy(VividSpacing.x2),
+            ) {
+                AudioBusPresetId.entries.forEach { preset ->
+                    val selected = document.busPresetId == preset.key
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onSelectBusPreset(preset.key) },
+                        enabled = editable,
+                        label = { Text(stringResource(busPresetLabelRes(preset))) },
+                        modifier = Modifier
+                            .testTag("audio_bus_preset_${preset.key}")
+                            .semantics { if (selected) role = Role.RadioButton },
+                    )
+                }
+                document.userBusPresets.forEach { preset ->
+                    val key = "user:${preset.id}"
+                    FilterChip(
+                        selected = document.busPresetId == key,
+                        onClick = { onSelectBusPreset(key) },
+                        enabled = editable,
+                        label = { Text(preset.name) },
+                        modifier = Modifier.testTag("audio_bus_user_preset_${preset.id}"),
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
+            ) {
+                OutlinedTextField(
+                    value = busPresetName,
+                    onValueChange = { busPresetName = it.take(40) },
+                    label = { Text(stringResource(R.string.audio_preset_name_label)) },
+                    singleLine = true,
+                    enabled = editable && document.userBusPresets.size < AudioChainDocument.MAX_USER_BUS_PRESETS,
+                    modifier = Modifier.weight(1f).testTag("audio_bus_preset_name"),
+                )
+                Button(
+                    onClick = {
+                        onSaveBusPreset(busPresetName.trim())
+                        busPresetName = ""
+                    },
+                    enabled = editable && busPresetName.isNotBlank() &&
+                        document.userBusPresets.size < AudioChainDocument.MAX_USER_BUS_PRESETS,
+                    modifier = Modifier.testTag("audio_bus_preset_save"),
+                ) {
+                    Text(stringResource(R.string.audio_preset_save))
+                }
+            }
+            if (document.userBusPresets.size >= AudioChainDocument.MAX_USER_BUS_PRESETS) {
+                Text(
+                    text = stringResource(R.string.audio_preset_limit, AudioChainDocument.MAX_USER_BUS_PRESETS),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            document.userBusPresets.forEach { preset ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = preset.name,
+                        modifier = Modifier.weight(1f).testTag("audio_bus_user_preset_name_${preset.id}"),
+                    )
+                    IconButton(
+                        onClick = { onDeleteBusPreset(preset.id) },
+                        enabled = editable,
+                        modifier = Modifier.testTag("audio_bus_user_preset_delete_${preset.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Delete,
+                            contentDescription = stringResource(R.string.audio_preset_delete, preset.name),
+                        )
+                    }
+                }
+            }
+            AudioBus.entries.forEach { bus ->
+                AudioBusStripCard(
+                    bus = bus,
+                    strip = document.busMix.strip(bus),
+                    editable = editable,
+                    onUpdate = { transform -> onUpdateBusStrip(bus, transform) },
+                )
+            }
+
             AudioSectionTitle(R.string.audio_diagnostics_title)
-            AudioDiagnostics(document, micAudioState)
+            AudioDiagnostics(document, micAudioState, audioBusState)
         }
+    }
+}
+
+@Composable
+private fun AudioBusStripCard(
+    bus: AudioBus,
+    strip: AudioBusStrip,
+    editable: Boolean,
+    onUpdate: ((AudioBusStrip) -> AudioBusStrip) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("audio_bus_card_${bus.name}"),
+        verticalArrangement = Arrangement.spacedBy(VividSpacing.x1),
+    ) {
+        Text(text = stringResource(busLabelRes(bus)), style = MaterialTheme.typography.titleMedium)
+        AudioToggleRow(
+            label = stringResource(R.string.audio_bus_muted),
+            checked = strip.muted,
+            enabled = editable,
+            tag = "audio_bus_mute_${bus.name}",
+            onCheckedChange = { checked -> onUpdate { it.copy(muted = checked) } },
+        )
+        AudioSliderRow(
+            label = stringResource(R.string.audio_bus_gain),
+            valueText = dbText(strip.gainDb, decimals = 0),
+            value = strip.gainDb,
+            range = AudioBusStrip.MIN_GAIN_DB..AudioBusStrip.MAX_GAIN_DB,
+            enabled = editable,
+            tag = "audio_bus_gain_${bus.name}",
+            onCommit = { value -> onUpdate { it.copy(gainDb = value) } },
+        )
+        AudioToggleRow(
+            label = stringResource(R.string.audio_limiter_enabled),
+            checked = strip.limiter.enabled,
+            enabled = editable,
+            tag = "audio_bus_limiter_enabled_${bus.name}",
+            onCheckedChange = { checked -> onUpdate { it.copy(limiter = it.limiter.copy(enabled = checked)) } },
+        )
+        AudioSliderRow(
+            label = stringResource(R.string.audio_limiter_ceiling),
+            valueText = dbText(strip.limiter.ceilingDb, decimals = 1),
+            value = strip.limiter.ceilingDb,
+            range = -12f..0f,
+            enabled = editable && strip.limiter.enabled,
+            tag = "audio_bus_limiter_ceiling_${bus.name}",
+            onCommit = { value -> onUpdate { it.copy(limiter = it.limiter.copy(ceilingDb = value)) } },
+        )
+        AudioSliderRow(
+            label = stringResource(R.string.audio_release_ms),
+            valueText = msText(strip.limiter.releaseMs),
+            value = strip.limiter.releaseMs,
+            range = 5f..2_000f,
+            enabled = editable && strip.limiter.enabled,
+            tag = "audio_bus_limiter_release_${bus.name}",
+            onCommit = { value -> onUpdate { it.copy(limiter = it.limiter.copy(releaseMs = value)) } },
+        )
     }
 }
 
@@ -454,7 +617,11 @@ private fun AudioSliderRow(
 }
 
 @Composable
-private fun AudioDiagnostics(document: AudioChainDocument, state: MicAudioState) {
+private fun AudioDiagnostics(
+    document: AudioChainDocument,
+    state: MicAudioState,
+    busState: AudioBusMixState = AudioBusMixState(),
+) {
     val on = stringResource(R.string.audio_state_on)
     val off = stringResource(R.string.audio_state_off)
     val muted = stringResource(R.string.audio_state_muted)
@@ -514,6 +681,19 @@ private fun AudioDiagnostics(document: AudioChainDocument, state: MicAudioState)
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.testTag("audio_diag_level"),
         )
+        AudioBus.entries.forEach { bus ->
+            val meter = busState.meter(bus)
+            Text(
+                text = stringResource(
+                    R.string.audio_diag_bus,
+                    stringResource(busLabelRes(bus)),
+                    decimal1(meter.levelDbfs),
+                    stringResource(if (meter.limiterActive) R.string.audio_state_active else R.string.audio_state_inactive),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("audio_diag_bus_${bus.name}"),
+            )
+        }
         bypass?.let {
             Text(
                 text = it,
@@ -523,6 +703,22 @@ private fun AudioDiagnostics(document: AudioChainDocument, state: MicAudioState)
             )
         }
     }
+}
+
+@StringRes
+private fun busLabelRes(bus: AudioBus): Int = when (bus) {
+    AudioBus.MICROPHONE -> R.string.audio_bus_microphone
+    AudioBus.MEDIA -> R.string.audio_bus_media
+    AudioBus.CUES -> R.string.audio_bus_cues
+}
+
+@StringRes
+private fun busPresetLabelRes(preset: AudioBusPresetId): Int = when (preset) {
+    AudioBusPresetId.BALANCED -> R.string.audio_bus_preset_balanced
+    AudioBusPresetId.MIC_PRIORITY -> R.string.audio_bus_preset_mic_priority
+    AudioBusPresetId.MEDIA_PRIORITY -> R.string.audio_bus_preset_media_priority
+    AudioBusPresetId.SILENCE -> R.string.audio_bus_preset_silence
+    AudioBusPresetId.CUSTOM -> R.string.audio_preset_custom
 }
 
 @StringRes

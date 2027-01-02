@@ -548,4 +548,15 @@
     <string name="audio_bypass_legacy">Устаревший путь</string>
     <string name="audio_issue_corrupt">Сохраненная аудиоконфигурация не читается. Используются значения по умолчанию; следующее изменение заменит исходный документ.</string>
     <string name="audio_issue_future">Аудиоконфигурация создана более новой версией приложения и не изменяется. Аудиоцепочка выключена.</string>
+    <string name="audio_buses_title">Шины</string>
+    <string name="audio_bus_microphone">Микрофон</string>
+    <string name="audio_bus_media">Медиа</string>
+    <string name="audio_bus_cues">Сигналы</string>
+    <string name="audio_bus_gain">Усиление</string>
+    <string name="audio_bus_muted">Без звука</string>
+    <string name="audio_bus_preset_balanced">Сбалансировано</string>
+    <string name="audio_bus_preset_mic_priority">Приоритет микрофона</string>
+    <string name="audio_bus_preset_media_priority">Приоритет медиа</string>
+    <string name="audio_bus_preset_silence">Тишина</string>
+    <string name="audio_diag_bus">%1$s: %2$s dBFS (лимитер %3$s)</string>
 </resources>

@@ -231,6 +231,8 @@ class SceneEncoderSessionTest {
         every { stream.startStream(any(), any(), any()) } answers { audio.start(receiver) }
         val first = FileInput()
         val second = FileInput()
+        val microphone = FileInput()
+        session.setAudioInput(SceneAudioInput(SceneAudioInputKind.MICROPHONE) { microphone })
         session.setAudioInput(SceneAudioInput("first-file") { first })
         session.startTarget(0, SCENE_RTMP_ONE_LIVE)
         session.startTarget(1, "rtmp://two/live")

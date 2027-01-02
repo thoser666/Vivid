@@ -2,6 +2,11 @@ package com.vivid.feature.settings.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.vivid.core.data.AudioBus
+import com.vivid.core.data.AudioBusMixState
+import com.vivid.core.data.AudioBusPresets
+import com.vivid.core.data.AudioBusStrip
+import com.vivid.core.data.AudioBusUserPreset
 import com.vivid.core.data.AudioChainParameters
 import com.vivid.core.data.AudioChainPresets
 import com.vivid.core.data.AudioChainRepository
@@ -26,6 +31,8 @@ class AudioChainSettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AudioChainState())
 
     val micAudioState: StateFlow<MicAudioState> = streamingEngine.micAudioState
+
+    val audioBusState: StateFlow<AudioBusMixState> = streamingEngine.audioBusState
 
     fun setChainEnabled(enabled: Boolean) {
         viewModelScope.launch { repository.setChainEnabled(enabled) }
@@ -68,5 +75,36 @@ class AudioChainSettingsViewModel @Inject constructor(
 
     fun deleteUserPreset(id: String) {
         viewModelScope.launch { repository.deleteUserPreset(id) }
+    }
+
+    fun selectBusPreset(key: String) {
+        viewModelScope.launch { repository.selectBusPreset(key) }
+    }
+
+    fun updateBusStrip(bus: AudioBus, transform: (AudioBusStrip) -> AudioBusStrip) {
+        viewModelScope.launch {
+            repository.update { document ->
+                AudioBusPresets.withStrip(document, bus, transform(document.busMix.strip(bus)))
+            }
+        }
+    }
+
+    fun saveUserBusPreset(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            val document = repository.state.first().document
+            repository.saveUserBusPreset(
+                AudioBusUserPreset(
+                    id = AudioBusPresets.customPresetId(),
+                    name = clean,
+                    mix = document.busMix,
+                ),
+            )
+        }
+    }
+
+    fun deleteUserBusPreset(id: String) {
+        viewModelScope.launch { repository.deleteUserBusPreset(id) }
     }
 }

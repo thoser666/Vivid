@@ -1,14 +1,15 @@
 package com.vivid.feature.streaming.scene
 
+import com.vivid.core.data.AudioChainRepository
 import com.vivid.core.data.SceneRepository
 import com.vivid.core.data.SceneVideoSource
 import com.vivid.core.data.SettingsRepository
 import com.vivid.core.data.StreamScene
 import com.vivid.feature.streaming.StreamingEngine
 import com.vivid.feature.streaming.source.VideoSourceKind
-import java.io.File
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -21,6 +22,7 @@ class SceneController @Inject constructor(
     private val sceneRepository: SceneRepository,
     private val settingsRepository: SettingsRepository,
     private val streamingEngine: StreamingEngine,
+    private val audioChainRepository: AudioChainRepository? = null,
 ) {
     private val activation = Mutex()
 
@@ -50,6 +52,8 @@ class SceneController @Inject constructor(
         }
         streamingEngine.setSceneComposition(scene.composition)
         sceneRepository.setActiveScene(scene.id)
+        // A scene may reference a bus preset; unknown references keep the mix and set a notice.
+        audioChainRepository?.applySceneBusPreset(scene.audioBusPresetId)
         streamingEngine.setSceneEmpty(scene.composition == null && scene.videoSource == SceneVideoSource.EMPTY)
     }
 

@@ -13,6 +13,7 @@ enum class SceneVideoSource {
     CAMERA,
     EMPTY,
     SCREEN_CAPTURE,
+
     /** Eine gespeicherte Replay-Aufnahme (MP4) als Quelle — wird in Dauerschleife gestreamt. */
     REPLAY,
 }
@@ -41,4 +42,6 @@ data class StreamScene(
     val replayPath: String? = null,
     /** Optional versioned layer graph; absent in existing single-source presets. */
     val composition: SceneComposition? = null,
+    /** Bus preset applied on scene switch: built-in key, `user:<id>` or null (keep mix). */
+    val audioBusPresetId: String? = null,
 )

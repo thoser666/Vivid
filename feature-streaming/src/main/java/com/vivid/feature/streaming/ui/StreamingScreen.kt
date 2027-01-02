@@ -180,6 +180,7 @@ fun StreamingScreen(
     val bitrateDiagnostics by streamingEngine.bitrateDiagnostics.collectAsStateWithLifecycle()
     val activeSourceKind by streamingEngine.activeSourceKind.collectAsStateWithLifecycle()
     val audioChainState by viewModel.audioChainState.collectAsStateWithLifecycle(AudioChainState())
+    val audioBusPresetNotice by viewModel.audioBusPresetNotice.collectAsStateWithLifecycle(null)
     val micAudioState by streamingEngine.micAudioState.collectAsStateWithLifecycle(MicAudioState())
     val appSettings by viewModel.appSettings.collectAsStateWithLifecycle(AppSettings())
     val scenes by viewModel.scenes.collectAsStateWithLifecycle(emptyList())
@@ -264,6 +265,13 @@ fun StreamingScreen(
         if (permissionDenied) {
             showNotice(permissionMessage, true, "permission")
         } else if (notice?.source == "permission") notice = null
+    }
+    val busPresetNoticeMessage = stringResource(R.string.streaming_audio_bus_preset_unavailable)
+    LaunchedEffect(audioBusPresetNotice) {
+        if (audioBusPresetNotice != null) {
+            showNotice(busPresetNoticeMessage, false, "audio_bus")
+            viewModel.dismissAudioBusPresetNotice()
+        }
     }
     val requestPermissionsAndRecord = rememberRecordingAction(viewModel) { message ->
         showNotice(message, true, "recording")
@@ -729,8 +737,12 @@ private fun BoxScope.StreamingControlsMenu(
             )
         }
         if (presetDialogOpen) {
+            val audioBusState by streamingEngine.audioBusState.collectAsStateWithLifecycle(
+                com.vivid.core.data.AudioBusMixState(),
+            )
             AudioPresetDialog(
                 state = audioChainState,
+                busState = audioBusState,
                 onDismiss = { presetDialogOpen = false },
                 onSelect = { key ->
                     presetDialogOpen = false
@@ -757,9 +769,15 @@ private fun AudioPresetMenuItem(state: AudioChainState, onClick: () -> Unit) {
 }
 
 @Composable
-private fun AudioPresetDialog(state: AudioChainState, onDismiss: () -> Unit, onSelect: (String) -> Unit) {
+private fun AudioPresetDialog(
+    state: AudioChainState,
+    busState: com.vivid.core.data.AudioBusMixState = com.vivid.core.data.AudioBusMixState(),
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
     val document = state.document
     val selectedDescription = stringResource(R.string.streaming_audio_preset_selected)
+    val limiterSuffix = stringResource(R.string.streaming_audio_bus_limiter_suffix)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.streaming_audio_presets)) },
@@ -796,6 +814,30 @@ private fun AudioPresetDialog(state: AudioChainState, onDismiss: () -> Unit, onS
                         }
                         Text(userPreset.name)
                     }
+                }
+                Text(
+                    text = stringResource(R.string.streaming_audio_buses_title),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                com.vivid.core.data.AudioBus.entries.forEach { bus ->
+                    val meter = busState.meter(bus)
+                    val name = stringResource(
+                        when (bus) {
+                            com.vivid.core.data.AudioBus.MICROPHONE -> R.string.streaming_audio_bus_mic
+                            com.vivid.core.data.AudioBus.MEDIA -> R.string.streaming_audio_bus_media
+                            com.vivid.core.data.AudioBus.CUES -> R.string.streaming_audio_bus_cues
+                        },
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.streaming_audio_bus_line,
+                            name,
+                            meter.levelDbfs.roundToInt().coerceIn(-120, 0),
+                            if (meter.limiterActive) limiterSuffix else "",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.testTag("streaming_audio_bus_diag_${bus.name}"),
+                    )
                 }
             }
         },

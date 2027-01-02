@@ -92,6 +92,213 @@ data class UserAudioPreset(
     }
 }
 
+/** Bus identity of the audio mixer; ordering is the mix order. */
+enum class AudioBus { MICROPHONE, MEDIA, CUES }
+
+/** Diagnostics for one bus; emitted at a low rate. */
+data class AudioBusMeter(
+    val levelDbfs: Float = FLOOR_DB,
+    val peakHoldDbfs: Float = FLOOR_DB,
+    val limiterActive: Boolean = false,
+    val underrunCount: Long = 0,
+    val overflowCount: Long = 0,
+) {
+    companion object {
+        const val FLOOR_DB = -120f
+    }
+}
+
+/** Derived diagnostics view of the three audio buses (#649). */
+data class AudioBusMixState(
+    val microphone: AudioBusMeter = AudioBusMeter(),
+    val media: AudioBusMeter = AudioBusMeter(),
+    val cues: AudioBusMeter = AudioBusMeter(),
+) {
+    fun meter(bus: AudioBus): AudioBusMeter = when (bus) {
+        AudioBus.MICROPHONE -> microphone
+        AudioBus.MEDIA -> media
+        AudioBus.CUES -> cues
+    }
+}
+
+@Serializable
+data class AudioBusStrip(
+    /** Bus gain in dB, clamped to [MIN_GAIN_DB]..[MAX_GAIN_DB]. */
+    val gainDb: Float = 0f,
+    val muted: Boolean = false,
+    val limiter: LimiterSettings = LimiterSettings(),
+) {
+    fun normalized(): AudioBusStrip = copy(
+        gainDb = gainDb.finiteClamp(MIN_GAIN_DB, MAX_GAIN_DB),
+        limiter = limiter.normalized(),
+    )
+
+    companion object {
+        const val MIN_GAIN_DB = -60f
+        const val MAX_GAIN_DB = 12f
+    }
+}
+
+@Serializable
+data class AudioBusMix(
+    val microphone: AudioBusStrip = AudioBusStrip(),
+    val media: AudioBusStrip = AudioBusStrip(),
+    val cues: AudioBusStrip = AudioBusStrip(),
+) {
+    fun strip(bus: AudioBus): AudioBusStrip = when (bus) {
+        AudioBus.MICROPHONE -> microphone
+        AudioBus.MEDIA -> media
+        AudioBus.CUES -> cues
+    }
+
+    fun with(bus: AudioBus, strip: AudioBusStrip): AudioBusMix = when (bus) {
+        AudioBus.MICROPHONE -> copy(microphone = strip)
+        AudioBus.MEDIA -> copy(media = strip)
+        AudioBus.CUES -> copy(cues = strip)
+    }
+
+    fun normalized(): AudioBusMix = AudioBusMix(
+        microphone = microphone.normalized(),
+        media = media.normalized(),
+        cues = cues.normalized(),
+    )
+}
+
+@Serializable
+data class AudioBusUserPreset(
+    val id: String,
+    val name: String,
+    val mix: AudioBusMix,
+) {
+    fun normalized(): AudioBusUserPreset = copy(
+        id = id.trim().take(MAX_ID_LENGTH),
+        name = name.trim().take(MAX_NAME_LENGTH),
+        mix = mix.normalized(),
+    )
+
+    companion object {
+        const val MAX_ID_LENGTH = 32
+        const val MAX_NAME_LENGTH = 40
+    }
+}
+
+/** Built-in bus presets. [CUSTOM] keeps the current mix. */
+enum class AudioBusPresetId(val key: String, val mix: AudioBusMix?) {
+    BALANCED("BALANCED", AudioBusMix()),
+    MIC_PRIORITY(
+        "MIC_PRIORITY",
+        AudioBusMix(
+            microphone = AudioBusStrip(gainDb = 3f),
+            media = AudioBusStrip(gainDb = -6f),
+            cues = AudioBusStrip(gainDb = -6f),
+        ),
+    ),
+    MEDIA_PRIORITY(
+        "MEDIA_PRIORITY",
+        AudioBusMix(
+            microphone = AudioBusStrip(gainDb = -3f),
+            media = AudioBusStrip(gainDb = 3f),
+            cues = AudioBusStrip(gainDb = 0f),
+        ),
+    ),
+    SILENCE(
+        "SILENCE",
+        AudioBusMix(
+            microphone = AudioBusStrip(muted = true),
+            media = AudioBusStrip(muted = true),
+            cues = AudioBusStrip(muted = true),
+        ),
+    ),
+    CUSTOM("CUSTOM", null),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): AudioBusPresetId? =
+            entries.firstOrNull { it.key == key?.trim() }
+    }
+}
+
+/** Pure bus-preset transitions shared by app and settings UI. */
+object AudioBusPresets {
+    const val USER_PREFIX = "user:"
+
+    fun canSelect(document: AudioChainDocument, presetKey: String): Boolean {
+        val key = presetKey.trim()
+        if (AudioBusPresetId.fromKey(key) != null) return true
+        val userId = key.removePrefix(USER_PREFIX).takeIf { key.startsWith(USER_PREFIX) } ?: key
+        return document.userBusPresets.any { it.id == userId }
+    }
+
+    fun applySelection(document: AudioChainDocument, presetKey: String): AudioChainDocument {
+        val key = presetKey.trim()
+        val builtIn = AudioBusPresetId.fromKey(key)
+        if (builtIn != null) {
+            return when (builtIn) {
+                AudioBusPresetId.CUSTOM -> document.copy(busPresetId = builtIn.key)
+                else -> {
+                    val mix = requireNotNull(builtIn.mix).normalized()
+                    document.copy(
+                        busMix = mix,
+                        muted = mix.microphone.muted,
+                        busPresetId = builtIn.key,
+                    )
+                }
+            }
+        }
+        val userId = key.removePrefix(USER_PREFIX).takeIf { key.startsWith(USER_PREFIX) } ?: key
+        val user = document.userBusPresets.firstOrNull { it.id == userId } ?: return document
+        val mix = user.mix.normalized()
+        return document.copy(
+            busMix = mix,
+            muted = mix.microphone.muted,
+            busPresetId = USER_PREFIX + user.id,
+        )
+    }
+
+    fun withBusMix(document: AudioChainDocument, mix: AudioBusMix): AudioChainDocument {
+        val normalized = mix.normalized()
+        return document.copy(
+            busMix = normalized,
+            muted = normalized.microphone.muted,
+            busPresetId = AudioBusPresetId.CUSTOM.key,
+        )
+    }
+
+    fun withStrip(document: AudioChainDocument, bus: AudioBus, strip: AudioBusStrip): AudioChainDocument =
+        withBusMix(document, document.busMix.with(bus, strip))
+
+    fun upsertUserPreset(document: AudioChainDocument, preset: AudioBusUserPreset): AudioChainDocument {
+        val clean = preset.normalized()
+        if (clean.id.isBlank() || clean.name.isBlank()) return document
+        val exists = document.userBusPresets.any { it.id == clean.id }
+        if (!exists && document.userBusPresets.size >= AudioChainDocument.MAX_USER_BUS_PRESETS) return document
+        val next = if (exists) {
+            document.userBusPresets.map { if (it.id == clean.id) clean else it }
+        } else {
+            document.userBusPresets + clean
+        }
+        val mix = clean.mix.normalized()
+        return document.copy(
+            busMix = mix,
+            muted = mix.microphone.muted,
+            busPresetId = USER_PREFIX + clean.id,
+            userBusPresets = next,
+        )
+    }
+
+    fun deleteUserPreset(document: AudioChainDocument, id: String): AudioChainDocument {
+        val next = document.userBusPresets.filterNot { it.id == id }
+        if (next.size == document.userBusPresets.size) return document
+        val selectedDeleted = document.busPresetId == USER_PREFIX + id || document.busPresetId == id
+        return document.copy(
+            userBusPresets = next,
+            busPresetId = if (selectedDeleted) AudioBusPresetId.CUSTOM.key else document.busPresetId,
+        )
+    }
+
+    fun customPresetId(): String = "b" + kotlin.random.Random.nextInt(100_000, 999_999)
+}
+
 @Serializable
 data class AudioChainDocument(
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
@@ -103,6 +310,11 @@ data class AudioChainDocument(
     val userPresets: List<UserAudioPreset> = emptyList(),
     /** Delay of microphone audio relative to video, 0..[MAX_SYNC_OFFSET_MS] ms. */
     val syncOffsetMs: Int = 0,
+    /** Gain, mute and limiter per audio bus (schema 3). */
+    val busMix: AudioBusMix = AudioBusMix(),
+    /** Built-in bus preset key, `CUSTOM` or `user:<id>`. */
+    val busPresetId: String = AudioBusPresetId.BALANCED.key,
+    val userBusPresets: List<AudioBusUserPreset> = emptyList(),
 ) {
     fun normalized(): AudioChainDocument {
         val cleanUsers = userPresets.asSequence()
@@ -127,19 +339,45 @@ data class AudioChainDocument(
             else -> AudioChainPresetId.OFF.key
         }
         val enabled = chainEnabled && resolvedPreset != AudioChainPresetId.OFF.key
+        val cleanBusUsers = userBusPresets.asSequence()
+            .map { it.normalized() }
+            .filter { it.id.isNotBlank() && it.name.isNotBlank() }
+            .distinctBy { it.id }
+            .take(MAX_USER_BUS_PRESETS)
+            .toList()
+        val selectedBus = busPresetId.trim()
+        val builtInBus = AudioBusPresetId.fromKey(selectedBus)
+        val busUserKey = when {
+            selectedBus.startsWith(AudioBusPresets.USER_PREFIX) ->
+                selectedBus.removePrefix(AudioBusPresets.USER_PREFIX)
+            cleanBusUsers.any { it.id == selectedBus } -> selectedBus
+            else -> null
+        }
+        val resolvedBusPreset = when {
+            builtInBus != null -> builtInBus.key
+            busUserKey != null && cleanBusUsers.any { it.id == busUserKey } ->
+                AudioBusPresets.USER_PREFIX + busUserKey
+            else -> AudioBusPresetId.CUSTOM.key
+        }
+        val cleanMix = busMix.normalized()
         return copy(
             schemaVersion = schemaVersion,
+            muted = cleanMix.microphone.muted,
             chainEnabled = enabled,
             presetId = resolvedPreset,
             parameters = parameters.normalized(),
             userPresets = cleanUsers,
             syncOffsetMs = syncOffsetMs.coerceIn(0, MAX_SYNC_OFFSET_MS),
+            busMix = cleanMix,
+            busPresetId = resolvedBusPreset,
+            userBusPresets = cleanBusUsers,
         )
     }
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 2
+        const val CURRENT_SCHEMA_VERSION = 3
         const val MAX_USER_PRESETS = 8
+        const val MAX_USER_BUS_PRESETS = 8
         const val MAX_SYNC_OFFSET_MS = 500
     }
 }
