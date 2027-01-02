@@ -99,4 +99,17 @@
     <string name="notif_channel_mic_silence_desc">Warnt, wenn der Livestream läuft, das Mikrofon nicht stumm ist und kein Ton ankommt.</string>
     <string name="notif_mic_silence_title">Kein Mikrofon-Ton</string>
     <string name="notif_mic_silence_text">Das Mikrofon ist nicht stumm, liefert aber seit 10 s keinen Pegel. Prüfe die Mikrofonverbindung.</string>
+    <string name="notif_target_name">Ziel %1$d</string>
+    <string name="notif_target_row">%1$s: %2$s</string>
+    <string name="notif_target_summary">%1$s %2$s</string>
+    <string name="notif_target_status_ok">ok</string>
+    <string name="notif_target_status_connecting">verbindet …</string>
+    <string name="notif_target_status_failed">fehlgeschlagen</string>
+    <string name="notif_target_status_disconnected">getrennt</string>
+    <string name="notif_health_bitrate_mbps">%1$s Mbit/s</string>
+    <string name="notif_health_bitrate_kbps">%1$d kbit/s</string>
+    <string name="notif_health_data_usage">Daten: %1$s · %2$s</string>
+    <string name="notif_conn_wifi">WLAN</string>
+    <string name="notif_conn_mobile">Mobilfunk</string>
+    <string name="notif_conn_other">Netzwerk</string>
 </resources>

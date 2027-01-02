@@ -58,6 +58,7 @@ class StreamingServiceOnStartCommandTest {
         every { streamingEngine.streamingState } returns streamingState
         every { streamingEngine.sceneProjectionActive } returns sceneProjection
         every { streamingEngine.micAudioState } returns MutableStateFlow(MicAudioState())
+        every { streamingEngine.targetStates } returns MutableStateFlow(emptyList())
         chatBotController = mockk(relaxed = true)
 
         // Bewusst ohne create(): @AndroidEntryPoint injiziert dort den echten

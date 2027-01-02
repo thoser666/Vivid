@@ -99,4 +99,17 @@
     <string name="notif_channel_mic_silence_desc">Avertit lorsque le stream en direct tourne, que le micro n\'est pas coupé et qu\'aucun son n\'arrive.</string>
     <string name="notif_mic_silence_title">Aucun son du micro</string>
     <string name="notif_mic_silence_text">Le micro n\'est pas coupé, mais aucun niveau n\'arrive depuis 10 s. Vérifie la connexion du micro.</string>
+    <string name="notif_target_name">Cible %1$d</string>
+    <string name="notif_target_row">%1$s : %2$s</string>
+    <string name="notif_target_summary">%1$s %2$s</string>
+    <string name="notif_target_status_ok">ok</string>
+    <string name="notif_target_status_connecting">connexion…</string>
+    <string name="notif_target_status_failed">échoué</string>
+    <string name="notif_target_status_disconnected">déconnecté</string>
+    <string name="notif_health_bitrate_mbps">%1$s Mbit/s</string>
+    <string name="notif_health_bitrate_kbps">%1$d kbit/s</string>
+    <string name="notif_health_data_usage">Données : %1$s · %2$s</string>
+    <string name="notif_conn_wifi">Wi-Fi</string>
+    <string name="notif_conn_mobile">Réseau mobile</string>
+    <string name="notif_conn_other">Réseau</string>
 </resources>

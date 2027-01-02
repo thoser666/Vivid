@@ -56,6 +56,7 @@ class StreamingServiceMicSilenceWatchdogTest {
         every { streamingEngine.sceneProjectionActive } returns MutableStateFlow(false)
         every { streamingEngine.replayState } returns MutableStateFlow<ReplayState>(ReplayState.Idle)
         every { streamingEngine.micAudioState } returns micState
+        every { streamingEngine.targetStates } returns MutableStateFlow(emptyList())
         chatBotController = mockk(relaxed = true)
 
         service = Robolectric.buildService(StreamingService::class.java).get()

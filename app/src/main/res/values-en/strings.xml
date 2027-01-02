@@ -99,4 +99,17 @@
     <string name="notif_channel_mic_silence_desc">Warns when the live stream is running, the microphone is not muted, and no sound is arriving.</string>
     <string name="notif_mic_silence_title">No microphone sound</string>
     <string name="notif_mic_silence_text">The microphone is not muted, but it has produced no level for 10 s. Check the microphone connection.</string>
+    <string name="notif_target_name">Target %1$d</string>
+    <string name="notif_target_row">%1$s: %2$s</string>
+    <string name="notif_target_summary">%1$s %2$s</string>
+    <string name="notif_target_status_ok">ok</string>
+    <string name="notif_target_status_connecting">connecting…</string>
+    <string name="notif_target_status_failed">failed</string>
+    <string name="notif_target_status_disconnected">disconnected</string>
+    <string name="notif_health_bitrate_mbps">%1$s Mbit/s</string>
+    <string name="notif_health_bitrate_kbps">%1$d kbit/s</string>
+    <string name="notif_health_data_usage">Data: %1$s · %2$s</string>
+    <string name="notif_conn_wifi">Wi-Fi</string>
+    <string name="notif_conn_mobile">Mobile</string>
+    <string name="notif_conn_other">Network</string>
 </resources>

@@ -61,7 +61,11 @@ Beim ersten Öffnen zeigt Vivid den **Streaming-Screen** (Live-Vorschau). Bevor 
 > **Hintergrund-Streaming:** Der Stream läuft weiter, wenn du die App verlässt (Home-Taste),
 > den Bildschirm ausschaltest oder die App aus der Übersicht wischst — die Vorschau
 > kommt beim erneuten Öffnen automatisch zurück. Eine persistente Notification mit
-> **Stop**-Aktion zeigt den Stream-Status.
+> **Stop**-Aktion zeigt den Stream-Status. Die Benachrichtigung nennt live die Bitrate und den
+> Zustand jedes Stream-Ziels (ok, verbindet …, fehlgeschlagen, getrennt). Ausgeklappt
+> listet sie je Ziel eine Zeile und zeigt die seit Stream-Start gesendeten Daten sowie
+> WLAN oder Mobilfunk. Die Anzeige wird höchstens alle 5 s aktualisiert; Stream-URLs
+> und Schlüssel erscheinen nie in der Benachrichtigung.
 
 ---
 

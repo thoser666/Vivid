@@ -61,6 +61,10 @@ On first open, Vivid shows the **streaming screen** (live preview). Before you g
 > **Background streaming:** The stream keeps running when you leave the app (Home button),
 > turn off the screen, or swipe the app away from recents — the preview simply reappears
 > when you reopen the app. A persistent notification with a **Stop** action shows the stream status.
+> It shows the live bitrate and the state of each stream target (ok, connecting…, failed,
+> disconnected). Expanded, it lists one row per target and shows the data sent since the
+> stream started plus Wi-Fi or mobile data. Updates are coalesced to at most every 5 s;
+> stream URLs and keys never appear in the notification.
 
 ---
 
