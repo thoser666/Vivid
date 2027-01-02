@@ -6,6 +6,7 @@ import com.vivid.core.data.ChatBotCommandScope
 import com.vivid.core.data.EncoderPreset
 import com.vivid.core.data.ChatBotMode
 import com.vivid.core.data.SettingsRepository
+import com.vivid.core.data.StreamingPowerMode
 import com.vivid.core.data.ThemeMode
 import com.vivid.core.data.UiMode
 import com.vivid.core.data.VideoCodecPreference
@@ -78,10 +79,12 @@ class SettingsViewModelTest {
         viewModel.onEncoderCodecPreferenceChange(VideoCodecPreference.H265)
         viewModel.onEncoderAutoFallbackChange(false)
         viewModel.onAdaptiveBitrateChange(true)
+        viewModel.onStreamPowerModeChange(StreamingPowerMode.SAVER)
         assertEquals(EncoderPreset.S_4K60, viewModel.uiState.value.encoderPreset)
         assertEquals(VideoCodecPreference.H265, viewModel.uiState.value.videoCodecPreference)
         assertFalse(viewModel.uiState.value.encoderAutoFallback)
         assertTrue(viewModel.uiState.value.adaptiveBitrateEnabled)
+        assertEquals(StreamingPowerMode.SAVER, viewModel.uiState.value.streamPowerMode)
 
         viewModel.saveSettings()
         advanceUntilIdle()
@@ -90,6 +93,7 @@ class SettingsViewModelTest {
         coVerify { repository.updateEncoderCodecPreference(VideoCodecPreference.H265) }
         coVerify { repository.updateEncoderAutoFallback(false) }
         coVerify { repository.updateAdaptiveBitrateEnabled(true) }
+        coVerify { repository.updateStreamPowerMode(StreamingPowerMode.SAVER) }
     }
 
     @Test

@@ -47,6 +47,10 @@ import com.vivid.core.data.EncoderCapabilities
 import com.vivid.core.data.EncoderPreset
 import com.vivid.core.data.MicAudioState
 import com.vivid.core.data.MicBypassReason
+import com.vivid.core.data.PowerProfileDecision
+import com.vivid.core.data.PowerProfilePolicy
+import com.vivid.core.data.PowerSnapshot
+import com.vivid.core.data.StreamingPowerMode
 import com.vivid.core.data.PrivacyZone
 import com.vivid.core.data.ResolvedEncoderConfig
 import com.vivid.core.data.SceneComposition
@@ -395,6 +399,15 @@ class StreamingEngine @Inject constructor(
     /** Adaptive Bitrate (v0.6.0): Zielbitrate an gemessene Strecke anpassen. */
     private val _adaptiveBitrateEnabled = MutableStateFlow(false)
     private var adaptiveController: AdaptiveBitrateController? = null
+    private val _powerMode = MutableStateFlow(StreamingPowerMode.AUTO)
+    private val powerPolicy = PowerProfilePolicy()
+    private val _powerProfile = MutableStateFlow<PowerProfileDecision?>(null)
+
+    /** Active battery/thermal profile with its caps and reason (#589). */
+    val powerProfile: StateFlow<PowerProfileDecision?> = _powerProfile.asStateFlow()
+    internal var powerSnapshotProvider: () -> PowerSnapshot = { AndroidPowerState.read(context) }
+    private var lastPowerSampleMs = Long.MIN_VALUE
+    private var lastLivePowerTargetKbps: Int? = null
     private var stoppingStreams = false
     private var lastAdaptiveSampleMs = 0L
 
@@ -3091,18 +3104,125 @@ class StreamingEngine @Inject constructor(
     }
 
     private fun resetAdaptiveBitrate() {
+        lastLivePowerTargetKbps = null
         if (_adaptiveBitrateEnabled.value) {
             val presetKbps = adaptiveBitrateStartKbps()
+            val startKbps = minOf(presetKbps, _powerProfile.value?.caps?.maxBitrateKbps ?: presetKbps)
             adaptiveController = AdaptiveBitrateController(
                 AdaptiveBitrateConfig(
                     minBitrateKbps = ADAPTIVE_MIN_BITRATE_KBPS,
-                    maxBitrateKbps = presetKbps,
+                    maxBitrateKbps = startKbps,
                 ),
-            ).also { it.reset(presetKbps) }
+            ).also { it.reset(startKbps) }
             lastAdaptiveSampleMs = 0L
         } else {
             adaptiveController = null
         }
+    }
+
+    /** Configured bitrate base for the active profile (not capped). */
+    private fun configuredPowerBitrateKbps(): Int =
+        savedBitrateKbps ?: _activeEncoder.value?.preset?.videoBitrateKbps
+            ?: _encoderConfig.value?.preset?.videoBitrateKbps ?: DEFAULT_VIDEO_BITRATE_KBPS
+
+    private fun configuredPowerFps(): Int =
+        _activeEncoder.value?.fps ?: _encoderConfig.value?.fps ?: EncoderPreset.FHD30.fps
+
+    private fun cappedStartBitrate(configuredKbps: Int): Int =
+        minOf(configuredKbps, _powerProfile.value?.caps?.maxBitrateKbps ?: configuredKbps)
+
+    /**
+     * Applies the selected battery/thermal mode. During an active stream the
+     * policy runs live; a new profile lowers the bitrate immediately, while
+     * frame-rate and resolution caps take effect at the next stream start.
+     */
+    fun configurePowerProfile(mode: StreamingPowerMode) {
+        val changed = _powerMode.value != mode
+        _powerMode.value = mode
+        if (changed) powerPolicy.reset()
+        val decision = powerPolicy.evaluate(
+            mode = mode,
+            snapshot = powerSnapshotProvider(),
+            nowMs = timeSource(),
+            configuredBitrateKbps = configuredPowerBitrateKbps(),
+            configuredFps = configuredPowerFps(),
+        )
+        publishPowerProfile(decision, applyLive = changed && isEncodingNow())
+    }
+
+    /**
+     * Evaluates and publishes the profile before encoder preparation so the
+     * start configuration can use the resolved caps.
+     */
+    internal fun preparePowerProfileForStart(resolved: ResolvedEncoderConfig): PowerProfileDecision {
+        val now = timeSource()
+        val configuredKbps = savedBitrateKbps ?: resolved.preset.videoBitrateKbps
+        val decision = powerPolicy.evaluate(
+            mode = _powerMode.value,
+            snapshot = powerSnapshotProvider(),
+            nowMs = now,
+            configuredBitrateKbps = configuredKbps,
+            configuredFps = resolved.fps,
+        )
+        _powerProfile.value = decision
+        lastPowerSampleMs = now
+        return decision
+    }
+
+    private fun isEncodingNow(): Boolean = legacyEncoding() || sceneEncoding()
+
+    private fun publishPowerProfile(decision: PowerProfileDecision, applyLive: Boolean) {
+        val previous = _powerProfile.value
+        _powerProfile.value = decision
+        if (!applyLive || !decision.changed) return
+        if (previous?.profile == decision.profile && previous.caps == decision.caps) return
+        applyPowerCapsLive(decision)
+        Timber.i(
+            "Power profile active=%s mode=%s reason=%s maxBitrate=%d kbps maxFps=%d",
+            decision.profile.name,
+            decision.mode.name,
+            decision.reason.name,
+            decision.caps.maxBitrateKbps,
+            decision.caps.maxFps,
+        )
+    }
+
+    private fun applyPowerCapsLive(decision: PowerProfileDecision) {
+        val caps = decision.caps
+        if (_adaptiveBitrateEnabled.value) {
+            val controller = adaptiveController ?: return
+            val next = controller.setMaxBitrateKbps(caps.maxBitrateKbps) ?: return
+            applyBitrateKbps(next)
+            return
+        }
+        val configured = configuredPowerBitrateKbps()
+        val desired = minOf(configured, caps.maxBitrateKbps)
+            .coerceAtLeast(PowerProfilePolicy.MIN_BITRATE_KBPS)
+        val previous = lastLivePowerTargetKbps
+        lastLivePowerTargetKbps = desired
+        if (desired == previous) return
+        if (previous == null && desired == configured) return
+        applyBitrateKbps(desired)
+    }
+
+    private fun applyBitrateKbps(kbps: Int) {
+        sceneSession?.setBitrateKbps(kbps) ?: camera?.setVideoBitrateOnFly(kbps * 1_000)
+        _bitrateDiagnostics.value = _bitrateDiagnostics.value?.copy(targetKbps = kbps)
+    }
+
+    /** Periodic live evaluation driven by the encoder bitrate callbacks. */
+    private fun samplePowerProfile(now: Long) {
+        if (!isEncodingNow()) return
+        if (lastPowerSampleMs != Long.MIN_VALUE && now - lastPowerSampleMs < ADAPTIVE_SAMPLE_INTERVAL_MS) return
+        lastPowerSampleMs = now
+        val decision = powerPolicy.evaluate(
+            mode = _powerMode.value,
+            snapshot = powerSnapshotProvider(),
+            nowMs = now,
+            configuredBitrateKbps = configuredPowerBitrateKbps(),
+            configuredFps = configuredPowerFps(),
+        )
+        publishPowerProfile(decision, applyLive = true)
     }
 
     private fun prepareCameraVideo(cam: MultiCamera2, deviceFallback: Boolean = false): Boolean {
@@ -3280,7 +3400,7 @@ class StreamingEngine @Inject constructor(
             resolved.preset.width,
             resolved.preset.height,
             resolved.fps,
-            (savedBitrateKbps ?: resolved.preset.videoBitrateKbps) * 1_000, // RootEncoder expects bits/s.
+            cappedStartBitrate(savedBitrateKbps ?: resolved.preset.videoBitrateKbps) * 1_000, // RootEncoder expects bits/s.
             keyframeController.intervalSeconds, // Seconds, paired with the resolved FPS above.
             encoderRotationDegrees,
         )
@@ -3525,6 +3645,7 @@ class StreamingEngine @Inject constructor(
             }
             _streamingState.value = StreamingState.Idle
             adaptiveController = null
+            lastLivePowerTargetKbps = null
         } finally {
             stoppingStreams = false
         }
@@ -3537,16 +3658,16 @@ class StreamingEngine @Inject constructor(
      * im [AdaptiveBitrateController].
      */
     private fun sampleAdaptiveBitrate(measuredKbps: Long) {
-        if (!_adaptiveBitrateEnabled.value) return
         val cam = camera
         if (cam == null && sceneSession == null) return
-        val controller = adaptiveController ?: return
         val now = timeSource()
+        samplePowerProfile(now)
+        if (!_adaptiveBitrateEnabled.value) return
+        val controller = adaptiveController ?: return
         if (now - lastAdaptiveSampleMs < ADAPTIVE_SAMPLE_INTERVAL_MS) return
         lastAdaptiveSampleMs = now
         val nextKbps = controller.onSample(measuredKbps) ?: return
-        sceneSession?.setBitrateKbps(nextKbps) ?: cam?.setVideoBitrateOnFly(nextKbps * 1_000)
-        _bitrateDiagnostics.value = _bitrateDiagnostics.value?.copy(targetKbps = nextKbps)
+        applyBitrateKbps(nextKbps)
         Timber.i(
             "Adaptive bitrate: measured=%d kbps target=%d kbps mode=%s",
             measuredKbps,
@@ -3903,7 +4024,10 @@ class StreamingEngine @Inject constructor(
         _activeEncoder.value = null
         val portrait = requestedOutputOrientation?.let { it == com.vivid.core.data.AppOrientation.PORTRAIT }
             ?: (_sceneComposition.value?.let { it.canvasHeight > it.canvasWidth } ?: false)
-        if (!session.prepare(profile, portrait, savedBitrateKbps, keyframeController.intervalSeconds)) return false
+        val baseSceneKbps = savedBitrateKbps ?: profile.preset.videoBitrateKbps
+        val cappedSceneKbps = cappedStartBitrate(baseSceneKbps)
+        val sceneBitrate = if (savedBitrateKbps != null) cappedSceneKbps else cappedSceneKbps.takeIf { it != baseSceneKbps }
+        if (!session.prepare(profile, portrait, sceneBitrate, keyframeController.intervalSeconds)) return false
         _activeEncoder.value = profile
         encoderRotationDegrees = 0
         return true

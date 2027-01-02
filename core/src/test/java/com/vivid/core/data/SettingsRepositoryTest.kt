@@ -176,6 +176,32 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun `streamPowerMode defaults to AUTO and roundtrips in legacy settings`() = runTest {
+        val store = InMemoryPreferencesDataStore()
+        val repository = SettingsRepository(store)
+        assertEquals(StreamingPowerMode.AUTO, repository.appSettingsFlow.first().streamPowerMode)
+        repository.updateStreamPowerMode(StreamingPowerMode.SAVER)
+        assertEquals(StreamingPowerMode.SAVER, repository.appSettingsFlow.first().streamPowerMode)
+    }
+
+    @Test
+    fun `streamPowerMode persists per stream profile and updates the active profile`() = runTest {
+        val store = InMemoryPreferencesDataStore()
+        val repository = SettingsRepository(store)
+        val profiles = listOf(
+            StreamProfile("one", "One", streamPowerMode = StreamingPowerMode.BALANCED),
+            StreamProfile("two", "Two"),
+        )
+        repository.updateStreamProfiles(profiles, "one")
+        assertEquals(StreamingPowerMode.BALANCED, repository.appSettingsFlow.first().streamPowerMode)
+        repository.updateStreamPowerMode(StreamingPowerMode.SAVER)
+        val settings = repository.appSettingsFlow.first()
+        assertEquals(StreamingPowerMode.SAVER, settings.streamPowerMode)
+        assertEquals(StreamingPowerMode.SAVER, settings.streamProfiles.first { it.id == "one" }.streamPowerMode)
+        assertEquals(StreamingPowerMode.AUTO, settings.streamProfiles.first { it.id == "two" }.streamPowerMode)
+    }
+
+    @Test
     fun `appSettingsFlow should return default values if nothing is saved`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,

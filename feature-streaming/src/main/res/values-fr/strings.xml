@@ -284,4 +284,16 @@
     <string name="streaming_audio_preset_loud_crowd">Foule bruyante</string>
     <string name="streaming_audio_preset_custom">Personnalisé</string>
     <string name="streaming_audio_preset_selected">Sélectionné</string>
+    <string name="streaming_power_max_quality">Qualité max</string>
+    <string name="streaming_power_balanced">Équilibré</string>
+    <string name="streaming_power_saver">Économie</string>
+    <string name="streaming_power_reason_manual">Manuel</string>
+    <string name="streaming_power_reason_healthy">Tout va bien</string>
+    <string name="streaming_power_reason_low_battery">Batterie faible</string>
+    <string name="streaming_power_reason_critical_battery">Batterie critique</string>
+    <string name="streaming_power_reason_thermal_warm">Appareil chaud</string>
+    <string name="streaming_power_reason_thermal_hot">Appareil très chaud</string>
+    <string name="streaming_power_reason_mobile_network">Données mobiles</string>
+    <string name="streaming_power_profile">%1$s · %2$s</string>
+    <string name="streaming_power_caps">max. %1$d kbit/s · %2$d FPS</string>
 </resources>

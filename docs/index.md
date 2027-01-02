@@ -63,6 +63,7 @@
 |---|---|
 | [AI-Chat-Bot-Doku](https://github.com/thoser666/Vivid/blob/develop/docs/ai-chat-bot.md) | Bot-Modi, Owner-Befehle, Koexistenz |
 | [Audiokette & Sync-Offset](https://github.com/thoser666/Vivid/blob/develop/docs/audio-chain.md) | Audiokette, Mute, Pegelanzeige, Sync-Offset und Prepare-Fehler |
+| [Akku- und Temperaturprofile](https://github.com/thoser666/Vivid/blob/develop/docs/power-profiles.md) | Profile, Caps und Hysterese für Akku, Wärme und Netz |
 | [Architektur-Übersicht](https://github.com/thoser666/Vivid/blob/develop/docs/architecture/overview.md) | Technische Modulstruktur |
 | [Distribution & Kanäle](https://github.com/thoser666/Vivid/blob/develop/docs/distribution.md) | Stable/Nightly-Kadenz, SHA256SUMS, F-Droid-Repos, Accrescent |
 | [Kotlin-2.5-Upstream-Wächter (#504)](https://github.com/thoser666/Vivid/blob/develop/docs/kotlin-2.5-tracker.md) | Automatischer Wächter für CodeQL- und Hilt-Upstream, Tracking #605 |

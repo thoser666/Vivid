@@ -356,6 +356,12 @@
     <string name="encoder_codec_h265">H.265 (HEVC)</string>
     <string tools:ignore="Typos" name="encoder_codec_av1">AV1 (экспериментальный)</string>
     <string name="adaptive_bitrate">Автоматически адаптировать битрейт к соединению</string>
+    <string name="power_profile_title">Профиль батареи и температуры</string>
+    <string name="power_profile_desc">Выбирает битрейт и частоту кадров по заряду, зарядке, температуре устройства и сети. Автоматический режим переключается с гистерезисом; ручной выбор имеет приоритет.</string>
+    <string name="power_profile_auto">Автоматически</string>
+    <string name="power_profile_max_quality">Макс. качество</string>
+    <string name="power_profile_balanced">Сбалансированный</string>
+    <string name="power_profile_saver">Экономия</string>
 
     <!-- Subtitles (speech-to-text overlay, PARITY row 143) -->
     <string name="overlays_subtitles_title">Субтитры (преобразование речи в текст)</string>

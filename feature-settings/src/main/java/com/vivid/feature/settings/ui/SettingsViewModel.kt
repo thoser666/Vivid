@@ -13,6 +13,7 @@ import com.vivid.core.data.ChatOverlayPosition
 import com.vivid.core.data.ReplayAudioMode
 import com.vivid.core.data.StreamProfile
 import com.vivid.core.data.StreamPlatformType
+import com.vivid.core.data.StreamingPowerMode
 import com.vivid.core.data.SettingsRepository
 import com.vivid.core.data.ThemeMode
 import com.vivid.core.data.UiMode
@@ -314,6 +315,8 @@ class SettingsViewModel @Inject constructor(
 
     fun onAdaptiveBitrateChange(enabled: Boolean) { _uiState.value = _uiState.value.copy(adaptiveBitrateEnabled = enabled) }
 
+    fun onStreamPowerModeChange(mode: StreamingPowerMode) { _uiState.value = _uiState.value.copy(streamPowerMode = mode) }
+
     // Chat-Bot-Einstellungen.
     fun onChatBotEnabledChange(newEnabled: Boolean) { _uiState.value = _uiState.value.copy(chatBotEnabled = newEnabled) }
     fun onChatBotModeChange(newMode: ChatBotMode) { _uiState.value = _uiState.value.copy(chatBotMode = newMode) }
@@ -540,6 +543,7 @@ class SettingsViewModel @Inject constructor(
             settingsRepository.updateEncoderCodecPreference(currentSettings.videoCodecPreference)
             settingsRepository.updateEncoderAutoFallback(currentSettings.encoderAutoFallback)
             settingsRepository.updateAdaptiveBitrateEnabled(currentSettings.adaptiveBitrateEnabled)
+            settingsRepository.updateStreamPowerMode(currentSettings.streamPowerMode)
             settingsRepository.updateSubtitlesEnabled(currentSettings.subtitlesEnabled)
             settingsRepository.updateThemeSettings(
                 themeMode = currentSettings.themeMode,

@@ -130,7 +130,7 @@ internal class AgentProfiles @Inject constructor(private val repository: Setting
         private val CREDENTIAL_FIELDS = setOf("streamKey", "secondaryStreamKey", "obsPassword", "twitchChannelOauthToken")
         private val PUBLIC_FIELDS = setOf(
             "id", "name", "platform", STREAM_URL, "streamUseTls", SECONDARY_STREAM_URL, "secondaryStreamUseTls",
-            "encoderPreset", "videoCodecPreference", "encoderAutoFallback", "adaptiveBitrateEnabled", "videoFps",
+            "encoderPreset", "videoCodecPreference", "encoderAutoFallback", "adaptiveBitrateEnabled", "streamPowerMode", "videoFps",
             "videoBitrateKbps", "keyframeIntervalSeconds", "lowLightBoostEnabled", "replayAudioMode",
             "twitchStreamTitle", "twitchStreamCategory", "obsRemoteEnabled", OBS_HOST, "obsPort", "obsUseTls",
         )

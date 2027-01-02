@@ -162,4 +162,27 @@ class AdaptiveBitrateControllerTest {
         assertTrue(c.targetKbps < 6_000)
         assertFalse(c.targetKbps < 4_000)
     }
+
+    @Test
+    fun `setMaxBitrateKbps clamps target down and returns the new target`() {
+        val c = controller()
+        c.reset(6_000)
+        assertEquals(4_200, c.setMaxBitrateKbps(4_200))
+        assertEquals(4_200, c.targetKbps)
+        // A higher cap does not force an immediate increase.
+        assertNull(c.setMaxBitrateKbps(6_000))
+        assertEquals(4_200, c.targetKbps)
+    }
+
+    @Test
+    fun `setMaxBitrateKbps raises the ceiling for later increases`() {
+        val c = controller()
+        c.reset(4_200)
+        assertNull(c.setMaxBitrateKbps(4_200))
+        repeat(10) { c.onSample(4_150) }
+        assertEquals(4_200, c.targetKbps)
+        assertNull(c.setMaxBitrateKbps(6_000))
+        repeat(10) { c.onSample(4_150) }
+        assertEquals(4_700, c.targetKbps)
+    }
 }

@@ -194,6 +194,18 @@ class StreamProfilesScreenTest {
         org.junit.Assert.assertEquals(4, draft.value!!.keyframeIntervalSeconds)
     }
 
+    @Test fun `video page selects battery profile and keeps it in the draft`() {
+        show(listOf(first))
+        details()
+        scrollClick(VIDEO_LABEL)
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Battery and thermal profile"))
+        compose.onNodeWithText("Battery and thermal profile").assertExists()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Saver"))
+        compose.onNode(hasText("Saver")).performClick()
+        org.junit.Assert.assertEquals(StreamingPowerMode.SAVER, draft.value!!.streamPowerMode)
+        compose.onNode(hasText("Saver").and(hasStateDescription("Selected"))).assertExists()
+    }
+
     @Test fun `dragging reorders streams without toggling or opening them`() {
         val third = second.copy(id = "c", name = "Third")
         show(listOf(first, second, third), "b")

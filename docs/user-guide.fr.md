@@ -122,6 +122,8 @@ Avant le démarrage, Vivid valide la configuration et affiche des messages clair
 
 Si la préparation de l'audio ou de la vidéo échoue, l'écran de streaming garde la cause visible (« Préparation de l'audio impossible (micro/encodeur) » ou « Préparation de la vidéo impossible (caméra/encodeur) ») jusqu'à ce que tu appuies sur le bandeau. Le mute et le vumètre se trouvent dans la barre de contrôle inférieure ; le retard audio (sync offset) est sous **Paramètres → Audio**.
 
+**Profil batterie et température :** sous **Paramètres → Streaming & OBS → ouvrir un stream → Vidéo**, choisis **Automatique**, **Qualité max**, **Équilibré** ou **Économie**. L'automatique réduit le débit et la cadence en cas de batterie faible, de chauffe ou de données mobiles et change avec hystérésis. Un mode manuel a priorité. L'écran de streaming affiche le profil actif, sa raison et les limites. Un débit plus bas s'applique tout de suite ; les limites de cadence et de résolution au prochain démarrage du stream. Détails : [Profils batterie et température](power-profiles.md).
+
 Le menu **Contrôles** regroupe les sources Caméra, Écran et Vidéo, puis **Enregistrer**, les contrôles caméra, les filtres, Boost, LUT et le traitement des couleurs. L'engrenage en haut à droite ouvre les paramètres. Les scènes se gèrent dans **Paramètres → Scènes et widgets** : réorganiser, activer ou supprimer par balayage les scènes et les widgets partagés. Chaque scène choisit une caméra, la capture d’écran ou une source vide et possède ses propres positions de widgets. Le changement automatique et la confidentialité suivent les deux listes. **Enregistrer** sauvegarde la vidéo actuelle de la caméra en MP4 local, sans URL de stream ni stream actif. Une URL vide est signalée uniquement après un appui sur Démarrer. Les contrôles caméra et les effets fonctionnent aussi dans l'aperçu au repos si l'autorisation caméra est déjà accordée.
 
 ### Arrêter le stream
@@ -364,7 +366,7 @@ L'écran des paramètres est organisé en sept catégories (comme Moblin) :
 
 | Catégorie | Contenu |
 |---|---|
-| 🎬 **Streaming & OBS** | Streams enregistrés (Twitch/YouTube/Kick/Custom), un seul stream actif, paramètres vidéo/enregistrement/multi-streaming/OBS par stream |
+| 🎬 **Streaming & OBS** | Streams enregistrés (Twitch/YouTube/Kick/Custom), un seul stream actif, paramètres vidéo/enregistrement/multi-streaming/OBS par stream, y compris le profil batterie/température ([détails](power-profiles.md)) |
 | 🎨 **Apparence** | En premier : mode Portrait (par défaut) / Paysage, mémorisé immédiatement ; tourner l’appareil ne change pas le mode. Mode de design (Système/Clair/Sombre/AMOLED) + couleur d'accent (6 couleurs choisies, vert Vivid par défaut) |
 | 🧩 **Scènes et widgets** | Overlay de chat Twitch (chaîne + toggle), widget texte/info (heure/GPS/vitesse/altitude — chacun avec toggle + autorisation d'exécution ; texte de modèle personnalisé avec variables comme `{time}`, `{speed}`, `{road}`, `{city}`, `{country}` — les noms de lieux sont résolus automatiquement par géocodage inverse et mis en cache) |
 | 🎤 **Audio** | Chaîne audio avec noise gate, AGC et limiteur plus préréglages, mute et vumètre du micro, retard audio (sync offset, 0–500 ms) pour aligner le son sur l'image, et diagnostic en direct. Détails : [Chaîne audio](audio-chain.md) |

@@ -111,6 +111,7 @@ class SettingsRepository @Inject constructor(
         val ENCODER_CODEC_PREFERENCE = stringPreferencesKey("encoder_codec_preference")
         val ENCODER_AUTO_FALLBACK = booleanPreferencesKey("encoder_auto_fallback")
         val ADAPTIVE_BITRATE_ENABLED = booleanPreferencesKey("adaptive_bitrate_enabled")
+        val STREAM_POWER_MODE = stringPreferencesKey("stream_power_mode")
         val SUBTITLES_ENABLED = booleanPreferencesKey("subtitles_enabled")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val APP_ORIENTATION = stringPreferencesKey("app_orientation")
@@ -229,6 +230,7 @@ class SettingsRepository @Inject constructor(
             ),
             encoderAutoFallback = read(PrefKeys.ENCODER_AUTO_FALLBACK, true),
             adaptiveBitrateEnabled = read(PrefKeys.ADAPTIVE_BITRATE_ENABLED, false),
+            streamPowerMode = StreamingPowerMode.fromName(prefs[PrefKeys.STREAM_POWER_MODE]),
             subtitlesEnabled = read(PrefKeys.SUBTITLES_ENABLED, false),
         )
         val themeData = ThemePrefs(
@@ -341,6 +343,7 @@ class SettingsRepository @Inject constructor(
             videoCodecPreference = widgetData.encoderCodecPreference,
             encoderAutoFallback = widgetData.encoderAutoFallback,
             adaptiveBitrateEnabled = widgetData.adaptiveBitrateEnabled,
+            streamPowerMode = widgetData.streamPowerMode,
             subtitlesEnabled = widgetData.subtitlesEnabled,
             )
 
@@ -734,6 +737,7 @@ class SettingsRepository @Inject constructor(
         val encoderCodecPreference: VideoCodecPreference,
         val encoderAutoFallback: Boolean,
         val adaptiveBitrateEnabled: Boolean,
+        val streamPowerMode: StreamingPowerMode,
         val subtitlesEnabled: Boolean,
     )
 
@@ -823,6 +827,14 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { prefs ->
             prefs.updateActiveProfile { it.copy(adaptiveBitrateEnabled = enabled) }
             prefs[PrefKeys.ADAPTIVE_BITRATE_ENABLED] = enabled
+        }
+    }
+
+    /** Battery/thermal streaming profile (#589) speichern. */
+    suspend fun updateStreamPowerMode(mode: StreamingPowerMode) {
+        dataStore.edit { prefs ->
+            prefs.updateActiveProfile { it.copy(streamPowerMode = mode) }
+            prefs[PrefKeys.STREAM_POWER_MODE] = mode.name
         }
     }
 

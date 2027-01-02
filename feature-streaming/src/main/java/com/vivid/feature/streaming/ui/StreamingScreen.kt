@@ -178,6 +178,7 @@ fun StreamingScreen(
     val streamStartedAtMs by streamingEngine.streamStartedAtMs.collectAsStateWithLifecycle()
     val cameraModeStatus by streamingEngine.cameraModeStatus.collectAsStateWithLifecycle()
     val bitrateDiagnostics by streamingEngine.bitrateDiagnostics.collectAsStateWithLifecycle()
+    val powerProfile by streamingEngine.powerProfile.collectAsStateWithLifecycle()
     val activeSourceKind by streamingEngine.activeSourceKind.collectAsStateWithLifecycle()
     val audioChainState by viewModel.audioChainState.collectAsStateWithLifecycle(AudioChainState())
     val micAudioState by streamingEngine.micAudioState.collectAsStateWithLifecycle(MicAudioState())
@@ -355,6 +356,7 @@ fun StreamingScreen(
                     onVideoPicker = { requestVideoPicker() },
                     audioChainState = audioChainState,
                     micAudioState = micAudioState,
+                    powerProfile = powerProfile,
                     onToggleMicMute = viewModel::setMicMuted,
                     onSelectAudioPreset = viewModel::selectAudioPreset,
                     panelContent = preflightOverlay,
@@ -382,6 +384,7 @@ fun StreamingScreen(
                     onEditScene = { scenes.firstOrNull { it.id == activeSceneId }?.let(viewModel::openSceneEditor) },
                     audioChainState = audioChainState,
                     micAudioState = micAudioState,
+                    powerProfile = powerProfile,
                     onToggleMicMute = viewModel::setMicMuted,
                     onSelectAudioPreset = viewModel::selectAudioPreset,
                     panelContent = preflightOverlay,
@@ -477,6 +480,7 @@ private fun EasyModeContent(
     onVideoPicker: () -> Unit,
     audioChainState: AudioChainState,
     micAudioState: MicAudioState,
+    powerProfile: com.vivid.core.data.PowerProfileDecision?,
     onToggleMicMute: (Boolean) -> Unit,
     onSelectAudioPreset: (String) -> Unit,
     panelContent: @Composable BoxScope.() -> Unit = {},
@@ -487,6 +491,7 @@ private fun EasyModeContent(
         onSettings = onSettings,
         panelContent = panelContent,
         bottomContent = {
+            PowerProfileBadge(powerProfile)
             MicAudioControls(
                 state = micAudioState,
                 document = audioChainState.document,
@@ -538,6 +543,7 @@ private fun StudioModeContent(
     onEditScene: () -> Unit,
     audioChainState: AudioChainState,
     micAudioState: MicAudioState,
+    powerProfile: com.vivid.core.data.PowerProfileDecision?,
     onToggleMicMute: (Boolean) -> Unit,
     onSelectAudioPreset: (String) -> Unit,
     panelContent: @Composable BoxScope.() -> Unit = {},
@@ -559,6 +565,7 @@ private fun StudioModeContent(
                 showScenes = appSettings.localOverlays.showScenes,
                 modifier = Modifier.align(Alignment.End).widthIn(max = ControlPanelMaxWidth),
             )
+            PowerProfileBadge(powerProfile)
             MicAudioControls(
                 state = micAudioState,
                 document = audioChainState.document,

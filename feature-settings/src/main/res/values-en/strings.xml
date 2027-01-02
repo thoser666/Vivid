@@ -354,6 +354,12 @@
     <string name="encoder_codec_h265">H.265 (HEVC)</string>
     <string tools:ignore="Typos" name="encoder_codec_av1">AV1 (experimental)</string>
     <string name="adaptive_bitrate">Automatically adapt bitrate to the connection</string>
+    <string name="power_profile_title">Battery and thermal profile</string>
+    <string name="power_profile_desc">Sets bitrate and frame rate from battery level, charging state, device temperature and network. Automatic switches with hysteresis; a manual choice wins.</string>
+    <string name="power_profile_auto">Automatic</string>
+    <string name="power_profile_max_quality">Max quality</string>
+    <string name="power_profile_balanced">Balanced</string>
+    <string name="power_profile_saver">Saver</string>
 
     <!-- Subtitles (speech-to-text overlay, PARITY row 143) -->
     <string name="overlays_subtitles_title">Subtitles (speech-to-text)</string>

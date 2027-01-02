@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.stateDescription
 import com.vivid.core.data.AppSettings
 import com.vivid.core.data.EncoderPreset
 import com.vivid.core.data.ReplayAudioMode
+import com.vivid.core.data.StreamingPowerMode
 import com.vivid.core.data.VideoCodecPreference
 import com.vivid.feature.chat.twitch.TwitchChannelUiState
 import com.vivid.feature.chat.twitch.TwitchChannelViewModel
@@ -422,6 +423,39 @@ private fun StreamEncoderSettings(uiState: AppSettings, viewModel: SettingsViewM
             onCheckedChange = { value -> viewModel.updateStreamDraft { it.copy(adaptiveBitrateEnabled = value) } },
         )
     }
+    HorizontalDivider()
+    Text(stringResource(R.string.power_profile_title), style = MaterialTheme.typography.titleMedium)
+    Text(
+        text = stringResource(R.string.power_profile_desc),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2),
+    ) {
+        StreamingPowerMode.entries.forEach { mode ->
+            val chipState = stringResource(
+                if (mode == uiState.streamPowerMode) R.string.a11y_selected else R.string.a11y_not_selected,
+            )
+            FilterChip(
+                selected = mode == uiState.streamPowerMode,
+                onClick = { viewModel.updateStreamDraft { it.copy(streamPowerMode = mode) } },
+                label = { Text(stringResource(mode.labelRes())) },
+                modifier = Modifier.semantics {
+                    role = Role.Checkbox
+                    stateDescription = chipState
+                },
+            )
+        }
+    }
+}
+
+private fun StreamingPowerMode.labelRes(): Int = when (this) {
+    StreamingPowerMode.AUTO -> R.string.power_profile_auto
+    StreamingPowerMode.MAX_QUALITY -> R.string.power_profile_max_quality
+    StreamingPowerMode.BALANCED -> R.string.power_profile_balanced
+    StreamingPowerMode.SAVER -> R.string.power_profile_saver
 }
 
 @Composable
