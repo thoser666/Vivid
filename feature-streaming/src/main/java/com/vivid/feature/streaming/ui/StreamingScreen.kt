@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.material3.Icon
@@ -114,6 +115,8 @@ import com.vivid.feature.streaming.PreflightPermissions
 import com.vivid.feature.streaming.PreflightPreconditions
 import com.vivid.feature.streaming.PreflightSession
 import com.vivid.feature.streaming.R
+import com.vivid.feature.streaming.RecordingSpace
+import com.vivid.feature.streaming.RecordingSpaceStatus
 import com.vivid.feature.streaming.ReplayState
 import com.vivid.feature.streaming.StreamTargetState
 import com.vivid.feature.streaming.StreamTargetStatus
@@ -201,11 +204,13 @@ fun StreamingScreen(
     val activeScene = scenes.firstOrNull { it.id == activeSceneId }
     // Preconditions vor dem Go-Live (#484): Videoquelle, letzter Zielzustand und
     // ob schon eine Uebertragung laeuft. Nur der laufende Stream blockiert.
-    val preflightPreconditions = remember(activeScene, targetStates, streamingState) {
+    val lowStorage = RecordingSpace.statusOf(RecordingSpace.freeBytes(context.filesDir)) != RecordingSpaceStatus.OK
+    val preflightPreconditions = remember(activeScene, targetStates, streamingState, lowStorage) {
         PreflightPreconditions(
             hasVideoSource = activeScene?.videoSource != SceneVideoSource.EMPTY,
             targetReachable = targetStates.none { it.status == StreamTargetStatus.FAILED },
             streamAlreadyRunning = streamingState is StreamingState.Streaming,
+            lowStorageWarning = lowStorage,
         )
     }
     val preflight = remember(configIssues, bitrateDiagnostics, permissions, preflightPreconditions) {
@@ -718,6 +723,7 @@ private fun BoxScope.StreamingControlsMenu(
                     },
                 )
                 RecordingMenuItem(streamingEngine, onRecord)
+                HighlightMenuItem(streamingEngine)
                 CameraToggleItems(streamingEngine, navController, ::dismissControls)
                 VideoEffectItems(streamingEngine)
                 ExposureMenuItems(streamingEngine)
@@ -1036,6 +1042,26 @@ private fun RecordingMenuItem(streamingEngine: StreamingEngine, onRecord: () -> 
                     },
                 ),
             )
+        },
+    )
+}
+
+@Composable
+private fun HighlightMenuItem(streamingEngine: StreamingEngine) {
+    val replayState by streamingEngine.replayState.collectAsStateWithLifecycle()
+    val marks by streamingEngine.highlightMarks.collectAsStateWithLifecycle()
+    if (replayState !is ReplayState.Recording) return
+    DropdownMenuItem(
+        modifier = Modifier.testTag("replay_highlight"),
+        onClick = { streamingEngine.addHighlight() },
+        leadingIcon = {
+            Icon(Icons.Filled.Star, contentDescription = null)
+        },
+        text = { Text(stringResource(R.string.streaming_highlight_mark)) },
+        trailingIcon = if (marks.isEmpty()) {
+            null
+        } else {
+            { Text(marks.size.toString()) }
         },
     )
 }

@@ -95,6 +95,7 @@
     <string name="notif_scene_capture_title">Capture de scène active</string>
     <string name="notif_scene_capture_text">Capture d’écran pour la prévisualisation de scène</string>
     <string name="notif_mic_muted">Micro coupé</string>
+    <string name="notif_local_recording">Enregistrement local en cours</string>
     <string name="notif_channel_mic_silence_name">Alerte micro</string>
     <string name="notif_channel_mic_silence_desc">Avertit lorsque le stream en direct tourne, que le micro n\'est pas coupé et qu\'aucun son n\'arrive.</string>
     <string name="notif_mic_silence_title">Aucun son du micro</string>

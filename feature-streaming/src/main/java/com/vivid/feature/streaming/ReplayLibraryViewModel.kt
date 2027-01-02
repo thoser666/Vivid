@@ -24,7 +24,12 @@ data class ReplayItem(
     val lastModified: Long,
     /** Pfad des Thumbnail-JPEGs (null = noch nicht geladen oder nicht erzeugbar). */
     val thumbnailPath: String? = null,
+    /** Number of persisted highlight marks for the recording (#584). */
+    val highlightCount: Int = 0,
 )
+
+/** Result of exporting highlight clips for one recording (#584). */
+data class HighlightExportResult(val exportedCount: Int, val failed: Boolean)
 
 /** UI-Zustand der Replay-Bibliothek. */
 data class ReplayLibraryUiState(
@@ -36,6 +41,10 @@ data class ReplayLibraryUiState(
     val playing: ReplayItem? = null,
     /** Replay, das als Stream-Videoquelle aktiviert wurde (für die UI-Bestätigung). */
     val usedAsSource: ReplayItem? = null,
+    /** True while highlight clips are being exported. */
+    val exporting: Boolean = false,
+    /** Last highlight export result, cleared by the UI after showing it. */
+    val exportResult: HighlightExportResult? = null,
 )
 
 /**
@@ -51,6 +60,7 @@ class ReplayLibraryViewModel @Inject constructor(
     private val thumbnails: ReplayThumbnailStore,
     @ApplicationContext private val appContext: Context,
     private val streamingEngine: StreamingEngine,
+    private val clipService: HighlightClipService,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ReplayLibraryUiState())
@@ -102,6 +112,25 @@ class ReplayLibraryViewModel @Inject constructor(
     /** Verwirft die „Als Quelle verwendet“-Bestätigung (nur UI-Zustand). */
     fun dismissUsedAsSource() {
         _uiState.value = _uiState.value.copy(usedAsSource = null)
+    }
+
+    /** Exports the marked highlight clips of [item] into the gallery (#584). */
+    fun exportHighlights(item: ReplayItem) {
+        if (_uiState.value.exporting) return
+        _uiState.value = _uiState.value.copy(exporting = true, exportResult = null)
+        viewModelScope.launch {
+            val result = runCatching { clipService.export(item.file) }
+                .getOrElse { HighlightClipService.Result(failed = 1) }
+            _uiState.value = _uiState.value.copy(
+                exporting = false,
+                exportResult = HighlightExportResult(result.exported.size, failed = result.failed > 0),
+            )
+        }
+    }
+
+    /** Clears the last export result after the UI showed it. */
+    fun dismissExportResult() {
+        _uiState.value = _uiState.value.copy(exportResult = null)
     }
 
     /** Schließt den Player. */
@@ -162,5 +191,6 @@ class ReplayLibraryViewModel @Inject constructor(
         name = file.name,
         sizeBytes = file.length(),
         lastModified = file.lastModified(),
+        highlightCount = library.highlightCount(file),
     )
 }

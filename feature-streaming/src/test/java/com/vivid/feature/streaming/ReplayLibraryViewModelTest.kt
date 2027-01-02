@@ -33,14 +33,16 @@ class ReplayLibraryViewModelTest {
     private lateinit var storage: ReplayStorage
     private lateinit var library: ReplayLibrary
     private lateinit var streamingEngine: StreamingEngine
+    private lateinit var clipService: HighlightClipService
     private lateinit var viewModel: ReplayLibraryViewModel
 
     @BeforeEach
     fun setUp() {
         Dispatchers.setMain(StandardTestDispatcher())
         storage = ReplayStorage(tempDir, maxFiles = 3)
-        library = ReplayLibrary(storage)
+        library = ReplayLibrary(storage, highlights = HighlightStore())
         streamingEngine = mockk(relaxed = true)
+        clipService = mockk(relaxed = true)
         viewModel = ReplayLibraryViewModel(
             library = library,
             thumbnails = mockk(),
@@ -48,6 +50,7 @@ class ReplayLibraryViewModelTest {
                 every { packageName } returns "com.vivid.test"
             },
             streamingEngine = streamingEngine,
+            clipService = clipService,
         )
     }
 
@@ -213,6 +216,68 @@ class ReplayLibraryViewModelTest {
 
         assertTrue(library.delete(file))
         assertFalse(file.exists())
+    }
+
+    @Test
+    fun `refresh loads the highlight count from the sidecar`() = runTest {
+        val file = newFile("replay-marked.mp4")
+        HighlightStore().save(file, listOf(5_000L, 30_000L))
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        val item = viewModel.uiState.value.items.single()
+        assertEquals(2, item.highlightCount)
+    }
+
+    @Test
+    fun `exportHighlights stores the exported count and clears the result`() = runTest {
+        val file = newFile("replay-export.mp4")
+        HighlightStore().save(file, listOf(5_000L))
+        viewModel.refresh()
+        advanceUntilIdle()
+        val item = viewModel.uiState.value.items.single()
+        every { clipService.export(file) } returns HighlightClipService.Result(listOf("a.mp4", "b.mp4"), 0)
+
+        viewModel.exportHighlights(item)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.exporting)
+        assertEquals(HighlightExportResult(exportedCount = 2, failed = false), viewModel.uiState.value.exportResult)
+
+        viewModel.dismissExportResult()
+        assertNull(viewModel.uiState.value.exportResult)
+    }
+
+    @Test
+    fun `exportHighlights reports failures without throwing`() = runTest {
+        val file = newFile("replay-broken.mp4")
+        viewModel.refresh()
+        advanceUntilIdle()
+        val item = viewModel.uiState.value.items.single()
+        every { clipService.export(file) } throws IllegalStateException("broken")
+
+        viewModel.exportHighlights(item)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.exporting)
+        assertEquals(HighlightExportResult(exportedCount = 0, failed = true), viewModel.uiState.value.exportResult)
+    }
+
+    @Test
+    fun `confirmDelete also removes the highlight sidecar`() = runTest {
+        val file = newFile("replay-with-marks.mp4")
+        HighlightStore().save(file, listOf(1_000L))
+        viewModel.refresh()
+        advanceUntilIdle()
+        val item = viewModel.uiState.value.items.single()
+
+        viewModel.requestDelete(item)
+        viewModel.confirmDelete()
+        advanceUntilIdle()
+
+        assertFalse(file.exists())
+        assertFalse(HighlightStore.sidecarFor(file).exists())
     }
 
     @Test

@@ -40,10 +40,16 @@ class ReplayLibraryScreenRobolectricTest {
     private lateinit var navController: androidx.navigation.NavController
     private val uiState = MutableStateFlow(ReplayLibraryUiState())
 
-    private fun item(name: String, sizeBytes: Long = 1024L): ReplayItem {
+    private fun item(name: String, sizeBytes: Long = 1024L, highlightCount: Int = 0): ReplayItem {
         val file = File.createTempFile(name, ".mp4")
         file.writeText("x")
-        return ReplayItem(file = file, name = name, sizeBytes = sizeBytes, lastModified = 1_700_000_000_000L)
+        return ReplayItem(
+            file = file,
+            name = name,
+            sizeBytes = sizeBytes,
+            lastModified = 1_700_000_000_000L,
+            highlightCount = highlightCount,
+        )
     }
 
     private fun setContent() {
@@ -148,6 +154,38 @@ class ReplayLibraryScreenRobolectricTest {
         // Kopfzeile/Header bleibt im LazyColumn-Scope vorhanden.
         composeRule.onNodeWithText("Replays").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Delete all").assertIsDisplayed()
+    }
+
+    @Test
+    fun `marked recording shows highlight count and export button`() {
+        val replay = item("clip-marked", highlightCount = 2)
+        uiState.value = ReplayLibraryUiState(items = listOf(replay))
+        setContent()
+
+        composeRule.onNodeWithText("2 highlight(s) marked").assertIsDisplayed()
+        composeRule.onNodeWithText("Export clips").assertIsDisplayed().performClick()
+        verify(exactly = 1) { viewModel.exportHighlights(replay) }
+    }
+
+    @Test
+    fun `unmarked recording shows no export button`() {
+        uiState.value = ReplayLibraryUiState(items = listOf(item("clip-plain")))
+        setContent()
+
+        composeRule.onNodeWithText("Export clips").assertDoesNotExist()
+    }
+
+    @Test
+    fun `export result banner shows count and dismisses`() {
+        uiState.value = ReplayLibraryUiState(
+            items = listOf(item("clip-exported", highlightCount = 1)),
+            exportResult = com.vivid.feature.streaming.HighlightExportResult(exportedCount = 2, failed = false),
+        )
+        setContent()
+
+        composeRule.onNodeWithText("Saved 2 clip(s) to the gallery.").assertIsDisplayed()
+        composeRule.onNodeWithText("OK").performClick()
+        verify(exactly = 1) { viewModel.dismissExportResult() }
     }
 
     @Test

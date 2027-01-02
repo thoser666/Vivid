@@ -68,6 +68,8 @@ internal data class PreflightPreconditions(
     val hasVideoSource: Boolean = true,
     val targetReachable: Boolean = true,
     val streamAlreadyRunning: Boolean = false,
+    /** True when free storage is below the recording warning threshold (#584). */
+    val lowStorageWarning: Boolean = false,
 )
 
 /**
@@ -156,6 +158,9 @@ internal fun preflightFindings(
                     fix = PreflightFix.STREAM_SETTINGS,
                 ),
             )
+        }
+        if (preconditions.lowStorageWarning) {
+            add(PreflightFinding(PreflightState.WARNING, R.string.streaming_preflight_low_storage_warning))
         }
         addAll(runtimeRows.filter { it.isWarning })
         if (encoder != null) add(encoder)

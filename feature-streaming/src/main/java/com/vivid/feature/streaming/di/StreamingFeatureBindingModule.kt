@@ -2,7 +2,12 @@ package com.vivid.feature.streaming.di
 
 import com.vivid.core.remote.StreamControl
 import com.vivid.feature.streaming.CameraFactory
+import com.vivid.feature.streaming.GalleryClipPublisher
+import com.vivid.feature.streaming.HighlightClipService
+import com.vivid.feature.streaming.HighlightStore
+import com.vivid.feature.streaming.MediaMetadataDurationReader
 import com.vivid.feature.streaming.MediaMetadataReplayThumbnailStore
+import com.vivid.feature.streaming.MediaMuxerClipExporter
 import com.vivid.feature.streaming.RtmpCamera2Factory
 import com.vivid.feature.streaming.ReplayLibrary
 import com.vivid.feature.streaming.ReplayStorage
@@ -79,5 +84,23 @@ object StreamingFeatureScopeModule {
     fun provideReplayLibrary(
         @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context,
         thumbnails: ReplayThumbnailStore,
-    ): ReplayLibrary = ReplayLibrary(replayStorage(context), thumbnails)
+        highlights: HighlightStore,
+    ): ReplayLibrary = ReplayLibrary(replayStorage(context), thumbnails, highlights)
+
+    @Provides
+    @Singleton
+    fun provideHighlightStore(): HighlightStore = HighlightStore()
+
+    @Provides
+    @Singleton
+    fun provideHighlightClipService(
+        @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context,
+        highlights: HighlightStore,
+    ): HighlightClipService = HighlightClipService(
+        exporter = MediaMuxerClipExporter(),
+        publisher = GalleryClipPublisher(context),
+        durationReader = MediaMetadataDurationReader(),
+        highlights = highlights,
+        tempDir = java.io.File(context.cacheDir, "highlight-clips"),
+    )
 }

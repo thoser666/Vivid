@@ -128,28 +128,55 @@ fun ReplayLibraryScreen(
                     }
                 }
 
-                else -> LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(VividSpacing.x4),
-                    verticalArrangement = Arrangement.spacedBy(VividSpacing.x3),
-                ) {
-                    items(uiState.items, key = { it.file.absolutePath }) { item ->
-                        ReplayItemCard(
-                            item = item,
-                            onPlay = { viewModel.open(item) },
-                            onShare = {
-                                viewModel.shareIntent(item)?.let { intent ->
-                                    context.startActivity(
-                                        android.content.Intent.createChooser(
-                                            intent,
-                                            shareTitle,
-                                        ),
-                                    )
-                                }
-                            },
-                            onDelete = { viewModel.requestDelete(item) },
-                            onUseAsSource = { viewModel.useAsSource(item) },
-                        )
+                else -> Column(modifier = Modifier.fillMaxSize()) {
+                    uiState.exportResult?.let { result ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = VividSpacing.x4, vertical = VividSpacing.x2),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (result.failed || result.exportedCount == 0) {
+                                    stringResource(R.string.replay_library_export_failed)
+                                } else {
+                                    stringResource(R.string.replay_library_export_done, result.exportedCount)
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = viewModel::dismissExportResult) {
+                                Text(stringResource(R.string.replay_library_export_ok))
+                            }
+                        }
+                    }
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(VividSpacing.x4),
+                        verticalArrangement = Arrangement.spacedBy(VividSpacing.x3),
+                    ) {
+                        items(uiState.items, key = { it.file.absolutePath }) { item ->
+                            ReplayItemCard(
+                                item = item,
+                                exporting = uiState.exporting,
+                                onPlay = { viewModel.open(item) },
+                                onShare = {
+                                    viewModel.shareIntent(item)?.let { intent ->
+                                        context.startActivity(
+                                            android.content.Intent.createChooser(
+                                                intent,
+                                                shareTitle,
+                                            ),
+                                        )
+                                    }
+                                },
+                                onDelete = { viewModel.requestDelete(item) },
+                                onUseAsSource = { viewModel.useAsSource(item) },
+                                onExportClips = { viewModel.exportHighlights(item) },
+                            )
+                        }
                     }
                 }
             }
@@ -221,10 +248,12 @@ fun ReplayLibraryScreen(
 @Composable
 private fun ReplayItemCard(
     item: ReplayItem,
+    exporting: Boolean,
     onPlay: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
     onUseAsSource: () -> Boolean,
+    onExportClips: () -> Unit,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(VividSpacing.x3)) {
@@ -238,6 +267,14 @@ private fun ReplayItemCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (item.highlightCount > 0) {
+                Spacer(Modifier.height(VividSpacing.x05))
+                Text(
+                    text = stringResource(R.string.replay_library_highlights_count, item.highlightCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
             Spacer(Modifier.height(VividSpacing.x2))
             Row {
                 FilledTonalButton(onClick = onPlay, enabled = item.sizeBytes > 0) {
@@ -267,6 +304,12 @@ private fun ReplayItemCard(
                     contentDescription = stringResource(R.string.replay_library_delete),
                     onClick = onDelete,
                 )
+            }
+            if (item.highlightCount > 0) {
+                Spacer(Modifier.height(VividSpacing.x2))
+                FilledTonalButton(onClick = onExportClips, enabled = !exporting) {
+                    Text(stringResource(R.string.replay_library_export_clips))
+                }
             }
         }
     }

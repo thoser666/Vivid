@@ -160,6 +160,25 @@ class StreamingServiceSupportTest {
         assertEquals(0, reported)
     }
     @Test
+    fun `notificationContentText appends muted and recording markers`() {
+        val resolve: (Int) -> String = { id -> "res:$id" }
+
+        assertEquals("live", StreamingServiceSupport.notificationContentText("live", muted = false, recording = false, resolve = resolve))
+        assertEquals(
+            "live · res:${R.string.notif_mic_muted}",
+            StreamingServiceSupport.notificationContentText("live", muted = true, recording = false, resolve = resolve),
+        )
+        assertEquals(
+            "live · res:${R.string.notif_local_recording}",
+            StreamingServiceSupport.notificationContentText("live", muted = false, recording = true, resolve = resolve),
+        )
+        assertEquals(
+            "live · res:${R.string.notif_mic_muted} · res:${R.string.notif_local_recording}",
+            StreamingServiceSupport.notificationContentText("live", muted = true, recording = true, resolve = resolve),
+        )
+    }
+
+    @Test
     fun `requiresMediaProjectionFgs is true only for screen capture`() {
         assertTrue(StreamingServiceSupport.requiresMediaProjectionFgs(VideoSourceKind.SCREEN_CAPTURE))
         assertFalse(StreamingServiceSupport.requiresMediaProjectionFgs(VideoSourceKind.CAMERA))

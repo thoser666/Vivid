@@ -92,6 +92,21 @@ object StreamingServiceSupport {
     }
 
     /**
+     * Builds the notification content line: the status text plus optional
+     * markers for a muted microphone and a running local recording (#485/#584).
+     */
+    fun notificationContentText(
+        baseText: String,
+        muted: Boolean,
+        recording: Boolean,
+        resolve: (Int) -> String,
+    ): String = buildList {
+        add(baseText)
+        if (muted) add(resolve(R.string.notif_mic_muted))
+        if (recording) add(resolve(R.string.notif_local_recording))
+    }.joinToString(" · ")
+
+    /**
      * Führt den Streamstart aus und hält dabei den #327-Vertrag ein: eine
      * Exception aus dem Start darf den Service **nicht** verlassen.
      *

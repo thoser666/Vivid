@@ -143,6 +143,7 @@ class StreamingScreenRobolectricTest {
         every { engine.activeLutPreset } returns MutableStateFlow(LutPreset.NONE)
         every { engine.activeColorSpace } returns MutableStateFlow(ColorSpace.SRGB)
         every { engine.replayState } returns MutableStateFlow<ReplayState>(ReplayState.Idle)
+        every { engine.highlightMarks } returns MutableStateFlow<List<Long>>(emptyList())
         every { engine.exposure } returns MutableStateFlow(0)
         every { engine.exposureRange } returns MutableStateFlow<IntRange?>(null)
         every { engine.autoExposureEnabled } returns MutableStateFlow(true)
@@ -629,8 +630,20 @@ class StreamingScreenRobolectricTest {
         openControls()
         composeRule.onNodeWithTag(RECORD_ITEM_TAG).performClick()
         composeRule.onNodeWithTag(CONTROLS_BUTTON_TAG).performClick()
-        composeRule.onNodeWithText("Could not start recording. Check camera and microphone permissions and try again.")
+        composeRule.onNodeWithText("Could not start recording. Check camera and microphone permissions, free storage and try again.")
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun `recording offers a highlight item that marks the current moment`() {
+        grantRecordingPermissions()
+        val recording = MutableStateFlow<ReplayState>(ReplayState.Recording(java.io.File("/tmp/test-record.mp4")))
+        every { engine.replayState } returns recording
+        setContent()
+        openControls()
+
+        composeRule.onNodeWithTag(HIGHLIGHT_ITEM_TAG).assertIsDisplayed().performClick()
+        verify(exactly = 1) { engine.addHighlight() }
     }
 
     @Test
@@ -1150,6 +1163,7 @@ class StreamingScreenRobolectricTest {
         private const val CONTROLS_BUTTON_TAG = "open_controls"
         private const val SCENES_PANEL_TAG = "scenes_panel"
         private const val RECORD_ITEM_TAG = "replay_record"
+        private const val HIGHLIGHT_ITEM_TAG = "replay_highlight"
         private const val MISSING_URL_MESSAGE = "No stream URL configured. Please add it in the settings."
         private const val NO_KEY_MESSAGE = "No stream key set. Twitch, YouTube and Kick require a key."
         private const val ENCODER_MISMATCH_MESSAGE =

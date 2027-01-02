@@ -114,6 +114,11 @@
     <string name="replay_library_delete_confirm">Supprimer</string>
     <string name="replay_library_delete_cancel">Annuler</string>
     <string name="replay_library_close_player">Fermer</string>
+    <string name="replay_library_highlights_count">%1$d moment(s) fort(s) marqué(s)</string>
+    <string name="replay_library_export_clips">Exporter les clips</string>
+    <string name="replay_library_export_done">%1$d clip(s) enregistré(s) dans la galerie.</string>
+    <string name="replay_library_export_failed">Échec de l\'export — l\'enregistrement est peut-être endommagé.</string>
+    <string name="replay_library_export_ok">OK</string>
 
     <!-- Enregistrement de replay (StreamingScreen.kt) -->
     <string name="streaming_replay_record">Enregistrer</string>
@@ -171,7 +176,9 @@
     <string name="privacy_environment_toggle_label">Pixéliser l\'environnement (protection par contour)</string>
     <string name="privacy_environment_hint_outline">Protection par contour uniquement : la personne doit rester dans la découpe au centre de l\'image. Tout ce qui est en dehors est fortement pixélisé.</string>
     <string name="streaming_controls">Commandes</string>
-    <string name="streaming_replay_start_error">Impossible de démarrer l’enregistrement. Vérifiez les autorisations de la caméra et du microphone, puis réessayez.</string>
+    <string name="streaming_replay_start_error">Impossible de démarrer l’enregistrement. Vérifiez les autorisations de la caméra et du microphone, l’espace libre, puis réessayez.</string>
+    <string name="streaming_highlight_mark">Définir un moment fort</string>
+    <string name="streaming_preflight_low_storage_warning">Stockage libre faible — les enregistrements locaux peuvent s’arrêter ou échouer.</string>
     <string name="streaming_camera_profile">Profil caméra : %1$d×%2$d · %3$d ips</string>
     <string name="streaming_camera_profile_fallback">Profil compatible appliqué</string>
     <string name="streaming_camera_measured_fps">Mesuré : %1$d ips</string>

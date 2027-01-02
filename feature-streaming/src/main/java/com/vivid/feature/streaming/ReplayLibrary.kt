@@ -13,10 +13,14 @@ import java.io.File
 class ReplayLibrary(
     private val storage: ReplayStorage,
     private val thumbnails: ReplayThumbnailStore? = null,
+    private val highlights: HighlightStore? = null,
 ) {
 
     /** Alle gespeicherten Replays, neueste zuerst. */
     fun items(): List<File> = storage.list()
+
+    /** Number of persisted highlight marks for one recording. */
+    fun highlightCount(file: File): Int = highlights?.load(file)?.size ?: 0
 
     /**
      * Löscht ein einzelnes Replay. Aus Sicherheitsgründen werden nur Dateien
@@ -28,6 +32,7 @@ class ReplayLibrary(
     fun delete(file: File): Boolean {
         if (!isInsideStorage(file)) return false
         thumbnails?.deleteThumbnail(file)
+        highlights?.delete(file)
         return if (file.exists()) file.delete() else true
     }
 
@@ -40,6 +45,7 @@ class ReplayLibrary(
         var deleted = 0
         items().forEach { file ->
             thumbnails?.deleteThumbnail(file)
+            highlights?.delete(file)
             if (file.delete()) deleted++
         }
         return deleted

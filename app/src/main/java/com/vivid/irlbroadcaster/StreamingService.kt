@@ -340,8 +340,12 @@ class StreamingService : Service() {
         stateJob?.cancel()
         stateJob = serviceScope.launch {
             var previous: StreamingState = StreamingState.Idle
-            combine(streamingEngine.streamingState, streamingEngine.micAudioState) { state, _ -> state }
-                .collect { state ->
+            combine(
+                streamingEngine.streamingState,
+                streamingEngine.micAudioState,
+                streamingEngine.replayState,
+            ) { state, _, replay -> state to replay }
+                .collect { (state, _) ->
                     // Remote-Controlled-Stopp (z. B. Web-Remote-Control / OBS) beendet den Service.
                     if (state is StreamingState.Idle && previous !is StreamingState.Idle && !stopped) {
                         // Preview capture may keep the service alive after a remote stream stop.
@@ -577,11 +581,12 @@ class StreamingService : Service() {
         val failureReason = StreamingServiceSupport.failureText(state, ::getString)
         val previewCapture = state is StreamingState.Idle && (pendingProjection || streamingEngine.sceneProjectionActive.value)
         val baseText = getString(if (previewCapture) R.string.notif_scene_capture_text else StreamingServiceSupport.notificationTextRes(state), failureReason)
-        val contentText = if (streamingEngine.micAudioState.value.muted) {
-            baseText + " · " + getString(R.string.notif_mic_muted)
-        } else {
-            baseText
-        }
+        val contentText = StreamingServiceSupport.notificationContentText(
+            baseText = baseText,
+            muted = streamingEngine.micAudioState.value.muted,
+            recording = streamingEngine.replayState.value is ReplayState.Recording,
+            resolve = ::getString,
+        )
         return NotificationCompat.Builder(this, StreamingServiceSupport.CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(getString(if (previewCapture) R.string.notif_scene_capture_title else StreamingServiceSupport.notificationTitleRes(state)))
