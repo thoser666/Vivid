@@ -85,7 +85,7 @@ for line in lines:
         continue
     if in_log and line.startswith("## "):
         break
-    if in_log and re.match(r"^\|\s*2026-", line):
+    if in_log and re.match(r"^\|\s*\d{4}-", line):
         rows.append(line)
 
 errors = []
