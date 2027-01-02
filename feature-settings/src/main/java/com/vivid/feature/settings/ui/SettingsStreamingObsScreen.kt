@@ -1,69 +1,68 @@
 package com.vivid.feature.settings.ui
 
-import com.vivid.core.ui.theme.VividRadius
-import com.vivid.core.ui.theme.VividSpacing
-import com.vivid.feature.settings.R
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Surface
-import androidx.compose.material3.VerticalDivider
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import com.vivid.core.data.AppSettings
-import com.vivid.core.data.EncoderPreset
-import com.vivid.core.data.ReplayAudioMode
-import com.vivid.core.data.StreamingPowerMode
-import com.vivid.core.data.VideoCodecPreference
-import com.vivid.feature.chat.twitch.TwitchChannelUiState
-import com.vivid.feature.chat.twitch.TwitchChannelViewModel
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.material3.ListItem
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Slider
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
-import com.vivid.feature.streaming.ConfigIssueSeverity
-import com.vivid.feature.streaming.StreamConfigIssue
-import com.vivid.feature.streaming.StreamConfigValidator
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import com.vivid.core.data.StreamProfile
-import com.vivid.core.data.UiMode
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.KeyboardType
+import com.vivid.core.data.AppSettings
+import com.vivid.core.data.EncoderPreset
+import com.vivid.core.data.ReplayAudioMode
 import com.vivid.core.data.StreamPlatformType
+import com.vivid.core.data.StreamProfile
+import com.vivid.core.data.StreamingPowerMode
+import com.vivid.core.data.UiMode
+import com.vivid.core.data.VideoCodecPreference
 import com.vivid.core.data.applyTo
 import com.vivid.core.model.ObsQrCodeParseResult
 import com.vivid.core.model.ObsQrCodeParser
+import com.vivid.core.ui.theme.VividRadius
+import com.vivid.core.ui.theme.VividSpacing
+import com.vivid.feature.chat.twitch.TwitchChannelUiState
+import com.vivid.feature.chat.twitch.TwitchChannelViewModel
+import com.vivid.feature.settings.R
+import com.vivid.feature.streaming.ConfigIssueSeverity
+import com.vivid.feature.streaming.StreamConfigIssue
+import com.vivid.feature.streaming.StreamConfigValidator
 import kotlin.math.roundToInt
 
 private const val STREAM_PAGE_LIST = "list"
@@ -117,7 +116,9 @@ fun SettingsStreamingObsScreen(
         onBack = back,
         onSave = if (editableStreamPage(page, draft)) {
             { viewModel.saveStreamDraft { page = STREAM_PAGE_LIST } }
-        } else null,
+        } else {
+            null
+        },
         saveEnabled = streamDraftSaveEnabled(draft, saving),
     ) {
         StreamDraftFeedback(page, draft, failed)
@@ -127,7 +128,10 @@ fun SettingsStreamingObsScreen(
                     profiles = uiState.streamProfiles,
                     activeId = uiState.activeStreamId,
                     scrollState = scrollState,
-                    onOpen = { viewModel.editStream(it); page = STREAM_PAGE_DETAILS },
+                    onOpen = {
+                        viewModel.editStream(it)
+                        page = STREAM_PAGE_DETAILS
+                    },
                     onToggle = viewModel::setStreamEnabled,
                     onReorder = viewModel::reorderStreams,
                 )
@@ -136,7 +140,10 @@ fun SettingsStreamingObsScreen(
                 }
             }
             STREAM_PAGE_PLATFORM -> StreamPlatform.entries.forEach { platform ->
-                Button(onClick = { viewModel.createStream(platform); page = STREAM_PAGE_CREATE }, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = {
+                    viewModel.createStream(platform)
+                    page = STREAM_PAGE_CREATE
+                }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(platform.labelRes))
                 }
             }
@@ -148,16 +155,21 @@ fun SettingsStreamingObsScreen(
 }
 
 private fun streamPageBack(
-    page: String, saving: Boolean, viewModel: SettingsViewModel,
-    onBack: () -> Unit, navigate: (String) -> Unit,
+    page: String,
+    saving: Boolean,
+    viewModel: SettingsViewModel,
+    onBack: () -> Unit,
+    navigate: (String) -> Unit,
 ) {
-    if (!saving) when (page) {
-        STREAM_PAGE_LIST -> onBack()
-        STREAM_PAGE_PLATFORM, STREAM_PAGE_CREATE, STREAM_PAGE_DETAILS -> {
-            viewModel.discardStreamDraft()
-            navigate(STREAM_PAGE_LIST)
+    if (!saving) {
+        when (page) {
+            STREAM_PAGE_LIST -> onBack()
+            STREAM_PAGE_PLATFORM, STREAM_PAGE_CREATE, STREAM_PAGE_DETAILS -> {
+                viewModel.discardStreamDraft()
+                navigate(STREAM_PAGE_LIST)
+            }
+            else -> navigate(STREAM_PAGE_DETAILS)
         }
-        else -> navigate(STREAM_PAGE_DETAILS)
     }
 }
 
@@ -194,8 +206,11 @@ private fun StreamDraftFeedback(page: String, draft: StreamProfile?, failed: Boo
         }
     }.forEach { issue ->
         val prefix = if (issue.prefixRes != 0) stringResource(issue.prefixRes) else ""
-        Text(prefix + stringResource(issue.messageRes, *issue.formatArgs.toTypedArray()),
-            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        Text(
+            prefix + stringResource(issue.messageRes, *issue.formatArgs.toTypedArray()),
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 
@@ -246,37 +261,52 @@ private fun StreamProfilePage(
     val obsLabel = stringResource(R.string.stream_obs_remote)
     when (page) {
         STREAM_PAGE_CREATE, STREAM_PAGE_DETAILS -> {
-            OutlinedTextField(value = profile.name,
+            OutlinedTextField(
+                value = profile.name,
                 onValueChange = { value -> viewModel.updateStreamDraft { it.copy(name = value) } },
-                label = { Text(stringResource(R.string.stream_name)) }, singleLine = true,
-                modifier = Modifier.fillMaxWidth())
-            StreamUrlField(profile.streamUrl, R.string.stream_url_label,
-                streamDraftErrors(profile).filter { it.prefixRes == 0 }, "stream_primary_url") { value ->
+                label = { Text(stringResource(R.string.stream_name)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            StreamUrlField(
+                profile.streamUrl,
+                R.string.stream_url_label,
+                streamDraftErrors(profile).filter { it.prefixRes == 0 },
+                "stream_primary_url",
+            ) { value ->
                 viewModel.updateStreamDraft { it.copy(streamUrl = value) }
             }
             Text(stringResource(STREAM_URL_HINT_RES), style = MaterialTheme.typography.bodySmall)
-            SecretField(value = profile.streamKey,
+            SecretField(
+                value = profile.streamKey,
                 onValueChange = { value -> viewModel.updateStreamDraft { it.copy(streamKey = value) } },
-                labelRes = R.string.stream_key_label)
+                labelRes = R.string.stream_key_label,
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.stream_tls_label), modifier = Modifier.weight(1f))
-                Checkbox(checked = profile.streamUseTls,
-                    onCheckedChange = { value -> viewModel.updateStreamDraft { it.copy(streamUseTls = value) } })
+                Checkbox(
+                    checked = profile.streamUseTls,
+                    onCheckedChange = { value -> viewModel.updateStreamDraft { it.copy(streamUseTls = value) } },
+                )
             }
-            if (page == STREAM_PAGE_DETAILS && settings.uiMode == UiMode.STUDIO) StreamMenuGroup {
-                StreamSettingLink(stringResource(R.string.stream_video), { navigate(STREAM_PAGE_VIDEO) })
-                StreamSettingLink(stringResource(R.string.replay_audio_title), { navigate(STREAM_PAGE_RECORDING) })
-                if (profile.platform == StreamPlatformType.Twitch) {
-                    StreamSettingLink(stringResource(R.string.twitch_channel_title), { navigate(STREAM_PAGE_TWITCH) })
-                }
-                StreamSettingLink(stringResource(R.string.multi_streaming_title), { navigate(STREAM_PAGE_MULTI) })
-                StreamSettingLink(stringResource(R.string.stream_obs_remote), { navigate(STREAM_PAGE_OBS) }, divider = false, trailing = {
-                    StreamSwitchAction("obs_switch_divider") {
-                        Switch(checked = profile.obsRemoteEnabled,
-                            onCheckedChange = { value -> viewModel.updateStreamDraft { it.copy(obsRemoteEnabled = value) } },
-                            modifier = Modifier.testTag("obs_profile_toggle").semantics { contentDescription = obsLabel })
+            if (page == STREAM_PAGE_DETAILS && settings.uiMode == UiMode.STUDIO) {
+                StreamMenuGroup {
+                    StreamSettingLink(stringResource(R.string.stream_video), { navigate(STREAM_PAGE_VIDEO) })
+                    StreamSettingLink(stringResource(R.string.replay_audio_title), { navigate(STREAM_PAGE_RECORDING) })
+                    if (profile.platform == StreamPlatformType.Twitch) {
+                        StreamSettingLink(stringResource(R.string.twitch_channel_title), { navigate(STREAM_PAGE_TWITCH) })
                     }
-                })
+                    StreamSettingLink(stringResource(R.string.multi_streaming_title), { navigate(STREAM_PAGE_MULTI) })
+                    StreamSettingLink(stringResource(R.string.stream_obs_remote), { navigate(STREAM_PAGE_OBS) }, divider = false, trailing = {
+                        StreamSwitchAction("obs_switch_divider") {
+                            Switch(
+                                checked = profile.obsRemoteEnabled,
+                                onCheckedChange = { value -> viewModel.updateStreamDraft { it.copy(obsRemoteEnabled = value) } },
+                                modifier = Modifier.testTag("obs_profile_toggle").semantics { contentDescription = obsLabel },
+                            )
+                        }
+                    })
+                }
             }
         }
         STREAM_PAGE_VIDEO -> StreamVideoSettings(profile, uiState, viewModel)
@@ -297,34 +327,46 @@ private fun StreamVideoSettings(profile: StreamProfile, uiState: AppSettings, vi
     HorizontalDivider()
     Text(stringResource(R.string.stream_fps), style = MaterialTheme.typography.titleMedium)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
-            listOf(30, 60).forEach { fps ->
-                FilterChip(selected = profile.videoFps == fps,
-                    onClick = { viewModel.updateStreamDraft { it.copy(videoFps = fps) } },
-                    label = { Text(stringResource(R.string.stream_fps_value, fps)) })
-            }
+        listOf(30, 60).forEach { fps ->
+            FilterChip(
+                selected = profile.videoFps == fps,
+                onClick = { viewModel.updateStreamDraft { it.copy(videoFps = fps) } },
+                label = { Text(stringResource(R.string.stream_fps_value, fps)) },
+            )
         }
+    }
     HorizontalDivider()
     Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.stream_llb), modifier = Modifier.weight(1f))
-            Switch(checked = profile.lowLightBoostEnabled,
-                onCheckedChange = { value -> viewModel.updateStreamDraft { it.copy(lowLightBoostEnabled = value) } })
-        }
+        Text(stringResource(R.string.stream_llb), modifier = Modifier.weight(1f))
+        Switch(
+            checked = profile.lowLightBoostEnabled,
+            onCheckedChange = { value -> viewModel.updateStreamDraft { it.copy(lowLightBoostEnabled = value) } },
+        )
+    }
     HorizontalDivider()
     Text(stringResource(R.string.stream_bitrate), style = MaterialTheme.typography.titleMedium)
     Column(verticalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
-            Text(stringResource(R.string.stream_bitrate_value, profile.videoBitrateKbps / 1_000))
-            Slider(value = (profile.videoBitrateKbps / 1_000f).coerceIn(1f, 15f), valueRange = 1f..15f, steps = 13,
-                onValueChange = { value -> viewModel.updateStreamDraft { it.copy(videoBitrateKbps = value.roundToInt() * 1_000) } },
-                modifier = Modifier.semantics { contentDescription = bitrateLabel })
-        }
+        Text(stringResource(R.string.stream_bitrate_value, profile.videoBitrateKbps / 1_000))
+        Slider(
+            value = (profile.videoBitrateKbps / 1_000f).coerceIn(1f, 15f),
+            valueRange = 1f..15f,
+            steps = 13,
+            onValueChange = { value -> viewModel.updateStreamDraft { it.copy(videoBitrateKbps = value.roundToInt() * 1_000) } },
+            modifier = Modifier.semantics { contentDescription = bitrateLabel },
+        )
+    }
     HorizontalDivider()
     Text(stringResource(R.string.stream_keyframe), style = MaterialTheme.typography.titleMedium)
     Column(verticalArrangement = Arrangement.spacedBy(VividSpacing.x2)) {
-            Text(stringResource(R.string.stream_keyframe_value, profile.keyframeIntervalSeconds))
-            Slider(value = profile.keyframeIntervalSeconds.toFloat(), valueRange = 1f..10f, steps = 8,
-                onValueChange = { value -> viewModel.updateStreamDraft { it.copy(keyframeIntervalSeconds = value.roundToInt()) } },
-                modifier = Modifier.semantics { contentDescription = keyframeLabel })
-        }
+        Text(stringResource(R.string.stream_keyframe_value, profile.keyframeIntervalSeconds))
+        Slider(
+            value = profile.keyframeIntervalSeconds.toFloat(),
+            valueRange = 1f..10f,
+            steps = 8,
+            onValueChange = { value -> viewModel.updateStreamDraft { it.copy(keyframeIntervalSeconds = value.roundToInt()) } },
+            modifier = Modifier.semantics { contentDescription = keyframeLabel },
+        )
+    }
 }
 
 @Composable
@@ -540,11 +582,20 @@ private fun StreamMultiSettings(uiState: AppSettings, viewModel: SettingsViewMod
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    StreamUrlField(uiState.secondaryStreamUrl, R.string.secondary_url_label,
-        StreamConfigValidator.validate(uiState.streamUrl, uiState.streamKey, uiState.streamUseTls,
-            uiState.secondaryStreamUrl, uiState.secondaryStreamKey, uiState.secondaryStreamUseTls)
+    StreamUrlField(
+        uiState.secondaryStreamUrl,
+        R.string.secondary_url_label,
+        StreamConfigValidator.validate(
+            uiState.streamUrl,
+            uiState.streamKey,
+            uiState.streamUseTls,
+            uiState.secondaryStreamUrl,
+            uiState.secondaryStreamKey,
+            uiState.secondaryStreamUseTls,
+        )
             .filter { it.severity == ConfigIssueSeverity.ERROR && it.prefixRes != 0 },
-        "stream_secondary_url") { value ->
+        "stream_secondary_url",
+    ) { value ->
         viewModel.updateStreamDraft { it.copy(secondaryStreamUrl = value) }
     }
     OutlinedTextField(
@@ -656,7 +707,9 @@ private fun StreamUrlField(
         label = { Text(stringResource(label)) },
         isError = error != null,
         supportingText = error?.let { issue ->
-            { Text(stringResource(issue.messageRes, *issue.formatArgs.toTypedArray())) }
+            {
+                Text(stringResource(issue.messageRes, *issue.formatArgs.toTypedArray()))
+            }
         },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),

@@ -1,10 +1,11 @@
 package com.vivid.feature.settings.ui
 
+import com.vivid.core.R
 import com.vivid.core.data.AccentColor
 import com.vivid.core.data.AppSettings
 import com.vivid.core.data.ChatBotCommandScope
-import com.vivid.core.data.EncoderPreset
 import com.vivid.core.data.ChatBotMode
+import com.vivid.core.data.EncoderPreset
 import com.vivid.core.data.SettingsRepository
 import com.vivid.core.data.StreamingPowerMode
 import com.vivid.core.data.ThemeMode
@@ -12,7 +13,6 @@ import com.vivid.core.data.UiMode
 import com.vivid.core.data.VideoCodecPreference
 import com.vivid.core.remote.RemoteControlServer
 import com.vivid.core.remote.RemoteControlTokenStore
-import com.vivid.core.R
 import com.vivid.core.update.UpdateCheckResult
 import com.vivid.core.update.UpdateChecker
 import com.vivid.feature.chat.bot.ChatBotEngine
@@ -491,8 +491,10 @@ class SettingsViewModelTest {
                 enabled = true,
                 showTime = false,
                 showLocation = true,
-                showSpeed = false, showAltitude = any(),
-                template = "{time} | {speed} km/h")
+                showSpeed = false,
+                showAltitude = any(),
+                template = "{time} | {speed} km/h",
+            )
         }
     }
 
@@ -1333,7 +1335,7 @@ class SettingsViewModelTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val a = com.vivid.core.data.StreamProfile("a", "A")
         val b = com.vivid.core.data.StreamProfile("b", "B")
-        val state = MutableStateFlow(AppSettings(streamProfiles = listOf(a,b), activeStreamId = "a"))
+        val state = MutableStateFlow(AppSettings(streamProfiles = listOf(a, b), activeStreamId = "a"))
         val repo = repository()
         every { repo.appSettingsFlow } returns state
         coEvery { repo.updateStreamProfiles(any(), any()) } answers {
@@ -1387,6 +1389,7 @@ class SettingsViewModelTest {
         assertEquals("My stream", vm.streamDraft.value?.name)
         assertFalse(vm.streamSaving.value)
     }
+
     @Test fun `cancelled profile save keeps draft without reporting failure and permits retry`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val repo = repository()
@@ -1420,12 +1423,12 @@ class SettingsViewModelTest {
         val a = com.vivid.core.data.StreamProfile("a", "A", streamKey = "a-key", videoBitrateKbps = 10_000)
         val b = com.vivid.core.data.StreamProfile("b", "B", streamKey = "b-key", obsRemoteEnabled = true)
         val repo = repository()
-        every { repo.appSettingsFlow } returns MutableStateFlow(AppSettings(streamProfiles = listOf(a,b), activeStreamId = "b"))
+        every { repo.appSettingsFlow } returns MutableStateFlow(AppSettings(streamProfiles = listOf(a, b), activeStreamId = "b"))
         val vm = createViewModel(repo)
         advanceUntilIdle()
         vm.reorderStreams(listOf("b", "a"))
         advanceUntilIdle()
-        coVerify(exactly = 1) { repo.updateStreamProfiles(listOf(b,a), "b") }
+        coVerify(exactly = 1) { repo.updateStreamProfiles(listOf(b, a), "b") }
         vm.reorderStreams(listOf("a", "a"))
         vm.reorderStreams(listOf("a"))
         vm.reorderStreams(listOf("a", "missing"))

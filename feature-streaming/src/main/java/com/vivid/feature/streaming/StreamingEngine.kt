@@ -50,11 +50,11 @@ import com.vivid.core.data.MicBypassReason
 import com.vivid.core.data.PowerProfileDecision
 import com.vivid.core.data.PowerProfilePolicy
 import com.vivid.core.data.PowerSnapshot
-import com.vivid.core.data.StreamingPowerMode
 import com.vivid.core.data.PrivacyZone
 import com.vivid.core.data.ResolvedEncoderConfig
 import com.vivid.core.data.SceneComposition
 import com.vivid.core.data.SceneSourceType
+import com.vivid.core.data.StreamingPowerMode
 import com.vivid.core.data.VideoCodecPreference
 import com.vivid.feature.streaming.compositor.SceneProducerState
 import com.vivid.feature.streaming.compositor.SceneRenderState

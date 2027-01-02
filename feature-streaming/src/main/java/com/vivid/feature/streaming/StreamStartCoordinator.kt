@@ -1,8 +1,8 @@
 package com.vivid.feature.streaming
 
-import com.vivid.core.data.CameraMode
-import com.vivid.core.data.AppSettings
 import com.vivid.core.data.AppOrientation
+import com.vivid.core.data.AppSettings
+import com.vivid.core.data.CameraMode
 import com.vivid.core.data.EncoderCapabilities
 import com.vivid.core.data.ResolvedEncoderConfig
 import com.vivid.core.data.SettingsRepository

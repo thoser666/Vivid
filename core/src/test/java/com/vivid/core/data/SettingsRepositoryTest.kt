@@ -52,9 +52,15 @@ class SettingsRepositoryTest {
         val repository = SettingsRepository(store)
         assertEquals(CameraControlSettings(), repository.appSettingsFlow.first().cameraControls)
         assertEquals(listOf(1f, 1.5f, 2f), repository.appSettingsFlow.first().cameraControls.rearZoomPresets)
-        repository.updateCameraControls { it.copy(zoomSpeed = 2.3f,
-            rearZoomPresets = listOf(2f, 0.5f, 1.5f), frontZoomPresets = emptyList(),
-            stabilization = StabilizationMode.CINEMATIC, mirrorFrontCamera = true) }
+        repository.updateCameraControls {
+            it.copy(
+                zoomSpeed = 2.3f,
+                rearZoomPresets = listOf(2f, 0.5f, 1.5f),
+                frontZoomPresets = emptyList(),
+                stabilization = StabilizationMode.CINEMATIC,
+                mirrorFrontCamera = true,
+            )
+        }
         repository.updateStreamSettings("rtmp://test/live", "key")
         val controls = SettingsRepository(store).appSettingsFlow.first().cameraControls
         assertEquals(2.3f, controls.zoomSpeed)
@@ -62,8 +68,12 @@ class SettingsRepositoryTest {
         assertEquals(emptyList<Float>(), controls.frontZoomPresets)
         assertEquals(StabilizationMode.CINEMATIC, controls.stabilization)
         assertTrue(controls.mirrorFrontCamera)
-        repository.updateCameraControls { it.copy(zoomSpeed = Float.NaN,
-            frontZoomPresets = listOf(1f, 1f, Float.POSITIVE_INFINITY, -1f)) }
+        repository.updateCameraControls {
+            it.copy(
+                zoomSpeed = Float.NaN,
+                frontZoomPresets = listOf(1f, 1f, Float.POSITIVE_INFINITY, -1f),
+            )
+        }
         val normalized = repository.appSettingsFlow.first().cameraControls
         assertEquals(5.0f, normalized.zoomSpeed)
         assertEquals(listOf(1f), normalized.frontZoomPresets)
@@ -74,14 +84,14 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should return saved values`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
         // Arrange
         val testUrl = "rtmp://test.url/live"
         val testKey = "test_key_123"
-        
+
         // Act
         repository.updateStreamSettings(testUrl, testKey)
         val settings = repository.appSettingsFlow.first()
@@ -93,16 +103,20 @@ class SettingsRepositoryTest {
 
     @Test
     fun `camera mode roundtrip survives a repository instance change`() = runTest {
-        val store = PreferenceDataStoreFactory.create(scope = this,
-            produceFile = { File(tempDir.toFile(), "camera_mode.preferences_pb") })
+        val store = PreferenceDataStoreFactory.create(
+            scope = this,
+            produceFile = { File(tempDir.toFile(), "camera_mode.preferences_pb") },
+        )
         SettingsRepository(store).updateCameraMode(CameraMode.EXPERIMENTAL_60_FPS)
         assertEquals(CameraMode.EXPERIMENTAL_60_FPS, SettingsRepository(store).appSettingsFlow.first().cameraMode)
     }
 
     @Test
     fun `unknown camera mode is standard`() = runTest {
-        val store = PreferenceDataStoreFactory.create(scope = this,
-            produceFile = { File(tempDir.toFile(), "unknown_camera_mode.preferences_pb") })
+        val store = PreferenceDataStoreFactory.create(
+            scope = this,
+            produceFile = { File(tempDir.toFile(), "unknown_camera_mode.preferences_pb") },
+        )
         store.edit { it[stringPreferencesKey("camera_mode")] = "future" }
         assertEquals(CameraMode.STANDARD, SettingsRepository(store).appSettingsFlow.first().cameraMode)
     }
@@ -135,7 +149,7 @@ class SettingsRepositoryTest {
     fun `encoderPreset roundtrip`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_encoder_preset.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_encoder_preset.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
         repository.updateEncoderPreset(EncoderPreset.S_4K60)
@@ -146,7 +160,7 @@ class SettingsRepositoryTest {
     fun `encoderCodecPreference roundtrip`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_encoder_codec.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_encoder_codec.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
         repository.updateEncoderCodecPreference(VideoCodecPreference.H265)
@@ -157,7 +171,7 @@ class SettingsRepositoryTest {
     fun `encoderAutoFallback roundtrip`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_encoder_fallback.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_encoder_fallback.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
         repository.updateEncoderAutoFallback(false)
@@ -168,7 +182,7 @@ class SettingsRepositoryTest {
     fun `adaptiveBitrateEnabled roundtrip`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_adaptive_bitrate.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_adaptive_bitrate.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
         repository.updateAdaptiveBitrateEnabled(true)
@@ -205,7 +219,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should return default values if nothing is saved`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_default.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_default.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -221,7 +235,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should default streamUseTls to false (plain rtmp)`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_stream_tls_default.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_stream_tls_default.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -236,7 +250,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should return the saved stream tls flag`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_stream_tls.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_stream_tls.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -254,7 +268,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should return saved obs settings`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_obs.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_obs.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -272,7 +286,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should default obsUseTls to false (plain ws)`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_tls_default.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_tls_default.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -287,7 +301,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should default secondary stream settings to empty (disabled)`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_secondary_default.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_secondary_default.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -304,7 +318,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should return the saved secondary stream settings`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_secondary.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_secondary.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -324,7 +338,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should keep secondary settings untouched when updating the primary`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_secondary_independent.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_secondary_independent.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -341,7 +355,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should return the saved obs tls flag`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_tls.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_tls.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -357,7 +371,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should default chat settings to disabled and empty`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_chat_default.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_chat_default.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -373,7 +387,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should return the saved chat settings`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_chat.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_chat.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -406,7 +420,7 @@ class SettingsRepositoryTest {
         // Chat-Daten: Das Schreiben darf die Stream-Einstellungen nicht anfassen.
         val chatDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_chat_chat.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_chat_chat.preferences_pb") },
         )
         val chatRepository = SettingsRepository(chatDataStore)
         chatRepository.updateChatSettings(channel = "meinKanal", overlayEnabled = true)
@@ -419,7 +433,7 @@ class SettingsRepositoryTest {
         // Stream-Daten: Das Schreiben darf die Chat-Einstellungen nicht anfassen.
         val streamDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_chat_stream.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_chat_stream.preferences_pb") },
         )
         val streamRepository = SettingsRepository(streamDataStore)
         streamRepository.updateStreamSettings("rtmp://primary.example/app", "key-1")
@@ -434,7 +448,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should default chat bot settings to disabled with sensible defaults`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_bot_default.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_bot_default.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -471,7 +485,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should return the saved chat bot settings`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_bot.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_bot.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -538,7 +552,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should keep chat bot and chat overlay settings independent`() = runTest {
         val botDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_bot_indep.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_bot_indep.preferences_pb") },
         )
         val botRepository = SettingsRepository(botDataStore)
         botRepository.updateChatBotSettings(
@@ -562,7 +576,7 @@ class SettingsRepositoryTest {
         // Chat-Overlay: Das Schreiben darf die Bot-Einstellungen nicht anfassen.
         val overlayDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_bot_overlay.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_bot_overlay.preferences_pb") },
         )
         val overlayRepository = SettingsRepository(overlayDataStore)
         overlayRepository.updateChatSettings(channel = "meinKanal", overlayEnabled = true)
@@ -578,7 +592,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should default widget settings to disabled with all fields visible`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_widget_default.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_widget_default.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -594,7 +608,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should return the saved qr code widget settings`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_qr_code_widget.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_qr_code_widget.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -616,7 +630,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should default sentry reporting to enabled`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_sentry_default.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_sentry_default.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -629,7 +643,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should return the saved sentry enabled flag`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_sentry.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_sentry.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -644,7 +658,7 @@ class SettingsRepositoryTest {
         // Sentry-Schreiben darf die Widget-Einstellungen nicht anfassen.
         val sentryDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_sentry_indep.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_sentry_indep.preferences_pb") },
         )
         val sentryRepository = SettingsRepository(sentryDataStore)
         sentryRepository.updateSentryEnabled(false)
@@ -656,7 +670,7 @@ class SettingsRepositoryTest {
         // Widget-Schreiben darf die Sentry-Einstellung nicht anfassen.
         val widgetDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_sentry_widget.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_sentry_widget.preferences_pb") },
         )
         val widgetRepository = SettingsRepository(widgetDataStore)
         widgetRepository.updateWidgetSettings(
@@ -676,7 +690,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should return the saved widget settings`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_widget.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_widget.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -716,7 +730,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should default theme to SYSTEM and Vivid Green`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_theme_default.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_theme_default.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -730,7 +744,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should return the saved theme settings`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_theme.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_theme.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -754,7 +768,7 @@ class SettingsRepositoryTest {
         // zurückdowngraded) müssen robust auf die Defaults fallen.
         val rawDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_theme_unknown.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_theme_unknown.preferences_pb") },
         )
         // Direkt ungültige Namen über die DataStore-API schreiben.
         rawDataStore.edit { prefs ->
@@ -772,7 +786,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should default log retention to 7 days`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_logs_default.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_logs_default.preferences_pb") },
         )
 
         val settings = SettingsRepository(testDataStore).appSettingsFlow.first()
@@ -784,7 +798,7 @@ class SettingsRepositoryTest {
     fun `updateLogsRetentionDays persists the value`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_logs_update.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_logs_update.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -796,7 +810,7 @@ class SettingsRepositoryTest {
     fun `updateLogsRetentionDays clamps values above 30`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_logs_clamp_high.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_logs_clamp_high.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -808,7 +822,7 @@ class SettingsRepositoryTest {
     fun `updateLogsRetentionDays clamps values below 1`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_logs_clamp_low.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_logs_clamp_low.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -820,7 +834,7 @@ class SettingsRepositoryTest {
     fun `appSettingsFlow should default the pomodoro timer to off with 25-5 durations`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_pomodoro_default.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_pomodoro_default.preferences_pb") },
         )
 
         val settings = SettingsRepository(testDataStore).appSettingsFlow.first()
@@ -834,7 +848,7 @@ class SettingsRepositoryTest {
     fun `updatePomodoroSettings persists enabled flag and durations`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_pomodoro_update.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_pomodoro_update.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 
@@ -857,7 +871,7 @@ class SettingsRepositoryTest {
     fun `updatePomodoroSettings clamps durations to their valid ranges`() = runTest {
         val testDataStore = PreferenceDataStoreFactory.create(
             scope = this,
-            produceFile = { File(tempDir.toFile(), "test_pomodoro_clamp.preferences_pb") }
+            produceFile = { File(tempDir.toFile(), "test_pomodoro_clamp.preferences_pb") },
         )
         val repository = SettingsRepository(testDataStore)
 

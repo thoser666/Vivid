@@ -14,8 +14,8 @@ import androidx.compose.ui.res.stringResource
 import com.vivid.core.data.PowerProfileDecision
 import com.vivid.core.data.PowerProfileReason
 import com.vivid.core.data.PowerStreamingProfile
-import com.vivid.feature.streaming.R
 import com.vivid.core.ui.theme.VividSpacing
+import com.vivid.feature.streaming.R
 
 /** Compact status chip: active battery/thermal profile, its reason, and the caps. */
 @Composable
