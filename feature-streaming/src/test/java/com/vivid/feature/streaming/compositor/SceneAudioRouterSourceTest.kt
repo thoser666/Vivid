@@ -249,6 +249,31 @@ class SceneAudioRouterSourceTest {
         wired.release()
     }
 
+    @Test fun `microphone sync offset delays only mic PCM and keeps file audio untouched`() {
+        val made = mutableListOf<Input>()
+        val fileMade = mutableListOf<Input>()
+        val wired = SceneAudioRouterSource().also {
+            assertTrue(it.init(32_000, true, true, false))
+        }
+        wired.configureAudioChain(AudioChainDocument(syncOffsetMs = 1))
+        val mic = SceneAudioInput(SceneAudioInputKind.MICROPHONE) { Input().also(made::add) }
+        wired.select(mic)
+        wired.start(receiver)
+        repeat(32) {
+            made.single().emitPcm(1_000)
+            val out = frames.last()
+            assertEquals(0, (out.buffer[0].toInt() and 0xFF) or (out.buffer[1].toInt() shl 8))
+        }
+        made.single().emitPcm(2_000)
+        val delayed = frames.last()
+        assertEquals(1_000, (delayed.buffer[0].toInt() and 0xFF) or (delayed.buffer[1].toInt() shl 8))
+
+        wired.select(SceneAudioInput("file") { Input().also(fileMade::add) })
+        val original = fileMade.single().emitPcm(9_000, 9_000)
+        assertSame(original, frames.last())
+        wired.release()
+    }
+
     @Test fun `microphone chain processes only after unmute and resets when the source returns`() {
         var now = 0L
         val made = mutableListOf<Input>()

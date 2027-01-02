@@ -828,6 +828,28 @@ class StreamingScreenRobolectricTest {
         composeRule.onNodeWithText("Retry").assertIsEnabled()
     }
 
+    @Test fun `localized audio preparation failure stays visible past the transient timeout`() {
+        composeRule.mainClock.autoAdvance = false
+        streamingState.value = StreamingState.Failed(
+            reasonRes = com.vivid.feature.streaming.R.string.streaming_error_audio_preparation,
+        )
+        setContent()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(4_000)
+        composeRule.onNodeWithText("Error: Failed to prepare audio (microphone/encoder)").assertIsDisplayed()
+        composeRule.mainClock.autoAdvance = true
+        composeRule.onNodeWithTag(PREVIEW_NOTICE_TAG).performTouchInput { click() }
+        composeRule.onNodeWithTag(PREVIEW_NOTICE_TAG).assertDoesNotExist()
+    }
+
+    @Test fun `localized video preparation failure shows its own message`() {
+        streamingState.value = StreamingState.Failed(
+            reasonRes = com.vivid.feature.streaming.R.string.streaming_error_video_preparation,
+        )
+        setContent()
+        composeRule.onNodeWithText("Error: Failed to prepare video (camera/encoder)").assertIsDisplayed()
+    }
+
     @Test fun `failure feedback expires after three seconds and new failures get a full timeout`() {
         composeRule.mainClock.autoAdvance = false
         streamingState.value = StreamingState.Failed("first failure")

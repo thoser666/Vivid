@@ -19,6 +19,8 @@
     <string name="streaming_error_prefix">Erreur : %1$s</string>
     <!-- Causes d'échec du moteur (StreamingState.Failed.reasonRes) -->
     <string name="streaming_error_encoder_preparation">Préparation audio/vidéo impossible</string>
+    <string name="streaming_error_audio_preparation">Préparation de l\'audio impossible (micro/encodeur)</string>
+    <string name="streaming_error_video_preparation">Préparation de la vidéo impossible (caméra/encodeur)</string>
     <string name="streaming_error_camera_unavailable">Aucune caméra disponible pour la direction choisie</string>
     <string name="streaming_error_camera_configuration">La caméra n\'a pas pu être configurée sur cet appareil. Vérifiez qu\'une autre application n\'utilise pas la caméra et relancez le stream.</string>
     <string name="streaming_error_camera_busy">La caméra est actuellement indisponible. Fermez les autres applications de caméra et relancez le stream.</string>

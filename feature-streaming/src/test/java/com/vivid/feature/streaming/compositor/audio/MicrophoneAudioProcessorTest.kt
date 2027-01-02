@@ -259,5 +259,49 @@ class MicrophoneAudioProcessorTest {
         assertSame(invalid, processor.process(invalid))
     }
 
+    @Test
+    fun `sync offset delays microphone audio by exact sample frames when bypassed`() {
+        val processor = MicrophoneAudioProcessor()
+        processor.configure(AudioChainDocument(syncOffsetMs = 10))
+        // 10 ms at 32 kHz = 320 stereo frames; the ring is pre-filled with silence.
+        val silence = processor.process(frame(1_000, timestamp = 1L, repeat = 320))
+        assertEquals(640, samples(silence).size)
+        assertTrue(samples(silence).all { it == 0 })
+        val delayed = processor.process(frame(2_000, timestamp = 2L, repeat = 320))
+        assertTrue(samples(delayed).all { it == 1_000 })
+        assertEquals(2L, delayed.timeStamp)
+        val next = processor.process(frame(3_000, timestamp = 3L, repeat = 1))
+        assertEquals(2_000, samples(next)[0])
+    }
+
+    @Test
+    fun `sync offset applies after the chain and measures input level immediately`() {
+        val processor = MicrophoneAudioProcessor()
+        processor.configure(enabled(allOff).copy(syncOffsetMs = 1))
+        val first = processor.process(frame(1_000, timestamp = 1L, repeat = 32))
+        assertTrue(samples(first).all { it == 0 })
+        assertEquals(-30.3f, processor.snapshot().levelDbfs, 0.2f)
+        val second = processor.process(frame(2_000, timestamp = 2L, repeat = 32))
+        assertTrue(samples(second).all { it == 1_000 })
+        assertEquals(-24.3f, processor.snapshot().levelDbfs, 0.2f)
+    }
+
+    @Test
+    fun `sync offset buffer resets on source change and mute`() {
+        val processor = MicrophoneAudioProcessor()
+        processor.configure(AudioChainDocument(syncOffsetMs = 1))
+        assertTrue(samples(processor.process(frame(1_000, timestamp = 1L, repeat = 32))).all { it == 0 })
+        processor.resetForSource()
+        assertTrue(samples(processor.process(frame(2_000, timestamp = 2L, repeat = 32))).all { it == 0 })
+        assertTrue(samples(processor.process(frame(3_000, timestamp = 3L, repeat = 32))).all { it == 2_000 })
+
+        processor.configure(AudioChainDocument(syncOffsetMs = 1, muted = true))
+        val muted = processor.process(frame(4_000, timestamp = 4L, repeat = 32))
+        assertTrue(samples(muted).all { it == 0 })
+        processor.configure(AudioChainDocument(syncOffsetMs = 1, muted = false))
+        assertTrue(samples(processor.process(frame(5_000, timestamp = 5L, repeat = 32))).all { it == 0 })
+        assertTrue(samples(processor.process(frame(6_000, timestamp = 6L, repeat = 32))).all { it == 5_000 })
+    }
+
     private fun Float.pow(other: Float): Float = Math.pow(toDouble(), other.toDouble()).toFloat()
 }

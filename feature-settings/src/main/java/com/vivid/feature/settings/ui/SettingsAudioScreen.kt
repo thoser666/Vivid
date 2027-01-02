@@ -59,6 +59,7 @@ fun SettingsAudioRoute(
         onBack = onBack,
         onChainEnabledChange = viewModel::setChainEnabled,
         onMutedChange = viewModel::setMuted,
+        onSyncOffsetChange = viewModel::setSyncOffset,
         onSelectPreset = viewModel::selectPreset,
         onSavePreset = viewModel::saveUserPreset,
         onDeletePreset = viewModel::deleteUserPreset,
@@ -74,6 +75,7 @@ fun SettingsAudioScreen(
     onBack: () -> Unit,
     onChainEnabledChange: (Boolean) -> Unit,
     onMutedChange: (Boolean) -> Unit,
+    onSyncOffsetChange: (Int) -> Unit,
     onSelectPreset: (String) -> Unit,
     onSavePreset: (String) -> Unit,
     onDeletePreset: (String) -> Unit,
@@ -127,6 +129,22 @@ fun SettingsAudioScreen(
             )
             Text(
                 text = stringResource(R.string.audio_mic_muted_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            AudioSectionTitle(R.string.audio_sync_title)
+            AudioSliderRow(
+                label = stringResource(R.string.audio_sync_offset),
+                valueText = msText(document.syncOffsetMs.toFloat()),
+                value = document.syncOffsetMs.toFloat(),
+                range = 0f..AudioChainDocument.MAX_SYNC_OFFSET_MS.toFloat(),
+                enabled = editable,
+                tag = "audio_sync_offset",
+                onCommit = { value -> onSyncOffsetChange(value.roundToInt()) },
+            )
+            Text(
+                text = stringResource(R.string.audio_sync_offset_desc),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -463,6 +481,14 @@ private fun AudioDiagnostics(document: AudioChainDocument, state: MicAudioState)
             text = stringResource(R.string.audio_diag_mute, if (document.muted) muted else live),
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.testTag("audio_diag_mute"),
+        )
+        Text(
+            text = stringResource(
+                R.string.audio_diag_sync_offset,
+                stringResource(R.string.audio_value_ms, document.syncOffsetMs),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.testTag("audio_diag_sync_offset"),
         )
         Text(
             text = stringResource(R.string.audio_diag_gate, gateValue),

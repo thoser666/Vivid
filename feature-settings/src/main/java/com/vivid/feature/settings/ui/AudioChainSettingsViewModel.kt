@@ -35,6 +35,10 @@ class AudioChainSettingsViewModel @Inject constructor(
         viewModelScope.launch { repository.setMuted(muted) }
     }
 
+    fun setSyncOffset(syncOffsetMs: Int) {
+        viewModelScope.launch { repository.update { it.copy(syncOffsetMs = syncOffsetMs) } }
+    }
+
     fun selectPreset(key: String) {
         viewModelScope.launch { repository.selectPreset(key) }
     }

@@ -58,6 +58,7 @@ import com.vivid.feature.streaming.compositor.audio.MicrophoneAudioProcessor
 import com.vivid.feature.streaming.compositor.capture.SceneBitmapRegistry
 import com.vivid.feature.streaming.compositor.capture.SceneProjectionRegistry
 import com.vivid.feature.streaming.compositor.capture.SceneUsbDevices
+import com.vivid.feature.streaming.compositor.encoding.MediaPreparationFailure
 import com.vivid.feature.streaming.compositor.gl.AndroidSceneTextureProvider
 import com.vivid.feature.streaming.compositor.gl.SceneCompositorFilterRender
 import com.vivid.feature.streaming.compositor.matchesSceneIdentity
@@ -1299,6 +1300,12 @@ class StreamingEngine @Inject constructor(
          */
         @StringRes
         private val ENCODER_PREPARATION_ERROR = R.string.streaming_error_encoder_preparation
+
+        @StringRes
+        private val AUDIO_PREPARATION_ERROR = R.string.streaming_error_audio_preparation
+
+        @StringRes
+        private val VIDEO_PREPARATION_ERROR = R.string.streaming_error_video_preparation
 
         /**
          * Keine Kamera für die gewählte Blickrichtung — verhindert den fatalen
@@ -2947,11 +2954,11 @@ class StreamingEngine @Inject constructor(
         // deshalb nicht auf dem Aufrufer-Thread (Service-Start/UI = Main),
         // sondern seriell im Hintergrund; der Abschluss kommt zurück auf Main.
         launchCameraOpen {
-            val prepared = runCatching { prepareStreamEncoders(cam) }.getOrElse { error ->
+            val preparation = runCatching { prepareStreamEncoders(cam) }.getOrElse { error ->
                 Timber.w(error, "Camera preparation failed")
-                false
+                EncoderPreparation(audioReady = false, videoReady = false)
             }
-            runOnMain { completeCameraStart(cam, activeUrls, prepared) }
+            runOnMain { completeCameraStart(cam, activeUrls, preparation) }
         }
     }
 
@@ -2962,7 +2969,7 @@ class StreamingEngine @Inject constructor(
     private fun completeCameraStart(
         cam: MultiCamera2,
         activeUrls: List<String>,
-        prepared: Boolean,
+        preparation: EncoderPreparation,
         deviceFallback: Boolean = false,
     ) {
         // Während des Hintergrund-Opens kann der Nutzer gestoppt haben; dann
@@ -2972,7 +2979,7 @@ class StreamingEngine @Inject constructor(
             runCatching { cam.stopStream() }
             return
         }
-        if (prepared) {
+        if (preparation.ok) {
             if (_cameraModeStatus.value.preparing && preparationGeneration != captureGeneration.get()) {
                 retireSceneSurfaces()
                 closeExperimentalCapture()
@@ -3003,7 +3010,13 @@ class StreamingEngine @Inject constructor(
             if (deviceFallback) {
                 _cameraModeStatus.value = _cameraModeStatus.value.copy(notice = null)
             }
-            failStream(if (deviceFallback) CAMERA_CONFIGURATION_ERROR else ENCODER_PREPARATION_ERROR)
+            failStream(
+                if (deviceFallback) {
+                    CAMERA_CONFIGURATION_ERROR
+                } else {
+                    preparationErrorRes(preparation.failure)
+                },
+            )
             activeCameraStreamUrls = emptyList()
             // Kein Sofort-Aufruf: der zweite `openCamera`-Versuch im selben
             // Aufrufzug war selbst eine Fehlerquelle (§5.12). Verzögert und mit
@@ -3044,11 +3057,11 @@ class StreamingEngine @Inject constructor(
             if (camera !== cam || _streamingState.value !is StreamingState.Preparing) return@launchCameraOpen
             runCatching { cam.stopStream() }
                 .onFailure { Timber.w(it, "Device fallback close failed") }
-            val prepared = runCatching { prepareStreamEncoders(cam, deviceFallback = true) }.getOrElse { error ->
+            val preparation = runCatching { prepareStreamEncoders(cam, deviceFallback = true) }.getOrElse { error ->
                 Timber.w(error, "Device fallback camera preparation failed")
-                false
+                EncoderPreparation(audioReady = false, videoReady = false)
             }
-            runOnMain { completeCameraStart(cam, urls, prepared, deviceFallback = true) }
+            runOnMain { completeCameraStart(cam, urls, preparation, deviceFallback = true) }
         }
     }
 
@@ -3175,7 +3188,25 @@ class StreamingEngine @Inject constructor(
         }
     }
 
-    private fun prepareStreamEncoders(cam: MultiCamera2, deviceFallback: Boolean = false): Boolean {
+    private data class EncoderPreparation(val audioReady: Boolean, val videoReady: Boolean) {
+        val ok: Boolean get() = audioReady && videoReady
+        val failure: MediaPreparationFailure?
+            get() = when {
+                ok -> null
+                !audioReady && !videoReady -> MediaPreparationFailure.AUDIO_AND_VIDEO
+                !audioReady -> MediaPreparationFailure.AUDIO
+                else -> MediaPreparationFailure.VIDEO
+            }
+    }
+
+    @StringRes
+    private fun preparationErrorRes(failure: MediaPreparationFailure?): Int = when (failure) {
+        MediaPreparationFailure.AUDIO -> AUDIO_PREPARATION_ERROR
+        MediaPreparationFailure.VIDEO -> VIDEO_PREPARATION_ERROR
+        MediaPreparationFailure.AUDIO_AND_VIDEO, null -> ENCODER_PREPARATION_ERROR
+    }
+
+    private fun prepareStreamEncoders(cam: MultiCamera2, deviceFallback: Boolean = false): EncoderPreparation {
         // An ongoing local recording already owns the running encoders.
         val recording = cam.isRecording
         if (!recording) _bitrateDiagnostics.value = null
@@ -3188,7 +3219,12 @@ class StreamingEngine @Inject constructor(
         } else {
             prepareCameraVideo(cam, deviceFallback)
         }
-        if (!audioReady || !videoReady) return false
+        val outcome = EncoderPreparation(audioReady, videoReady)
+        if (!outcome.ok) {
+            if (!audioReady) Timber.w("Audio preparation failed")
+            if (!videoReady) Timber.w("Video preparation failed")
+            return outcome
+        }
         if (!recording) {
             updateBitrateDiagnostics(cam)
             _micAudioState.value = MicAudioState(
@@ -3196,7 +3232,7 @@ class StreamingEngine @Inject constructor(
                 bypassReason = MicBypassReason.LEGACY_PATH,
             )
         }
-        return true
+        return outcome
     }
 
     /**
@@ -3881,7 +3917,7 @@ class StreamingEngine @Inject constructor(
         try {
             consumeSceneProjectionConsent()
             if (!prepareSceneEncoding(session)) {
-                failStream(ENCODER_PREPARATION_ERROR)
+                failStream(preparationErrorRes(session.lastPreparationFailure))
                 startIdlePreviewIfReady()
                 return
             }

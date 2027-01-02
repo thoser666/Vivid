@@ -12,6 +12,7 @@ import com.vivid.core.data.*
 import com.vivid.feature.streaming.compositor.audio.SceneAudioInput
 import com.vivid.feature.streaming.compositor.audio.SceneAudioInputKind
 import com.vivid.feature.streaming.compositor.audio.SceneAudioRouterSource
+import com.vivid.feature.streaming.compositor.encoding.MediaPreparationFailure
 import com.vivid.feature.streaming.compositor.encoding.SceneEncoderSession
 import io.mockk.*
 import org.junit.jupiter.api.Assertions.*
@@ -262,6 +263,26 @@ class SceneEncoderSessionTest {
             audio.configureAudioChain(document)
             audio.setAudioStateListener(listener)
         }
+    }
+
+    @Test fun `failed video preparation reports video failure and skips audio preparation`() {
+        val session = SceneEncoderSession(stream, 2)
+        every { stream.prepareVideo(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns false
+        assertFalse(session.prepare(ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.HD30, false)))
+        assertEquals(MediaPreparationFailure.VIDEO, session.lastPreparationFailure)
+        verify(exactly = 0) { stream.prepareAudio(any(), any(), any(), any(), any()) }
+
+        every { stream.prepareVideo(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns true
+        assertTrue(session.prepare(ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.HD30, false)))
+        assertNull(session.lastPreparationFailure)
+    }
+
+    @Test fun `failed audio preparation reports audio failure`() {
+        val session = SceneEncoderSession(stream, 2)
+        every { stream.prepareAudio(any(), any(), any(), any(), any()) } returns false
+        assertFalse(session.prepare(ResolvedEncoderConfig(VideoCodecPreference.H264, EncoderPreset.HD30, false)))
+        assertEquals(MediaPreparationFailure.AUDIO, session.lastPreparationFailure)
+        verify(exactly = 1) { stream.prepareAudio(any(), any(), any(), any(), any()) }
     }
 
     @Test fun `root release failure still retires the stable audio router and GL`() {

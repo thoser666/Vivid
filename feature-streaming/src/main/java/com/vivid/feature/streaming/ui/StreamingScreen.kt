@@ -188,8 +188,8 @@ fun StreamingScreen(
     var startAttempt by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<PreviewNotice?>(null) }
     var noticeSequence by remember { mutableIntStateOf(0) }
-    fun showNotice(text: String, error: Boolean, source: String) {
-        notice = PreviewNotice(text, error, source, ++noticeSequence)
+    fun showNotice(text: String, error: Boolean, source: String, persistent: Boolean = false) {
+        notice = PreviewNotice(text, error, source, ++noticeSequence, persistent)
     }
     // Der Selbst-Check bleibt als Panel stehen, statt nach drei Sekunden zu
     // verschwinden: vor dem Go-Live schaut niemand auf ein kurzes Banner (#484).
@@ -227,8 +227,8 @@ fun StreamingScreen(
             streamingState is StreamingState.Idle || streamingState is StreamingState.Preparing ||
                 streamingState is StreamingState.Failed
             )
-    StreamSessionFeedback(cameraModeStatus, targetStates, streamingState, startAttempt) { text, error ->
-        showNotice(text, error, "session")
+    StreamSessionFeedback(cameraModeStatus, targetStates, streamingState, startAttempt) { text, error, persistent ->
+        showNotice(text, error, "session", persistent)
     }
     val twitchState by twitchViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -1452,15 +1452,23 @@ internal fun StreamPreflightPanel(
     }
 }
 
-internal data class PreviewNotice(val text: String, val isError: Boolean, val source: String, val sequence: Int)
+internal data class PreviewNotice(
+    val text: String,
+    val isError: Boolean,
+    val source: String,
+    val sequence: Int,
+    val persistent: Boolean = false,
+)
 
 /** Local, bounded feedback: it cannot cover the top buttons or the bottom selectors. */
 @Composable
 internal fun TransientPreviewMessage(notice: PreviewNotice, onDismiss: () -> Unit) {
     val dismiss by rememberUpdatedState(onDismiss)
-    LaunchedEffect(notice) {
-        kotlinx.coroutines.delay(3_000)
-        dismiss()
+    if (!notice.persistent) {
+        LaunchedEffect(notice) {
+            kotlinx.coroutines.delay(3_000)
+            dismiss()
+        }
     }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = VividSpacing.x4)) {
         Surface(
@@ -1605,7 +1613,7 @@ private fun StreamSessionFeedback(
     targets: List<StreamTargetState>,
     state: StreamingState,
     startAttempt: Int,
-    onMessage: (String, Boolean) -> Unit,
+    onMessage: (String, Boolean, Boolean) -> Unit,
 ) {
     val cameraMessage = cameraStatus.notice?.let { notice ->
         stringResource(
@@ -1619,7 +1627,7 @@ private fun StreamSessionFeedback(
             },
         )
     }
-    LaunchedEffect(cameraMessage) { cameraMessage?.let { onMessage(it, false) } }
+    LaunchedEffect(cameraMessage) { cameraMessage?.let { onMessage(it, false, false) } }
     val failedTarget = targets.firstOrNull { it.status == StreamTargetStatus.FAILED }
     val failure = when {
         state is StreamingState.Failed ->
@@ -1629,8 +1637,12 @@ private fun StreamSessionFeedback(
         state is StreamingState.Streaming && failedTarget != null -> failedTarget.failureReason.orEmpty()
         else -> null
     }
+    // Own failure causes stay visible until retry or dismissal; raw library text expires.
+    val persistent = state is StreamingState.Failed && state.reasonRes != null
     val failureMessage = failure?.let { stringResource(R.string.streaming_error_prefix, it) }
-    LaunchedEffect(failureMessage, startAttempt) { failureMessage?.let { onMessage(it, true) } }
+    LaunchedEffect(failureMessage, startAttempt, persistent) {
+        failureMessage?.let { onMessage(it, true, persistent) }
+    }
 }
 
 @Composable

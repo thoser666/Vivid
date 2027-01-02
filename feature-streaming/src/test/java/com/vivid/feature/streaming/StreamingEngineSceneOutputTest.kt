@@ -9,6 +9,7 @@ import com.pedro.encoder.input.video.Camera2ApiManager
 import com.pedro.library.multiple.MultiCamera2
 import com.pedro.library.view.GlStreamInterface
 import com.vivid.core.data.*
+import com.vivid.feature.streaming.compositor.encoding.MediaPreparationFailure
 import com.vivid.feature.streaming.compositor.encoding.SceneEncoderSession
 import com.vivid.feature.streaming.compositor.gl.AndroidSceneTextureProvider
 import com.vivid.feature.streaming.source.*
@@ -60,6 +61,7 @@ class StreamingEngineSceneOutputTest {
         every { session.isRecording } answers { recording }
         every { sceneGl.isRunning } answers { running }
         every { session.prepare(any(), any(), any(), any()) } returns true
+        every { session.lastPreparationFailure } returns null
         every { session.startTarget(any(), any()) } answers {
             targets.add(firstArg())
             running = true
@@ -540,10 +542,41 @@ class StreamingEngineSceneOutputTest {
         engine.attachPreview(surface, 640, 360)
         clearMocks(session, answers = false, recordedCalls = true, childMocks = false)
         every { session.prepare(any(), any(), any(), any()) } returns false
+        every { session.lastPreparationFailure } returns null
         engine.startStream(listOf(SCENE_RTMP_ONE_LIVE))
         verify(exactly = 0) { session.startTarget(any(), any()) }
         verify(atLeast = 1) { session.startPreview(surface, 640, 360) }
+        assertEquals(
+            StreamingState.Failed(reasonRes = R.string.streaming_error_encoder_preparation),
+            engine.streamingState.value,
+        )
         assertTrue(running)
+    }
+
+    @Test fun `scene audio preparation failure names the audio step in the failed state`() {
+        val engine = engine()
+        engine.setSceneComposition(graph())
+        every { session.prepare(any(), any(), any(), any()) } returns false
+        every { session.lastPreparationFailure } returns MediaPreparationFailure.AUDIO
+        engine.startStream(listOf(SCENE_RTMP_ONE_LIVE))
+        assertEquals(
+            StreamingState.Failed(reasonRes = R.string.streaming_error_audio_preparation),
+            engine.streamingState.value,
+        )
+        verify(exactly = 0) { session.startTarget(any(), any()) }
+    }
+
+    @Test fun `scene video preparation failure names the video step in the failed state`() {
+        val engine = engine()
+        engine.setSceneComposition(graph())
+        every { session.prepare(any(), any(), any(), any()) } returns false
+        every { session.lastPreparationFailure } returns MediaPreparationFailure.VIDEO
+        engine.startStream(listOf(SCENE_RTMP_ONE_LIVE))
+        assertEquals(
+            StreamingState.Failed(reasonRes = R.string.streaming_error_video_preparation),
+            engine.streamingState.value,
+        )
+        verify(exactly = 0) { session.startTarget(any(), any()) }
     }
 
     @Test fun `native screen scene offers recording without a camera base source`() {

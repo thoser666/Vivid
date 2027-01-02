@@ -490,6 +490,9 @@
     <string name="audio_chain_enabled_desc">Le PCM du micro passe par le gate, l’AGC et le limiteur. Désactivé = bypass identique octet par octet.</string>
     <string name="audio_mic_muted">Couper le micro</string>
     <string name="audio_mic_muted_desc">Envoie des paquets PCM silencieux de même taille et horodatage et réinitialise les filtres. À la réactivation : fondu de 10 ms et AGC à 0 dB.</string>
+    <string name="audio_sync_title">Décalage de synchronisation</string>
+    <string name="audio_sync_offset">Retard audio</string>
+    <string name="audio_sync_offset_desc">Retarde l’audio du micro par rapport à la vidéo. 0 ms = aucun retard. S’applique aussi lorsque la chaîne audio est désactivée.</string>
     <string name="audio_presets_title">Préréglages</string>
     <string name="audio_preset_off">Désactivé</string>
     <string name="audio_preset_quiet_room">Pièce calme</string>
@@ -528,6 +531,7 @@
     <string name="audio_diag_limiter">Limiteur : %1$s</string>
     <string name="audio_diag_level">Niveau : %1$s dBFS (maintien de crête %2$s dBFS)</string>
     <string name="audio_diag_bypass">Bypass : %1$s</string>
+    <string name="audio_diag_sync_offset">Décalage de synchronisation : %1$s</string>
     <string name="audio_state_on">Activé</string>
     <string name="audio_state_off">Désactivé</string>
     <string name="audio_state_muted">coupé</string>

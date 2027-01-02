@@ -151,4 +151,14 @@ else
   fi
 fi
 
-echo "OK: Alle 8 Faelle gruen."
+# ── P9: Folgejahrgang (2027) wird ebenfalls validiert, nicht ignoriert ──────
+cat > "$TMP/year2027.md" <<'EOF'
+## 🔄 Aktualisierungslog
+
+| Datum | Commit | Aenderung |
+|-------|--------|----------|
+| 2027-01-02 | — | Platzhalter im Folgejahr |
+EOF
+expect_exit 1 "P9 2027-Eintrag mit Platzhalter -> rot" "$TMP/year2027.md"
+
+echo "OK: Alle 9 Faelle gruen."
