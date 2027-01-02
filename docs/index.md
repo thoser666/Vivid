@@ -40,6 +40,10 @@
 - **OBS-Steuerung** per WebSocket (+ QR-Import), **Web-Remote-Control** im LAN
 - **Widgets** (Zeit/GPS/Geschwindigkeit), **Darstellung**: Hell/Dunkel/AMOLED + Akzentfarben, **I18n** in de/en/fr/ru
 
+### 🎙️ Audio
+- **Audiokette** — Noise Gate, AGC und Limiter für das Mikrofon, Presets und Live-Pegelanzeige
+- **Mute & Sync-Offset** — Mikrofon stummschalten ohne Stream-Abbruch; Audio-Verzögerung 0–500 ms für den Bild-/Ton-Ausgleich
+
 ---
 
 ## 🔗 Nützliche Links
@@ -58,6 +62,7 @@
 | Link | Inhalt |
 |---|---|
 | [AI-Chat-Bot-Doku](https://github.com/thoser666/Vivid/blob/develop/docs/ai-chat-bot.md) | Bot-Modi, Owner-Befehle, Koexistenz |
+| [Audiokette & Sync-Offset](https://github.com/thoser666/Vivid/blob/develop/docs/audio-chain.md) | Audiokette, Mute, Pegelanzeige, Sync-Offset und Prepare-Fehler |
 | [Architektur-Übersicht](https://github.com/thoser666/Vivid/blob/develop/docs/architecture/overview.md) | Technische Modulstruktur |
 | [Distribution & Kanäle](https://github.com/thoser666/Vivid/blob/develop/docs/distribution.md) | Stable/Nightly-Kadenz, SHA256SUMS, F-Droid-Repos, Accrescent |
 | [Kotlin-2.5-Upstream-Wächter (#504)](https://github.com/thoser666/Vivid/blob/develop/docs/kotlin-2.5-tracker.md) | Automatischer Wächter für CodeQL- und Hilt-Upstream, Tracking #605 |

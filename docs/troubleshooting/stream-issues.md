@@ -59,6 +59,20 @@
 1. Kopfhörer verwenden (kein Speaker-Feedback)
 2. Lautstärke des Handys reduzieren
 
+### Ursache: Bild und Ton sind versetzt
+
+**Lösung:**
+1. **Einstellungen → Audio** öffnen
+2. **Audio-Verzögerung** (Sync-Offset) in Schritten von 10–50 ms erhöhen, bis Bild und Ton zusammenpassen (0–500 ms; das Mikrofon-Audio wird später ausgegeben)
+3. Der Regler wirkt auch bei ausgeschalteter Audiokette; Datei-Audio bleibt unverändert
+
+### Ursache: „Audio/Video konnte nicht vorbereitet werden“
+
+**Lösung:**
+1. Die Meldung nennt die Ursache: „Audio konnte nicht vorbereitet werden (Mikrofon/Encoder)“ oder „Video konnte nicht vorbereitet werden (Kamera/Encoder)“
+2. Mikrofon- bzw. Kamera-Berechtigung prüfen und andere Apps schließen, die das Mikrofon belegen
+3. App neu starten; bleibt der Fehler, die Encoder-Einstellungen prüfen
+
 ## Encoder-Profil und Bitrate prüfen
 
 Das angezeigte aktive Profil ist die erfolgreich vorbereitete Kombination aus

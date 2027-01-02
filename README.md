@@ -451,11 +451,13 @@ Die Option **„Secure connection (wss://)“** in den OBS-Settings von Vivid mu
 
 Bild läuft, aber Zuschauer hören nichts? Das sind die häufigsten Ursachen:
 
-1. **Mikrofon-Berechtigung prüfen:** Settings → Apps → Vivid → Berechtigungen → **Mikrofon = Erlauben** — ohne sie startet der Audio-Encoder nicht (Vivid zeigt „Audio/Video konnte nicht vorbereitet werden“)
+1. **Mikrofon-Berechtigung prüfen:** Settings → Apps → Vivid → Berechtigungen → **Mikrofon = Erlauben** — ohne sie startet der Audio-Encoder nicht (Vivid zeigt „Audio konnte nicht vorbereitet werden (Mikrofon/Encoder)“)
 2. **Mikrofon ist belegt:** Android gibt das Mikrofon nur an **eine** App gleichzeitig — schließe andere Apps, die es nutzen (Anrufe, Sprachassistent, andere Streaming-/Aufnahme-Apps), und starte den Stream neu
 3. **Bluetooth trennen:** Ist ein BT-Headset/Headset verbunden, nutzt Android dessen Mikrofon — für IRL-Streaming das Bluetooth-Gerät trennen oder in den Bluetooth-Settings aufs Handy-Mikrofon umstellen
 4. **Lautstärke:** Prüfe die **Media-Lautstärke** (nicht nur Klingelton) — bei 0 ist auch das Streaming stumm
-5. **Neu starten:** Nach Berechtigungs-/Bluetooth-Änderungen hilft ein kompletter App-Neustart (Stream stoppen → App beenden → neu starten)
+5. **Mute und Audiokette prüfen:** Im Streaming-Screen den Mute-Schalter und die Pegelanzeige prüfen; unter **Einstellungen → Audio** sind Mute, Audiokette und Sync-Offset sichtbar
+6. **Bild und Ton versetzt:** Unter **Einstellungen → Audio** die **Audio-Verzögerung** (Sync-Offset, 0–500 ms) erhöhen, bis Bild und Ton zusammenpassen — wirkt auch bei ausgeschalteter Audiokette
+7. **Neu starten:** Nach Berechtigungs-/Bluetooth-Änderungen hilft ein kompletter App-Neustart (Stream stoppen → App beenden → neu starten)
 
 > 🎧 **Plattformseitig:** Auch im Plattform-Dashboard prüfen, ob der Audiopegel ankommt (z. B. Twitch Stream Manager) — so unterscheidest du ein Handy- von einem Plattform-Problem.
 
