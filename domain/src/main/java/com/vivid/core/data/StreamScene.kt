@@ -13,6 +13,7 @@ enum class SceneVideoSource {
     CAMERA,
     EMPTY,
     SCREEN_CAPTURE,
+
     /** Eine gespeicherte Replay-Aufnahme (MP4) als Quelle — wird in Dauerschleife gestreamt. */
     REPLAY,
 }

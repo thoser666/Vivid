@@ -28,7 +28,6 @@ internal interface BusInput {
     fun drained()
 }
 
-
 /**
  * Mixes the microphone, media and app-cue buses (#649):
  *

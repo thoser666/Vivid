@@ -7,9 +7,9 @@ import com.vivid.core.data.SettingsRepository
 import com.vivid.core.data.StreamScene
 import com.vivid.feature.streaming.StreamingEngine
 import com.vivid.feature.streaming.source.VideoSourceKind
-import java.io.File
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 

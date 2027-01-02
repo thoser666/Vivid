@@ -142,9 +142,11 @@ internal class SceneAudioRouterSource(
                 mediaInput = null
                 val old = detachMedia()
                 runCatching { old?.let(::dispose) }.onFailure { Timber.w(it, "Could not dispose scene media audio") }
-                if (previous != null) runCatching {
-                    activateMedia(prepare(previous.create))
-                    mediaInput = previous
+                if (previous != null) {
+                    runCatching {
+                        activateMedia(prepare(previous.create))
+                        mediaInput = previous
+                    }
                 }
                 throw error
             }
