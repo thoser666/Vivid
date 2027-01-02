@@ -2,13 +2,13 @@ package com.vivid.feature.streaming
 
 import io.mockk.every
 import io.mockk.mockk
-import java.io.File
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.io.File
 
 class RecordingHighlightsTest {
 
@@ -170,8 +170,14 @@ class RecordingHighlightsTest {
     @Test
     fun `pruning old recordings also removes their highlight sidecars`() {
         val storage = ReplayStorage(tempDir, maxFiles = 1)
-        val old = File(tempDir, "replay-old.mp4").apply { writeText("old"); setLastModified(1_000L) }
-        val new = File(tempDir, "replay-new.mp4").apply { writeText("new"); setLastModified(2_000L) }
+        val old = File(tempDir, "replay-old.mp4").apply {
+            writeText("old")
+            setLastModified(1_000L)
+        }
+        val new = File(tempDir, "replay-new.mp4").apply {
+            writeText("new")
+            setLastModified(2_000L)
+        }
         val store = HighlightStore()
         store.save(old, listOf(1_000L))
         store.save(new, listOf(2_000L))

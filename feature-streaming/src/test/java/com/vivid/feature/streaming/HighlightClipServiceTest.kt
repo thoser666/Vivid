@@ -3,11 +3,11 @@ package com.vivid.feature.streaming
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import java.io.File
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.io.File
 
 class HighlightClipServiceTest {
 

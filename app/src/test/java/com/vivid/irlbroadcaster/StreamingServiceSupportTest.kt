@@ -4,9 +4,9 @@ import com.vivid.R
 import com.vivid.feature.streaming.StreamingState
 import com.vivid.feature.streaming.source.VideoSourceKind
 import org.junit.Assert.assertEquals
-import org.junit.Assert.fail
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 class StreamingServiceSupportTest {
@@ -85,7 +85,10 @@ class StreamingServiceSupportTest {
         val state = StreamingState.Failed(reason = "RTMP Auth Error", reasonRes = R.string.notif_text_failed)
         var resolved: Int? = null
 
-        val text = StreamingServiceSupport.failureText(state) { resolved = it; "lokalisierter Grund" }
+        val text = StreamingServiceSupport.failureText(state) {
+            resolved = it
+            "lokalisierter Grund"
+        }
 
         assertEquals(R.string.notif_text_failed, resolved)
         assertEquals("lokalisierter Grund", text)
@@ -159,6 +162,7 @@ class StreamingServiceSupportTest {
         }
         assertEquals(0, reported)
     }
+
     @Test
     fun `notificationContentText appends muted and recording markers`() {
         val resolve: (Int) -> String = { id -> "res:$id" }

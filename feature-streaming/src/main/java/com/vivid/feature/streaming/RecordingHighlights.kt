@@ -107,10 +107,12 @@ class HighlightStore {
         val clean = marks.filter { it >= 0L }.distinct().sorted().take(RecordingHighlights.MAX_MARKS)
         val file = sidecarFor(recording)
         file.parentFile?.mkdirs()
-        file.writeText(buildString {
-            appendLine(HEADER)
-            clean.forEach { appendLine(it) }
-        })
+        file.writeText(
+            buildString {
+                appendLine(HEADER)
+                clean.forEach { appendLine(it) }
+            },
+        )
         true
     }.getOrDefault(false)
 
