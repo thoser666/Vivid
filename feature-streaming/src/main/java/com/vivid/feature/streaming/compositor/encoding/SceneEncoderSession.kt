@@ -47,6 +47,7 @@ class SceneEncoderSession internal constructor(
     internal val audioInputKey: Any get() = audio.requestedKey
     private var prepared = false
     private var closed = false
+
     /** Result of the last [prepare] call; null after success or before the first call. */
     internal var lastPreparationFailure: MediaPreparationFailure? = null
         private set
@@ -78,8 +79,12 @@ class SceneEncoderSession internal constructor(
         preparedFps = config.fps
         frameClock.update(gl, config.fps, retireWhenStopped = false)
         val videoPrepared = stream.prepareVideo(
-            if (portrait) preset.height else preset.width, if (portrait) preset.width else preset.height,
-            (bitrateKbps ?: preset.videoBitrateKbps) * 1_000, config.fps, keyframeIntervalSeconds, 0,
+            if (portrait) preset.height else preset.width,
+            if (portrait) preset.width else preset.height,
+            (bitrateKbps ?: preset.videoBitrateKbps) * 1_000,
+            config.fps,
+            keyframeIntervalSeconds,
+            0,
         )
         val audioPrepared = if (videoPrepared) stream.prepareAudio(32_000, true, 64_000) else false
         prepared = videoPrepared && audioPrepared

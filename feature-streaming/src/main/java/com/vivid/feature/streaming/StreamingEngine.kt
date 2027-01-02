@@ -58,8 +58,8 @@ import com.vivid.feature.streaming.compositor.audio.MicrophoneAudioProcessor
 import com.vivid.feature.streaming.compositor.capture.SceneBitmapRegistry
 import com.vivid.feature.streaming.compositor.capture.SceneProjectionRegistry
 import com.vivid.feature.streaming.compositor.capture.SceneUsbDevices
-import com.vivid.feature.streaming.compositor.gl.AndroidSceneTextureProvider
 import com.vivid.feature.streaming.compositor.encoding.MediaPreparationFailure
+import com.vivid.feature.streaming.compositor.gl.AndroidSceneTextureProvider
 import com.vivid.feature.streaming.compositor.gl.SceneCompositorFilterRender
 import com.vivid.feature.streaming.compositor.matchesSceneIdentity
 import com.vivid.feature.streaming.source.DisplayFactory
