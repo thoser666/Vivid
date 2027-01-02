@@ -19,6 +19,8 @@
     <string name="streaming_error_prefix">Fehler: %1$s</string>
     <!-- Fehlerursachen der Engine (StreamingState.Failed.reasonRes) -->
     <string name="streaming_error_encoder_preparation">Audio/Video konnte nicht vorbereitet werden</string>
+    <string name="streaming_error_audio_preparation">Audio konnte nicht vorbereitet werden (Mikrofon/Encoder)</string>
+    <string name="streaming_error_video_preparation">Video konnte nicht vorbereitet werden (Kamera/Encoder)</string>
     <string name="streaming_error_camera_unavailable">Keine Kamera für die gewählte Blickrichtung verfügbar</string>
     <string name="streaming_error_camera_configuration">Kamera konnte auf diesem Gerät nicht konfiguriert werden. Prüfe, ob eine andere App die Kamera belegt, und starte den Stream erneut.</string>
     <string name="streaming_error_camera_busy">Die Kamera ist gerade nicht verfügbar. Schließe andere Kamera-Apps und starte den Stream erneut.</string>

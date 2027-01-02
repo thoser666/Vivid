@@ -15,12 +15,13 @@ import kotlin.math.roundToInt
 
 /**
  * Pure-Kotlin microphone chain (#583/#483):
- * `PCM16 stereo -> Mute -> Level tap -> Gate -> AGC -> Limiter -> PCM16`.
+ * `PCM16 stereo -> Mute -> Level tap -> Gate -> AGC -> Limiter -> Sync-Offset -> PCM16`.
  *
  * Processing is stereo-linked and float internally. The output buffer and
  * [Frame] are reused so steady-state audio delivery does not allocate per
  * packet. All calls must be serialized by the caller (the router's delivery
- * lock). Bypass with the chain disabled returns the original frame untouched.
+ * lock). Bypass with the chain and sync offset disabled returns the original
+ * frame untouched.
  */
 internal class MicrophoneAudioProcessor(
     private val sampleRate: Int = 32_000,
@@ -45,6 +46,12 @@ internal class MicrophoneAudioProcessor(
     private var outputBuffer = ByteArray(0)
     private val outputFrame = Frame(ByteArray(0), 0, 0, 0L)
 
+    private var delaySamples = 0
+    private var delayRing = ByteArray(0)
+    private var delayPosition = 0
+    private var delayOutputBuffer = ByteArray(0)
+    private val delayScratch = ByteArray(STEREO_FRAME_BYTES)
+
     val currentDocument: AudioChainDocument get() = document
 
     fun configure(next: AudioChainDocument) {
@@ -57,9 +64,16 @@ internal class MicrophoneAudioProcessor(
         parameters = normalized.parameters
         chainEnabled = normalized.chainEnabled
         muted = normalized.muted
+        val nextDelaySamples = (normalized.syncOffsetMs.toLong() * sampleRate / 1_000L).toInt()
+        if (nextDelaySamples != delaySamples) {
+            delaySamples = nextDelaySamples
+            delayRing = if (delaySamples > 0) ByteArray(delaySamples * STEREO_FRAME_BYTES) else ByteArray(0)
+            resetDelay()
+        }
         if (chainChanged || paramsChanged) resetFilters()
         if (muteChanged) {
             resetFilters()
+            resetDelay()
             if (wasMuted && !muted) fadeInRemaining = fadeInSamples
         }
         if (muted) {
@@ -71,11 +85,17 @@ internal class MicrophoneAudioProcessor(
         }
     }
 
-    /** Source changes drop filter memory but leave the current mute state intact. */
+    /** Source changes drop filter memory and buffered delay audio but leave mute intact. */
     fun resetForSource() {
         resetFilters()
+        resetDelay()
         levelDb = FLOOR_DB
         peakHoldDb = FLOOR_DB
+    }
+
+    private fun resetDelay() {
+        delayPosition = 0
+        if (delayRing.isNotEmpty()) delayRing.fill(0)
     }
 
     private fun resetFilters() {
@@ -113,9 +133,39 @@ internal class MicrophoneAudioProcessor(
             gateOpen = false
             agcGainDb = 0f
             limiterActive = false
-            return frame
+            return if (delaySamples > 0) applyDelay(buffer, offset, size, timestamp) else frame
         }
-        return processChain(frame, buffer, offset, size, timestamp, packetMs)
+        val processed = processChain(frame, buffer, offset, size, timestamp, packetMs)
+        if (delaySamples <= 0 || processed !== outputFrame) return processed
+        return applyDelay(processed.buffer, processed.offset, processed.size, timestamp)
+    }
+
+    /** Adds a fixed PCM16 stereo delay after the gain chain without allocating per packet. */
+    private fun applyDelay(input: ByteArray, offset: Int, size: Int, timestamp: Long): Frame {
+        ensureDelayOutput(size)
+        val completeEnd = offset + (size / STEREO_FRAME_BYTES) * STEREO_FRAME_BYTES
+        var index = offset
+        var out = 0
+        while (index + STEREO_FRAME_BYTES <= completeEnd) {
+            val ringIndex = delayPosition * STEREO_FRAME_BYTES
+            System.arraycopy(delayRing, ringIndex, delayScratch, 0, STEREO_FRAME_BYTES)
+            System.arraycopy(input, index, delayRing, ringIndex, STEREO_FRAME_BYTES)
+            System.arraycopy(delayScratch, 0, delayOutputBuffer, out, STEREO_FRAME_BYTES)
+            index += STEREO_FRAME_BYTES
+            out += STEREO_FRAME_BYTES
+            delayPosition++
+            if (delayPosition == delaySamples) delayPosition = 0
+        }
+        if (index < offset + size) {
+            val trailing = offset + size - index
+            System.arraycopy(input, index, delayOutputBuffer, out, trailing)
+            out += trailing
+        }
+        outputFrame.buffer = delayOutputBuffer
+        outputFrame.offset = 0
+        outputFrame.size = size
+        outputFrame.timeStamp = timestamp
+        return outputFrame
     }
 
     /** Last-resort muted output for a processing failure; never leaks microphone audio. */
@@ -269,6 +319,10 @@ internal class MicrophoneAudioProcessor(
 
     private fun ensureOutput(size: Int) {
         if (outputBuffer.size < size) outputBuffer = ByteArray(size)
+    }
+
+    private fun ensureDelayOutput(size: Int) {
+        if (delayOutputBuffer.size < size) delayOutputBuffer = ByteArray(size)
     }
 
     private fun measurePeak(buffer: ByteArray, offset: Int, size: Int): Float {

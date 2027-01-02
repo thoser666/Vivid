@@ -23,6 +23,9 @@ import com.vivid.feature.streaming.compositor.audio.SceneAudioRouterSource
 import java.io.Closeable
 import java.io.File
 
+/** Which encoder preparation step returned false. */
+internal enum class MediaPreparationFailure { AUDIO, VIDEO, AUDIO_AND_VIDEO }
+
 /**
  * One compositor output encoder shared by all RTMP targets and the MP4 muxer.
  * Owns no camera; sources render into [gl]. Calls must be serialized by the owner.
@@ -44,6 +47,9 @@ class SceneEncoderSession internal constructor(
     internal val audioInputKey: Any get() = audio.requestedKey
     private var prepared = false
     private var closed = false
+    /** Result of the last [prepare] call; null after success or before the first call. */
+    internal var lastPreparationFailure: MediaPreparationFailure? = null
+        private set
     val isStreaming: Boolean get() = targets.isNotEmpty()
     val isRecording: Boolean get() = recordingAudio != null
 
@@ -57,6 +63,7 @@ class SceneEncoderSession internal constructor(
         check(!closed && !isStreaming && !isRecording && !gl.isRunning)
         audio.select(SceneAudioRouterSource.disabled())
         prepared = false
+        lastPreparationFailure = null
         val codec = when (config.codec) {
             VideoCodecPreference.H265 -> VideoCodec.H265
             VideoCodecPreference.AV1 -> VideoCodec.AV1
@@ -70,11 +77,17 @@ class SceneEncoderSession internal constructor(
         // app-owned clock catches RejectedExecutionException on this stack.
         preparedFps = config.fps
         frameClock.update(gl, config.fps, retireWhenStopped = false)
-        prepared = stream.prepareVideo(
+        val videoPrepared = stream.prepareVideo(
             if (portrait) preset.height else preset.width, if (portrait) preset.width else preset.height,
             (bitrateKbps ?: preset.videoBitrateKbps) * 1_000, config.fps, keyframeIntervalSeconds, 0,
-        ) &&
-            stream.prepareAudio(32_000, true, 64_000)
+        )
+        val audioPrepared = if (videoPrepared) stream.prepareAudio(32_000, true, 64_000) else false
+        prepared = videoPrepared && audioPrepared
+        lastPreparationFailure = when {
+            prepared -> null
+            !videoPrepared -> MediaPreparationFailure.VIDEO
+            else -> MediaPreparationFailure.AUDIO
+        }
         if (!prepared) frameClock.update(null)
         return prepared
     }

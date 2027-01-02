@@ -23,6 +23,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -101,5 +102,22 @@ class AudioChainSettingsViewModelTest {
         assertEquals(doc.parameters, saved.captured.parameters)
         assertTrue(saved.captured.id.isNotBlank())
         verify { engine.micAudioState }
+    }
+
+    @Test
+    fun `sync offset update changes only the offset`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val vm = viewModel()
+        val slot = slot<(AudioChainDocument) -> AudioChainDocument>()
+        coEvery { repository.update(capture(slot)) } returns true
+        vm.setSyncOffset(180)
+        advanceUntilIdle()
+
+        val next = slot.captured(
+            doc.copy(chainEnabled = false, presetId = AudioChainPresetId.OFF.key, syncOffsetMs = 0),
+        )
+        assertEquals(180, next.syncOffsetMs)
+        assertEquals(AudioChainPresetId.OFF.key, next.presetId)
+        assertFalse(next.chainEnabled)
     }
 }

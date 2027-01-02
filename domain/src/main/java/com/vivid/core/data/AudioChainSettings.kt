@@ -101,6 +101,8 @@ data class AudioChainDocument(
     val presetId: String = AudioChainPresetId.OFF.key,
     val parameters: AudioChainParameters = AudioChainParameters(),
     val userPresets: List<UserAudioPreset> = emptyList(),
+    /** Delay of microphone audio relative to video, 0..[MAX_SYNC_OFFSET_MS] ms. */
+    val syncOffsetMs: Int = 0,
 ) {
     fun normalized(): AudioChainDocument {
         val cleanUsers = userPresets.asSequence()
@@ -131,12 +133,14 @@ data class AudioChainDocument(
             presetId = resolvedPreset,
             parameters = parameters.normalized(),
             userPresets = cleanUsers,
+            syncOffsetMs = syncOffsetMs.coerceIn(0, MAX_SYNC_OFFSET_MS),
         )
     }
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 1
+        const val CURRENT_SCHEMA_VERSION = 2
         const val MAX_USER_PRESETS = 8
+        const val MAX_SYNC_OFFSET_MS = 500
     }
 }
 

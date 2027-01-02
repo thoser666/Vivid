@@ -769,8 +769,39 @@ class StreamingEngineTest {
     @Test
     fun `startStream should fail when audio preparation fails`() = runTest {
         streamingEngine.initializeCamera()
-        every { camera.isStreaming } returns false
+        streamingCameraReady()
         every { camera.prepareAudio() } returns false
+
+        streamingEngine.startStream(TEST_URL)
+
+        assertEquals(
+            StreamingState.Failed(reasonRes = R.string.streaming_error_audio_preparation),
+            streamingEngine.streamingState.value,
+        )
+        coVerify(exactly = 0) { camera.startStream(any(), any(), any()) }
+    }
+
+    @Test
+    fun `startStream reports failing video preparation separately`() = runTest {
+        streamingEngine.initializeCamera()
+        streamingCameraReady()
+        every { camera.prepareVideo() } returns false
+
+        streamingEngine.startStream(TEST_URL)
+
+        assertEquals(
+            StreamingState.Failed(reasonRes = R.string.streaming_error_video_preparation),
+            streamingEngine.streamingState.value,
+        )
+        coVerify(exactly = 0) { camera.startStream(any(), any(), any()) }
+    }
+
+    @Test
+    fun `startStream keeps the generic preparation error when audio and video both fail`() = runTest {
+        streamingEngine.initializeCamera()
+        streamingCameraReady()
+        every { camera.prepareAudio() } returns false
+        every { camera.prepareVideo() } returns false
 
         streamingEngine.startStream(TEST_URL)
 
@@ -778,7 +809,6 @@ class StreamingEngineTest {
             StreamingState.Failed(reasonRes = R.string.streaming_error_encoder_preparation),
             streamingEngine.streamingState.value,
         )
-        coVerify(exactly = 0) { camera.startStream(any(), any(), any()) }
     }
 
     @Test

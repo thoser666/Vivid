@@ -491,6 +491,9 @@
     <string name="audio_chain_enabled_desc">PCM микрофона проходит через гейт, AGC и лимитер. Выключено = обход без изменений.</string>
     <string name="audio_mic_muted">Отключить микрофон</string>
     <string name="audio_mic_muted_desc">Отправляет тихие PCM-пакеты того же размера и с тем же временем и сбрасывает фильтры. При включении: плавное нарастание 10 мс и AGC на 0 дБ.</string>
+    <string name="audio_sync_title">Смещение синхронизации</string>
+    <string name="audio_sync_offset">Задержка аудио</string>
+    <string name="audio_sync_offset_desc">Задерживает звук микрофона относительно видео. 0 мс = без задержки. Действует и при выключенной аудиоцепочке.</string>
     <string name="audio_presets_title">Пресеты</string>
     <string name="audio_preset_off">Выкл.</string>
     <string name="audio_preset_quiet_room">Тихая комната</string>
@@ -529,6 +532,7 @@
     <string name="audio_diag_limiter">Лимитер: %1$s</string>
     <string name="audio_diag_level">Уровень: %1$s dBFS (пик %2$s dBFS)</string>
     <string name="audio_diag_bypass">Обход: %1$s</string>
+    <string name="audio_diag_sync_offset">Смещение синхронизации: %1$s</string>
     <string name="audio_state_on">Вкл.</string>
     <string name="audio_state_off">Выкл.</string>
     <string name="audio_state_muted">выключен</string>

@@ -71,7 +71,7 @@ class AudioChainRepositoryTest {
         assertEquals("Hall", stored.document.userPresets.single().name)
         val raw = store.raw()[AudioChainRepository.PrefsKey].orEmpty()
         val decoded = json().decodeFromString(AudioChainDocument.serializer(), raw)
-        assertEquals(1, decoded.schemaVersion)
+        assertEquals(2, decoded.schemaVersion)
 
         assertTrue(repo.deleteUserPreset("u42"))
         val afterDelete = repo.state.first().document
@@ -127,6 +127,25 @@ class AudioChainRepositoryTest {
     }
 
     @Test
+    fun `schema one documents load with zero offset and persist schema two after a sync offset change`() = runTest {
+        val v1 = """{"schemaVersion":1,"muted":false,"chainEnabled":true,"presetId":"QUIET_ROOM","parameters":{},"userPresets":[]}"""
+        val store = FakeDataStore(preferencesOf(AudioChainRepository.PrefsKey to v1))
+        val repo = repository(store)
+        val loaded = repo.state.first()
+        assertNull(loaded.issue)
+        assertTrue(loaded.writable)
+        assertEquals(0, loaded.document.syncOffsetMs)
+
+        assertTrue(repo.setSyncOffset(150))
+        val updated = repo.state.first()
+        assertEquals(150, updated.document.syncOffsetMs)
+        val stored = store.raw()[AudioChainRepository.PrefsKey].orEmpty()
+        val decoded = json().decodeFromString(AudioChainDocument.serializer(), stored)
+        assertEquals(2, decoded.schemaVersion)
+        assertEquals(150, decoded.syncOffsetMs)
+    }
+
+    @Test
     fun `stored out-of-range values are normalized on read without writing`() = runTest {
         val raw = json().encodeToString(
             AudioChainDocument(
@@ -138,6 +157,16 @@ class AudioChainRepositoryTest {
         val store = FakeDataStore(preferencesOf(AudioChainRepository.PrefsKey to raw))
         val state = repository(store).state.first()
         assertEquals(0f, state.document.parameters.gate.thresholdDb)
+        assertEquals(raw, store.raw()[AudioChainRepository.PrefsKey])
+    }
+
+    @Test
+    fun `stored sync offset outside the range is clamped on read`() = runTest {
+        val raw = json().encodeToString(AudioChainDocument(syncOffsetMs = 100))
+            .replace("\"syncOffsetMs\":100", "\"syncOffsetMs\":9999")
+        val store = FakeDataStore(preferencesOf(AudioChainRepository.PrefsKey to raw))
+        val state = repository(store).state.first()
+        assertEquals(AudioChainDocument.MAX_SYNC_OFFSET_MS, state.document.syncOffsetMs)
         assertEquals(raw, store.raw()[AudioChainRepository.PrefsKey])
     }
 }

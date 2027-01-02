@@ -490,6 +490,9 @@
     <string name="audio_chain_enabled_desc">Mikrofon-PCM läuft durch Gate, AGC und Limiter. Aus = Bypass ohne Klangänderung.</string>
     <string name="audio_mic_muted">Mikrofon stumm</string>
     <string name="audio_mic_muted_desc">Sendet stille PCM-Pakete mit gleicher Größe und Zeitstempel; die Filter werden zurückgesetzt. Beim Einschalten folgen 10 ms Fade-in und AGC bei 0 dB.</string>
+    <string name="audio_sync_title">Sync-Offset</string>
+    <string name="audio_sync_offset">Audio-Verzögerung</string>
+    <string name="audio_sync_offset_desc">Verzögert das Mikrofon-Audio relativ zum Video. 0 ms = keine Verzögerung. Wirkt auch bei ausgeschalteter Audiokette.</string>
     <string name="audio_presets_title">Presets</string>
     <string name="audio_preset_off">Aus</string>
     <string name="audio_preset_quiet_room">Ruhiger Raum</string>
@@ -528,6 +531,7 @@
     <string name="audio_diag_limiter">Limiter: %1$s</string>
     <string name="audio_diag_level">Pegel: %1$s dBFS (Peak-Hold %2$s dBFS)</string>
     <string name="audio_diag_bypass">Bypass: %1$s</string>
+    <string name="audio_diag_sync_offset">Sync-Offset: %1$s</string>
     <string name="audio_state_on">An</string>
     <string name="audio_state_off">Aus</string>
     <string name="audio_state_muted">stumm</string>

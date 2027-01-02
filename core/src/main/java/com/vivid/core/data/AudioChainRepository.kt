@@ -34,6 +34,8 @@ data class AudioChainState(
  *
  * - Schema newer than [AudioChainDocument.CURRENT_SCHEMA_VERSION]: defaults,
  *   [AudioChainState.writable] = false, chain disabled, raw document retained.
+ * - Older documents (schema 1 without `syncOffsetMs`) load with defaults and
+ *   are written as the current schema on the next change.
  * - Corrupt JSON: defaults, [AudioChainIssue.CORRUPT], raw document retained
  *   until the user changes a setting.
  */
@@ -67,6 +69,9 @@ class AudioChainRepository @Inject constructor(
     }
 
     suspend fun setMuted(muted: Boolean): Boolean = update { it.copy(muted = muted) }
+
+    suspend fun setSyncOffset(syncOffsetMs: Int): Boolean =
+        update { it.copy(syncOffsetMs = syncOffsetMs) }
 
     suspend fun setChainEnabled(enabled: Boolean): Boolean =
         update { AudioChainPresets.withChainEnabled(it, enabled) }

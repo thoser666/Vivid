@@ -19,6 +19,8 @@
     <string name="streaming_error_prefix">Error: %1$s</string>
     <!-- Engine failure causes (StreamingState.Failed.reasonRes) -->
     <string name="streaming_error_encoder_preparation">Failed to prepare audio/video</string>
+    <string name="streaming_error_audio_preparation">Failed to prepare audio (microphone/encoder)</string>
+    <string name="streaming_error_video_preparation">Failed to prepare video (camera/encoder)</string>
     <string name="streaming_error_camera_unavailable">No camera available for the selected facing direction</string>
     <string name="streaming_error_camera_configuration">Camera could not be configured on this device. Check whether another app is using the camera and start the stream again.</string>
     <string name="streaming_error_camera_busy">The camera is currently unavailable. Close other camera apps and start the stream again.</string>

@@ -19,6 +19,8 @@
     <string name="streaming_error_prefix">Ошибка: %1$s</string>
     <!-- Причины сбоя движка (StreamingState.Failed.reasonRes) -->
     <string name="streaming_error_encoder_preparation">Не удалось подготовить аудио/видео</string>
+    <string name="streaming_error_audio_preparation">Не удалось подготовить аудио (микрофон/кодер)</string>
+    <string name="streaming_error_video_preparation">Не удалось подготовить видео (камера/кодер)</string>
     <string name="streaming_error_camera_unavailable">Нет камеры для выбранного направления</string>
     <string name="streaming_error_camera_configuration">Не удалось настроить камеру на этом устройстве. Проверьте, не использует ли камеру другое приложение, и запустите трансляцию заново.</string>
     <string name="streaming_error_camera_busy">Камера сейчас недоступна. Закройте другие приложения камеры и запустите трансляцию заново.</string>

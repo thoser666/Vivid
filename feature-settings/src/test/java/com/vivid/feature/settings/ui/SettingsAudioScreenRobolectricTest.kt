@@ -1,12 +1,15 @@
 package com.vivid.feature.settings.ui
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import com.vivid.core.data.AudioChainDocument
 import com.vivid.core.data.AudioChainIssue
 import com.vivid.core.data.AudioChainPresetId
@@ -35,6 +38,7 @@ class SettingsAudioScreenRobolectricTest {
         micState: MicAudioState = MicAudioState(bypassReason = MicBypassReason.CHAIN_DISABLED),
         onChainEnabledChange: (Boolean) -> Unit = {},
         onMutedChange: (Boolean) -> Unit = {},
+        onSyncOffsetChange: (Int) -> Unit = {},
         onSelectPreset: (String) -> Unit = {},
         onSavePreset: (String) -> Unit = {},
         onDeletePreset: (String) -> Unit = {},
@@ -47,6 +51,7 @@ class SettingsAudioScreenRobolectricTest {
                 onBack = {},
                 onChainEnabledChange = onChainEnabledChange,
                 onMutedChange = onMutedChange,
+                onSyncOffsetChange = onSyncOffsetChange,
                 onSelectPreset = onSelectPreset,
                 onSavePreset = onSavePreset,
                 onDeletePreset = onDeletePreset,
@@ -66,7 +71,7 @@ class SettingsAudioScreenRobolectricTest {
         )
         composeRule.onNodeWithTag("audio_chain_toggle").performClick()
         assertEquals(true, chainEnabled)
-        composeRule.onNodeWithTag("audio_settings_preset_QUIET_ROOM").performClick()
+        composeRule.onNodeWithTag("audio_settings_preset_QUIET_ROOM").performScrollTo().performClick()
         assertEquals(AudioChainPresetId.QUIET_ROOM.key, selectedPreset)
         composeRule.onNodeWithTag("audio_gate_enabled").performScrollTo().assertIsNotEnabled()
         composeRule.onNodeWithTag("audio_gate_threshold").performScrollTo().assertIsNotEnabled()
@@ -87,6 +92,21 @@ class SettingsAudioScreenRobolectricTest {
     }
 
     @Test
+    fun `sync offset slider is enabled without the chain and reports its value in diagnostics`() {
+        var offset: Int? = null
+        render(
+            AudioChainState(AudioChainDocument(syncOffsetMs = 120)),
+            onSyncOffsetChange = { offset = it },
+        )
+        composeRule.onNodeWithTag("audio_sync_offset").performScrollTo().assertIsEnabled()
+        composeRule.onNodeWithText("Audio delay").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("audio_sync_offset").performSemanticsAction(SemanticsActions.SetProgress) { it(150f) }
+        assertEquals(150, offset)
+        composeRule.onNodeWithTag("audio_diag_sync_offset").performScrollTo()
+        composeRule.onNodeWithText("Sync offset: 120 ms").assertIsDisplayed()
+    }
+
+    @Test
     fun `future schema shows diagnostic and disables every control`() {
         var called = false
         render(
@@ -102,6 +122,7 @@ class SettingsAudioScreenRobolectricTest {
         composeRule.onNodeWithTag("audio_chain_issue").assertIsDisplayed()
         composeRule.onNodeWithTag("audio_chain_toggle").assertIsNotEnabled()
         composeRule.onNodeWithTag("audio_mute_toggle").assertIsNotEnabled()
+        composeRule.onNodeWithTag("audio_sync_offset").assertIsNotEnabled()
         composeRule.onNodeWithTag("audio_settings_preset_QUIET_ROOM").assertIsNotEnabled()
         assertTrue(!called)
     }

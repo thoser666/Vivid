@@ -10,7 +10,8 @@ class AudioChainSettingsTest {
     @Test
     fun `defaults disable the chain and preserve quiet room parameters`() {
         val document = AudioChainDocument()
-        assertEquals(1, document.schemaVersion)
+        assertEquals(2, document.schemaVersion)
+        assertEquals(0, document.syncOffsetMs)
         assertFalse(document.chainEnabled)
         assertFalse(document.muted)
         assertEquals(AudioChainPresetId.OFF.key, document.presetId)
@@ -135,5 +136,12 @@ class AudioChainSettingsTest {
         assertFalse(normalized.chainEnabled)
         assertEquals(AudioChainDocument.MAX_USER_PRESETS, normalized.userPresets.size)
         assertEquals(AudioChainPresetId.OFF.key, normalized.presetId)
+    }
+
+    @Test
+    fun `sync offset is clamped to the supported delay range`() {
+        assertEquals(0, AudioChainDocument(syncOffsetMs = -25).normalized().syncOffsetMs)
+        assertEquals(AudioChainDocument.MAX_SYNC_OFFSET_MS, AudioChainDocument(syncOffsetMs = 9_999).normalized().syncOffsetMs)
+        assertEquals(180, AudioChainDocument(syncOffsetMs = 180).normalized().syncOffsetMs)
     }
 }

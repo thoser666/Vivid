@@ -489,6 +489,9 @@
     <string name="audio_chain_enabled_desc">Microphone PCM runs through gate, AGC and limiter. Off = bit-identical bypass.</string>
     <string name="audio_mic_muted">Mute microphone</string>
     <string name="audio_mic_muted_desc">Sends silent PCM packets with the same size and timestamp and resets filters. Unmuting applies a 10 ms fade-in and AGC at 0 dB.</string>
+    <string name="audio_sync_title">Sync offset</string>
+    <string name="audio_sync_offset">Audio delay</string>
+    <string name="audio_sync_offset_desc">Delays microphone audio relative to video. 0 ms = no delay. Also applies while the audio chain is off.</string>
     <string name="audio_presets_title">Presets</string>
     <string name="audio_preset_off">Off</string>
     <string name="audio_preset_quiet_room">Quiet room</string>
@@ -527,6 +530,7 @@
     <string name="audio_diag_limiter">Limiter: %1$s</string>
     <string name="audio_diag_level">Level: %1$s dBFS (peak hold %2$s dBFS)</string>
     <string name="audio_diag_bypass">Bypass: %1$s</string>
+    <string name="audio_diag_sync_offset">Sync offset: %1$s</string>
     <string name="audio_state_on">On</string>
     <string name="audio_state_off">Off</string>
     <string name="audio_state_muted">muted</string>
