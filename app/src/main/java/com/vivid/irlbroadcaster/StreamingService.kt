@@ -11,9 +11,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.TrafficStats
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.Process
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -26,6 +30,7 @@ import com.vivid.core.data.SceneSourceType
 import com.vivid.feature.chat.bot.ChatBotController
 import com.vivid.feature.streaming.MicSilenceWatchdog
 import com.vivid.feature.streaming.ReplayState
+import com.vivid.feature.streaming.StreamTargetStatus
 import com.vivid.feature.streaming.StreamingEngine
 import com.vivid.feature.streaming.StreamingState
 import com.vivid.feature.streaming.source.VideoSourceKind
@@ -40,6 +45,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import java.util.Locale
 import javax.inject.Inject
 
 /**
@@ -80,11 +86,18 @@ class StreamingService : Service() {
     private var projectionJob: Job? = null
     private var audioChainJob: Job? = null
     private var micSilenceJob: Job? = null
+    private var healthTickerJob: Job? = null
     private var micSilenceAlerting = false
     private var pendingProjection = false
 
     internal var micSilenceWatchdog: MicSilenceWatchdog = MicSilenceWatchdog()
     internal var micSilenceClock: () -> Long = { SystemClock.elapsedRealtime() }
+    internal var notificationGate: NotificationUpdateGate = NotificationUpdateGate()
+    internal var notificationClock: () -> Long = { SystemClock.elapsedRealtime() }
+    internal var dataMeter: StreamDataMeter = StreamDataMeter {
+        TrafficStats.getUidTxBytes(Process.myUid())
+    }
+    internal var connectionTypeProvider: () -> NotificationConnectionType = ::readConnectionType
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -173,6 +186,8 @@ class StreamingService : Service() {
                     return START_NOT_STICKY
                 }
                 chatBotController.onStreamStarted()
+                notificationGate.reset()
+                dataMeter.restart()
                 observeStreamState()
                 observeMicSilence()
                 scheduleStartupWatchdog()
@@ -340,8 +355,17 @@ class StreamingService : Service() {
         stateJob?.cancel()
         stateJob = serviceScope.launch {
             var previous: StreamingState = StreamingState.Idle
-            combine(streamingEngine.streamingState, streamingEngine.micAudioState) { state, _ -> state }
-                .collect { state ->
+            combine(
+                streamingEngine.streamingState,
+                streamingEngine.micAudioState,
+                streamingEngine.targetStates,
+            ) { state, _, targets -> state to targets }
+                .collect { (state, _) ->
+                    // A new live phase starts a fresh data figure (#485).
+                    if (state is StreamingState.Streaming && previous !is StreamingState.Streaming) {
+                        dataMeter.restart()
+                        notificationGate.reset()
+                    }
                     // Remote-Controlled-Stopp (z. B. Web-Remote-Control / OBS) beendet den Service.
                     if (state is StreamingState.Idle && previous !is StreamingState.Idle && !stopped) {
                         // Preview capture may keep the service alive after a remote stream stop.
@@ -358,7 +382,28 @@ class StreamingService : Service() {
                     previous = state
                 }
         }
+        // Periodic refresh for bitrate and data usage; the gate still coalesces updates.
+        healthTickerJob?.cancel()
+        healthTickerJob = serviceScope.launch {
+            while (isActive) {
+                delay(NotificationHealth.UPDATE_INTERVAL_MS)
+                updateNotification(streamingEngine.streamingState.value)
+            }
+        }
     }
+
+    private fun readConnectionType(): NotificationConnectionType = runCatching {
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return@runCatching NotificationConnectionType.UNKNOWN
+        val network = manager.activeNetwork ?: return@runCatching NotificationConnectionType.UNKNOWN
+        val capabilities = manager.getNetworkCapabilities(network)
+            ?: return@runCatching NotificationConnectionType.UNKNOWN
+        when {
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> NotificationConnectionType.WIFI
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NotificationConnectionType.MOBILE
+            else -> NotificationConnectionType.OTHER
+        }
+    }.getOrDefault(NotificationConnectionType.UNKNOWN)
 
     /**
      * Polls the microphone state while the service is alive. The watchdog is a
@@ -446,8 +491,17 @@ class StreamingService : Service() {
         ) {
             return
         }
+        val content = notificationContent(state)
+        val key = NotificationUpdateGate.Key(
+            title = content.title,
+            stateKey = content.stateKey,
+            muted = content.muted,
+            statuses = content.statuses,
+        )
+        val fingerprint = content.title + "\n" + content.text + "\n" + content.bigText
+        if (!notificationGate.shouldEmit(key, fingerprint, notificationClock())) return
         NotificationManagerCompat.from(this)
-            .notify(StreamingServiceSupport.NOTIFICATION_ID, buildNotification(state))
+            .notify(StreamingServiceSupport.NOTIFICATION_ID, buildNotification(state, content))
     }
 
     /**
@@ -479,6 +533,9 @@ class StreamingService : Service() {
     private fun teardown() {
         projectionJob?.cancel()
         projectionJob = null
+        healthTickerJob?.cancel()
+        healthTickerJob = null
+        notificationGate.reset()
         audioChainJob?.cancel()
         audioChainJob = null
         stopMicSilenceWatchdog()
@@ -492,6 +549,8 @@ class StreamingService : Service() {
     }
 
     override fun onDestroy() {
+        healthTickerJob?.cancel()
+        healthTickerJob = null
         audioChainJob?.cancel()
         audioChainJob = null
         stopMicSilenceWatchdog()
@@ -557,7 +616,71 @@ class StreamingService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
-    private fun buildNotification(state: StreamingState): Notification {
+    private data class NotificationContent(
+        val title: String,
+        val text: String,
+        val bigText: String,
+        val muted: Boolean,
+        val statuses: List<StreamTargetStatus>,
+        val stateKey: String,
+    )
+
+    private fun notificationContent(state: StreamingState): NotificationContent {
+        // notif_text_failed enthält einen %1$s-Platzhalter für die technische
+        // Fehlerursache; bei anderen Stati werden die überzähligen Argumente
+        // von String.format ignoriert.
+        val failureReason = StreamingServiceSupport.failureText(state, ::getString)
+        val previewCapture = state is StreamingState.Idle && (pendingProjection || streamingEngine.sceneProjectionActive.value)
+        val baseText = getString(if (previewCapture) R.string.notif_scene_capture_text else StreamingServiceSupport.notificationTextRes(state), failureReason)
+        val title = getString(if (previewCapture) R.string.notif_scene_capture_title else StreamingServiceSupport.notificationTitleRes(state))
+        val muted = streamingEngine.micAudioState.value.muted
+        val targets = streamingEngine.targetStates.value
+        val locale = resources.configuration.locales[0] ?: Locale.getDefault()
+        val resolve: NotificationStringResolver = { id, args ->
+            if (args.isEmpty()) getString(id) else getString(id, *args)
+        }
+        val healthSummary = if (state is StreamingState.Streaming) {
+            NotificationHealth.summaryLine(targets, locale, resolve)
+        } else {
+            null
+        }
+        val visibleBase = healthSummary ?: baseText
+        val contentText = if (muted) {
+            visibleBase + " · " + getString(R.string.notif_mic_muted)
+        } else {
+            visibleBase
+        }
+        val expanded = NotificationHealth.expandedLines(
+            states = targets,
+            dataBytes = dataMeter.sample(),
+            connectionType = connectionTypeProvider(),
+            locale = locale,
+            resolve = resolve,
+        )
+        val bigText = when {
+            expanded.isEmpty() -> contentText
+            state is StreamingState.Streaming -> expanded.joinToString("\n")
+            else -> (listOf(baseText) + expanded).joinToString("\n")
+        }
+        val stateKey = if (previewCapture) {
+            "scene_capture"
+        } else {
+            StreamingServiceSupport.notificationTextRes(state).toString() + "|" + failureReason
+        }
+        return NotificationContent(
+            title = title,
+            text = contentText,
+            bigText = bigText,
+            muted = muted,
+            statuses = targets.map { it.status },
+            stateKey = stateKey,
+        )
+    }
+
+    private fun buildNotification(state: StreamingState): Notification =
+        buildNotification(state, notificationContent(state))
+
+    private fun buildNotification(state: StreamingState, content: NotificationContent): Notification {
         val stopIntent = PendingIntent.getService(
             this,
             1,
@@ -571,21 +694,11 @@ class StreamingService : Service() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        // notif_text_failed enthält einen %1$s-Platzhalter für die technische
-        // Fehlerursache; bei anderen Stati werden die überzähligen Argumente
-        // von String.format ignoriert.
-        val failureReason = StreamingServiceSupport.failureText(state, ::getString)
-        val previewCapture = state is StreamingState.Idle && (pendingProjection || streamingEngine.sceneProjectionActive.value)
-        val baseText = getString(if (previewCapture) R.string.notif_scene_capture_text else StreamingServiceSupport.notificationTextRes(state), failureReason)
-        val contentText = if (streamingEngine.micAudioState.value.muted) {
-            baseText + " · " + getString(R.string.notif_mic_muted)
-        } else {
-            baseText
-        }
         return NotificationCompat.Builder(this, StreamingServiceSupport.CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(getString(if (previewCapture) R.string.notif_scene_capture_title else StreamingServiceSupport.notificationTitleRes(state)))
-            .setContentText(contentText)
+            .setContentTitle(content.title)
+            .setContentText(content.text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(content.bigText))
             .setContentIntent(contentIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

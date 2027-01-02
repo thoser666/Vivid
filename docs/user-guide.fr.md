@@ -61,6 +61,11 @@ Au premier lancement, Vivid affiche l'**écran de streaming** (aperçu en direct
 > **Streaming en arrière-plan :** le stream continue si tu quittes l'app (touche Accueil),
 > éteins l'écran ou balaies l'app hors de la liste — l'aperçu revient automatiquement
 > à la réouverture. Une notification persistante avec action **Stop** affiche le statut du stream.
+> Elle indique le débit en direct et l\'état de chaque cible (ok, connexion…, échoué,
+> déconnecté). Développée, elle liste une ligne par cible et affiche les données envoyées
+> depuis le début du stream ainsi que Wi-Fi ou réseau mobile. Les mises à jour sont
+> regroupées au maximum toutes les 5 s ; les URL et clés du stream n\'apparaissent jamais
+> dans la notification.
 
 ---
 

@@ -99,4 +99,17 @@
     <string name="notif_channel_mic_silence_desc">Предупреждает, если прямая трансляция идёт, микрофон не выключен и звук не поступает.</string>
     <string name="notif_mic_silence_title">Нет звука с микрофона</string>
     <string name="notif_mic_silence_text">Микрофон не выключен, но уровень не поступает уже 10 с. Проверьте подключение микрофона.</string>
+    <string name="notif_target_name">Цель %1$d</string>
+    <string name="notif_target_row">%1$s: %2$s</string>
+    <string name="notif_target_summary">%1$s %2$s</string>
+    <string name="notif_target_status_ok">ок</string>
+    <string name="notif_target_status_connecting">подключение…</string>
+    <string name="notif_target_status_failed">ошибка</string>
+    <string name="notif_target_status_disconnected">отключено</string>
+    <string name="notif_health_bitrate_mbps">%1$s Мбит/с</string>
+    <string name="notif_health_bitrate_kbps">%1$d кбит/с</string>
+    <string name="notif_health_data_usage">Данные: %1$s · %2$s</string>
+    <string name="notif_conn_wifi">Wi-Fi</string>
+    <string name="notif_conn_mobile">Мобильная сеть</string>
+    <string name="notif_conn_other">Сеть</string>
 </resources>

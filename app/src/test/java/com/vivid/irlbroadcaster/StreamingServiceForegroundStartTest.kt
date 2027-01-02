@@ -71,6 +71,7 @@ class StreamingServiceForegroundStartTest {
         every { streamingEngine.sceneProjectionActive } returns sceneProjection
         every { streamingEngine.replayState } returns replayState
         every { streamingEngine.micAudioState } returns MutableStateFlow(MicAudioState())
+        every { streamingEngine.targetStates } returns MutableStateFlow(emptyList())
         chatBotController = mockk(relaxed = true)
 
         service = Robolectric.buildService(StreamingService::class.java).get()
