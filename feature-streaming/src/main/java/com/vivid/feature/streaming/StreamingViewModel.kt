@@ -183,6 +183,13 @@ class StreamingViewModel @Inject constructor(
     val audioChainState: StateFlow<AudioChainState> = audioChainRepository.state
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AudioChainState())
 
+    /** Reference of the last scene bus preset that could not be resolved. */
+    val audioBusPresetNotice: StateFlow<String?> get() = audioChainRepository.busPresetNotice
+
+    fun dismissAudioBusPresetNotice() {
+        audioChainRepository.dismissBusPresetNotice()
+    }
+
     fun setMicMuted(muted: Boolean) {
         viewModelScope.launch { audioChainRepository.setMuted(muted) }
     }

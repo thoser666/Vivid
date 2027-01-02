@@ -11,6 +11,7 @@ import com.pedro.library.base.recording.RecordController
 import com.pedro.library.multiple.MultiStream
 import com.pedro.library.multiple.MultiType
 import com.pedro.library.view.GlStreamInterface
+import com.vivid.core.data.AudioBusMixState
 import com.vivid.core.data.AudioChainDocument
 import com.vivid.core.data.MicAudioState
 import com.vivid.core.data.ResolvedEncoderConfig
@@ -43,7 +44,12 @@ class SceneEncoderSession internal constructor(
     private var preparedFps = 0
     private val targets = mutableSetOf<Int>()
     private var recordingAudio: Boolean? = null
-    private var requestedAudio = SceneAudioInput(SceneAudioInputKind.MICROPHONE, ::MicrophoneSource)
+    private var requestedAudio = SceneAudioInput(
+        SceneAudioInputKind.MICROPHONE,
+        SceneAudioInputKind.MICROPHONE,
+        ::MicrophoneSource,
+    )
+    private var requestedMedia: SceneAudioInput? = null
     internal val audioInputKey: Any get() = audio.requestedKey
     private var prepared = false
     private var closed = false
@@ -213,12 +219,29 @@ class SceneEncoderSession internal constructor(
 
     private fun checkReady() { check(prepared && !closed) { "Scene encoder is not prepared" } }
 
-    /** Changes only the input of the existing audio encoder, including during recording. */
+    /**
+     * Changes only the input of the existing audio encoder, including during
+     * recording. Scene file/video audio feeds the MEDIA bus while the
+     * microphone stays on the MICROPHONE bus; null returns to microphone only.
+     */
     internal fun setAudioInput(input: SceneAudioInput?, force: Boolean = false) {
         check(!closed)
-        val next = input ?: SceneAudioInput(SceneAudioInputKind.MICROPHONE, ::MicrophoneSource)
-        if (isStreaming || recordingAudio == true) audio.select(next, force)
+        if (input != null && input.kind == SceneAudioInputKind.MEDIA_FILE) {
+            requestedMedia = input
+            if (isStreaming || recordingAudio == true) audio.selectMedia(input, force)
+            return
+        }
+        val next = input ?: SceneAudioInput(
+            SceneAudioInputKind.MICROPHONE,
+            SceneAudioInputKind.MICROPHONE,
+            ::MicrophoneSource,
+        )
         requestedAudio = next
+        requestedMedia = null
+        if (isStreaming || recordingAudio == true) {
+            audio.select(next, force)
+            audio.selectMedia(null, force)
+        }
     }
 
     internal fun seekFileAudio(positionSeconds: Double) = audio.seekFileAudio(positionSeconds)
@@ -228,8 +251,17 @@ class SceneEncoderSession internal constructor(
     internal fun setMicAudioStateListener(listener: ((MicAudioState) -> Unit)?) =
         audio.setAudioStateListener(listener)
 
+    internal fun setBusStateListener(listener: ((AudioBusMixState) -> Unit)?) =
+        audio.setBusStateListener(listener)
+
+    /** Mixes app cue PCM into the CUES bus; no-op while no audio route runs. */
+    internal fun pushCue(samples: ShortArray, frames: Int, timestampUs: Long) =
+        audio.pushCue(samples, frames, timestampUs)
+
     private fun syncAudio() {
-        audio.select(if (isStreaming || recordingAudio == true) requestedAudio else SceneAudioRouterSource.disabled())
+        val active = isStreaming || recordingAudio == true
+        audio.select(if (active) requestedAudio else SceneAudioRouterSource.disabled())
+        audio.selectMedia(if (active) requestedMedia else null)
     }
 
     override fun close() {

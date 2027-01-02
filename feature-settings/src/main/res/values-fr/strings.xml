@@ -547,4 +547,15 @@
     <string name="audio_bypass_legacy">Ancien chemin</string>
     <string name="audio_issue_corrupt">La configuration audio enregistrée était illisible. Les valeurs par défaut sont utilisées ; la prochaine modification remplace le document brut.</string>
     <string name="audio_issue_future">La configuration audio provient d’une version plus récente de l’application et n’est pas modifiée. La chaîne audio est désactivée.</string>
+    <string name="audio_buses_title">Bus</string>
+    <string name="audio_bus_microphone">Microphone</string>
+    <string name="audio_bus_media">Médias</string>
+    <string name="audio_bus_cues">Signaux</string>
+    <string name="audio_bus_gain">Gain</string>
+    <string name="audio_bus_muted">Muet</string>
+    <string name="audio_bus_preset_balanced">Équilibré</string>
+    <string name="audio_bus_preset_mic_priority">Microphone prioritaire</string>
+    <string name="audio_bus_preset_media_priority">Médias prioritaires</string>
+    <string name="audio_bus_preset_silence">Silence</string>
+    <string name="audio_diag_bus">%1$s : %2$s dBFS (limiteur %3$s)</string>
 </resources>

@@ -3,8 +3,11 @@ package com.vivid.feature.streaming.compositor
 import com.pedro.encoder.Frame
 import com.pedro.encoder.input.audio.GetMicrophoneData
 import com.pedro.encoder.input.sources.audio.AudioSource
+import com.vivid.core.data.AudioBusMix
+import com.vivid.core.data.AudioBusStrip
 import com.vivid.core.data.AudioChainDocument
 import com.vivid.core.data.AudioChainPresetId
+import com.vivid.core.data.LimiterSettings
 import com.vivid.core.data.MicAudioState
 import com.vivid.core.data.MicBypassReason
 import com.vivid.feature.streaming.compositor.audio.*
@@ -223,7 +226,9 @@ class SceneAudioRouterSourceTest {
             assertTrue(it.init(32_000, true, true, false))
         }
         wired.setAudioStateListener { state -> states.add(state) }
-        wired.configureAudioChain(AudioChainDocument(muted = true))
+        wired.configureAudioChain(
+            AudioChainDocument(busMix = AudioBusMix(microphone = AudioBusStrip(muted = true))),
+        )
         val mic = SceneAudioInput(SceneAudioInputKind.MICROPHONE) { Input().also(made::add) }
         wired.select(mic)
         wired.start(receiver)
@@ -310,6 +315,48 @@ class SceneAudioRouterSourceTest {
         val afterReturn = frames.last()
         assertNotSame(made.last(), afterReturn)
         assertEquals(1_000, (afterReturn.buffer[0].toInt() and 0xFF) or (afterReturn.buffer[1].toInt() shl 8))
+        wired.release()
+    }
+
+    private fun leftOf(frame: Frame): Int =
+        (frame.buffer[frame.offset].toInt() and 0xFF) or (frame.buffer[frame.offset + 1].toInt() shl 8)
+
+    @Test fun `microphone and scene media mix while both run`() {
+        val micMade = mutableListOf<Input>()
+        val mediaMade = mutableListOf<Input>()
+        val wired = SceneAudioRouterSource().also {
+            assertTrue(it.init(32_000, true, true, false))
+        }
+        wired.configureAudioChain(
+            AudioChainDocument(
+                busMix = AudioBusMix(
+                    microphone = AudioBusStrip(limiter = LimiterSettings(enabled = false)),
+                    media = AudioBusStrip(limiter = LimiterSettings(enabled = false)),
+                    cues = AudioBusStrip(limiter = LimiterSettings(enabled = false)),
+                ),
+            ),
+        )
+        wired.select(SceneAudioInput(SceneAudioInputKind.MICROPHONE) { Input().also(micMade::add) })
+        wired.selectMedia(SceneAudioInput(SceneAudioInputKind.MEDIA_FILE) { Input().also(mediaMade::add) })
+        wired.start(receiver)
+        micMade.single().emitPcm(1_000)
+        mediaMade.single().emitPcm(1_000)
+        micMade.single().emitPcm(1_000)
+        assertEquals(2_000, leftOf(frames.last()))
+        wired.release()
+    }
+
+    @Test fun `app cue renders on the cues bus without opening a microphone`() {
+        val wired = SceneAudioRouterSource().also {
+            assertTrue(it.init(32_000, true, true, false))
+        }
+        wired.select(SceneAudioRouterSource.disabled())
+        wired.start(receiver)
+        wired.pushCue(ShortArray(1_280) { 2_000 }, 640, 5_000L)
+        val out = frames.single()
+        assertEquals(2_560, out.size)
+        assertEquals(2_000, leftOf(out))
+        assertEquals(5_000L, out.timeStamp)
         wired.release()
     }
 }

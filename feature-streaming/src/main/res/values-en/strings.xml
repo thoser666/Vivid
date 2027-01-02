@@ -283,4 +283,11 @@
     <string name="streaming_audio_preset_loud_crowd">Loud crowd</string>
     <string name="streaming_audio_preset_custom">Custom</string>
     <string name="streaming_audio_preset_selected">Selected</string>
+    <string name="streaming_audio_bus_preset_unavailable">Bus preset not found – the current mix stays.</string>
+    <string name="streaming_audio_buses_title">Bus levels</string>
+    <string name="streaming_audio_bus_mic">Microphone</string>
+    <string name="streaming_audio_bus_media">Media</string>
+    <string name="streaming_audio_bus_cues">Cues</string>
+    <string name="streaming_audio_bus_line">%1$s: %2$d dBFS%3$s</string>
+    <string name="streaming_audio_bus_limiter_suffix"> · limiter active</string>
 </resources>

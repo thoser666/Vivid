@@ -120,7 +120,7 @@ Before starting, Vivid validates the configuration and shows clear messages:
 3. Vivid connects — status changes to **"Preparing…"** → **"live"**
 4. The status display shows each target individually (for multi-streaming)
 
-If audio or video preparation fails, the streaming screen keeps the cause visible ("Failed to prepare audio (microphone/encoder)" or "Failed to prepare video (camera/encoder)") until you tap the banner. Mute and the level meter sit in the bottom control row; the sync offset is under **Settings → Audio**.
+If audio or video preparation fails, the streaming screen keeps the cause visible ("Failed to prepare audio (microphone/encoder)" or "Failed to prepare video (camera/encoder)") until you tap the banner. Mute and the level meter sit in the bottom control row; the sync offset and the three audio buses (microphone, media, cues) are under **Settings → Audio**.
 
 The **Controls** menu groups Camera, Screen and Video sources, then **Record**, camera controls, filters, Boost, LUT and color processing. The settings gear remains at the top-right. Manage scenes in **Settings → Scenes & widgets**: reorder, enable or swipe to delete scenes and reusable widgets. Each scene selects a camera, screen capture or an empty source, and has its own widget positions. Automatic switching and privacy are below the two lists. **Record** saves the current camera video to a local MP4 and works without a stream URL or an active stream. An empty stream URL is reported only after tapping Start Streaming. Camera controls and image effects also work in idle preview when camera permission is already granted.
 
@@ -362,7 +362,7 @@ The settings screen is organized into seven categories (like Moblin):
 | 🎬 **Streaming & OBS** | Saved streams (Twitch/YouTube/Kick/Custom), one active stream, per-stream video/replay/multi-streaming/OBS settings |
 | 🎨 **Appearance** | Operating mode first: Portrait (default) / Landscape, saved immediately; device rotation does not switch modes. Theme mode (System/Light/Dark/AMOLED) + accent color (6 curated colors, Vivid Green as default) |
 | 🧩 **Scenes & widgets** | Twitch chat overlay (channel + toggle; optional merged YouTube chat, read anonymously), text/info widget (time/GPS/speed/altitude — each with toggle + runtime permission; custom template text with variables like `{time}`, `{speed}`, `{road}`, `{city}`, `{country}` — placenames are resolved automatically via reverse geocoding and cached) |
-| 🎤 **Audio** | Audio chain with noise gate, AGC and limiter plus presets, microphone mute and level meter, audio delay (sync offset, 0–500 ms) to align sound with video, and live diagnostics. Details: [Audio chain](audio-chain.md) |
+| 🎤 **Audio** | Audio chain with noise gate, AGC and limiter plus presets, microphone mute and level meter, audio delay (sync offset, 0–500 ms) to align sound with video, live diagnostics, and three separate buses (microphone, scene media, app cues) with gain, mute, limiter and bus presets (also per scene). Details: [Audio chain](audio-chain.md) |
 | 💬 **Chat Bot & AI** | Mode, bot account (login/token/client ID), LLM endpoint/key/model/prompt, cooldown, mentions-only, rate limit, limits + presets, owner access (allow-list + Owner AI), media commands, notification access |
 | 🔒 **Remote & Privacy** | Web remote control (token + LAN access, autostart toggle), Sentry error reports + error replay (opt-out toggle) |
 | ℹ️ **About & Updates** | Version, update badge, manual update check (GitHub Releases), release notes |

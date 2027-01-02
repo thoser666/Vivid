@@ -43,6 +43,11 @@ class SettingsAudioScreenRobolectricTest {
         onSavePreset: (String) -> Unit = {},
         onDeletePreset: (String) -> Unit = {},
         onUpdateParameters: ((com.vivid.core.data.AudioChainParameters) -> com.vivid.core.data.AudioChainParameters) -> Unit = {},
+        audioBusState: com.vivid.core.data.AudioBusMixState = com.vivid.core.data.AudioBusMixState(),
+        onSelectBusPreset: (String) -> Unit = {},
+        onUpdateBusStrip: (com.vivid.core.data.AudioBus, (com.vivid.core.data.AudioBusStrip) -> com.vivid.core.data.AudioBusStrip) -> Unit = { _, _ -> },
+        onSaveBusPreset: (String) -> Unit = {},
+        onDeleteBusPreset: (String) -> Unit = {},
     ) {
         composeRule.setContent {
             SettingsAudioScreen(
@@ -56,6 +61,11 @@ class SettingsAudioScreenRobolectricTest {
                 onSavePreset = onSavePreset,
                 onDeletePreset = onDeletePreset,
                 onUpdateParameters = onUpdateParameters,
+                audioBusState = audioBusState,
+                onSelectBusPreset = onSelectBusPreset,
+                onUpdateBusStrip = onUpdateBusStrip,
+                onSaveBusPreset = onSaveBusPreset,
+                onDeleteBusPreset = onDeleteBusPreset,
             )
         }
     }
@@ -104,6 +114,43 @@ class SettingsAudioScreenRobolectricTest {
         assertEquals(150, offset)
         composeRule.onNodeWithTag("audio_diag_sync_offset").performScrollTo()
         composeRule.onNodeWithText("Sync offset: 120 ms").assertIsDisplayed()
+    }
+
+    @Test
+    fun `bus section selects presets edits strips and shows bus diagnostics`() {
+        var selectedBusPreset: String? = null
+        var updatedBus: com.vivid.core.data.AudioBus? = null
+        var updatedStrip: com.vivid.core.data.AudioBusStrip? = null
+        render(
+            AudioChainState(
+                AudioChainDocument(
+                    busPresetId = com.vivid.core.data.AudioBusPresetId.BALANCED.key,
+                    userBusPresets = listOf(
+                        com.vivid.core.data.AudioBusUserPreset(
+                            id = "b1",
+                            name = "Event",
+                            mix = com.vivid.core.data.AudioBusMix(),
+                        ),
+                    ),
+                ),
+            ),
+            audioBusState = com.vivid.core.data.AudioBusMixState(
+                microphone = com.vivid.core.data.AudioBusMeter(levelDbfs = -9f, limiterActive = true),
+            ),
+            onSelectBusPreset = { selectedBusPreset = it },
+            onUpdateBusStrip = { bus, transform ->
+                updatedBus = bus
+                updatedStrip = transform(com.vivid.core.data.AudioBusStrip())
+            },
+        )
+        composeRule.onNodeWithTag("audio_bus_preset_MIC_PRIORITY").performScrollTo().performClick()
+        assertEquals(com.vivid.core.data.AudioBusPresetId.MIC_PRIORITY.key, selectedBusPreset)
+        composeRule.onNodeWithTag("audio_bus_user_preset_b1").performScrollTo().assertExists()
+        composeRule.onNodeWithTag("audio_bus_mute_MICROPHONE").performScrollTo().performClick()
+        assertEquals(com.vivid.core.data.AudioBus.MICROPHONE, updatedBus)
+        assertEquals(true, updatedStrip?.muted)
+        composeRule.onNodeWithTag("audio_diag_bus_MICROPHONE").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Microphone: -9.0 dBFS (limiter active)").assertIsDisplayed()
     }
 
     @Test

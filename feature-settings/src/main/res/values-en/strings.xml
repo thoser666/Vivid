@@ -546,4 +546,15 @@
     <string name="audio_bypass_legacy">Legacy path</string>
     <string name="audio_issue_corrupt">The stored audio configuration was unreadable. Defaults are in use; the next change replaces the raw document.</string>
     <string name="audio_issue_future">The audio configuration comes from a newer app version and stays untouched. The audio chain is disabled.</string>
+    <string name="audio_buses_title">Buses</string>
+    <string name="audio_bus_microphone">Microphone</string>
+    <string name="audio_bus_media">Media</string>
+    <string name="audio_bus_cues">Cues</string>
+    <string name="audio_bus_gain">Gain</string>
+    <string name="audio_bus_muted">Muted</string>
+    <string name="audio_bus_preset_balanced">Balanced</string>
+    <string name="audio_bus_preset_mic_priority">Microphone priority</string>
+    <string name="audio_bus_preset_media_priority">Media priority</string>
+    <string name="audio_bus_preset_silence">Silence</string>
+    <string name="audio_diag_bus">%1$s: %2$s dBFS (limiter %3$s)</string>
 </resources>

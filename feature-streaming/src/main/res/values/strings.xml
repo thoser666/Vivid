@@ -283,4 +283,11 @@
     <string name="streaming_audio_preset_loud_crowd">Laute Menge</string>
     <string name="streaming_audio_preset_custom">Benutzerdefiniert</string>
     <string name="streaming_audio_preset_selected">Ausgewählt</string>
+    <string name="streaming_audio_bus_preset_unavailable">Bus-Preset nicht gefunden – der aktuelle Mix bleibt.</string>
+    <string name="streaming_audio_buses_title">Bus-Pegel</string>
+    <string name="streaming_audio_bus_mic">Mikrofon</string>
+    <string name="streaming_audio_bus_media">Medien</string>
+    <string name="streaming_audio_bus_cues">Hinweise</string>
+    <string name="streaming_audio_bus_line">%1$s: %2$d dBFS%3$s</string>
+    <string name="streaming_audio_bus_limiter_suffix"> · Limiter aktiv</string>
 </resources>

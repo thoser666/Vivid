@@ -455,7 +455,7 @@ Bild läuft, aber Zuschauer hören nichts? Das sind die häufigsten Ursachen:
 2. **Mikrofon ist belegt:** Android gibt das Mikrofon nur an **eine** App gleichzeitig — schließe andere Apps, die es nutzen (Anrufe, Sprachassistent, andere Streaming-/Aufnahme-Apps), und starte den Stream neu
 3. **Bluetooth trennen:** Ist ein BT-Headset/Headset verbunden, nutzt Android dessen Mikrofon — für IRL-Streaming das Bluetooth-Gerät trennen oder in den Bluetooth-Settings aufs Handy-Mikrofon umstellen
 4. **Lautstärke:** Prüfe die **Media-Lautstärke** (nicht nur Klingelton) — bei 0 ist auch das Streaming stumm
-5. **Mute und Audiokette prüfen:** Im Streaming-Screen den Mute-Schalter und die Pegelanzeige prüfen; unter **Einstellungen → Audio** sind Mute, Audiokette und Sync-Offset sichtbar
+5. **Mute und Audiokette prüfen:** Im Streaming-Screen den Mute-Schalter und die Pegelanzeige prüfen; unter **Einstellungen → Audio** sind Mute, Audiokette, Sync-Offset und die drei Audio-Busse (Mikrofon, Medien, Hinweise) sichtbar
 6. **Bild und Ton versetzt:** Unter **Einstellungen → Audio** die **Audio-Verzögerung** (Sync-Offset, 0–500 ms) erhöhen, bis Bild und Ton zusammenpassen — wirkt auch bei ausgeschalteter Audiokette
 7. **Neu starten:** Nach Berechtigungs-/Bluetooth-Änderungen hilft ein kompletter App-Neustart (Stream stoppen → App beenden → neu starten)
 
