@@ -211,6 +211,11 @@ class StreamingViewModel @Inject constructor(
                 streamingEngine.configurePreviewVideo(it)
             }
         }
+        viewModelScope.launch {
+            settingsRepository.appSettingsFlow.map { it.streamPowerMode }.distinctUntilChanged().collect {
+                streamingEngine.configurePowerProfile(it)
+            }
+        }
         // P1: Anonymisierung — persistierten Soll-Zustand (Zonen + Master-Toggle)
         // in die Engine übernehmen. Ohne Kamera/GL bleiben die Engine-Aufrufe
         // No-Ops; beim Stream-Start wendet die Engine den Soll-Zustand selbst an.

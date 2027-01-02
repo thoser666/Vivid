@@ -236,6 +236,9 @@ data class AppSettings(
     // Adaptive Bitrate: Zielbitrate dynamisch an die gemessene
     // Netzwerkstrecke anpassen (AIMD-aehnlich, v0.6.0-Bucket).
     val adaptiveBitrateEnabled: Boolean = false,
+    // Akku- und Temperaturprofil (#589): AUTO wählt anhand von Akku,
+    // Ladezustand, Thermik und Netz; die übrigen Werte sind manuelle Overrides.
+    val streamPowerMode: StreamingPowerMode = StreamingPowerMode.AUTO,
     val subtitlesEnabled: Boolean = false,
     // --- In-App-Logs ---
     // Vorhaltezeit der täglichen Log-Rotation in Tagen (1–30, Default 7):

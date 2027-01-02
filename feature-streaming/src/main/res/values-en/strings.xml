@@ -283,4 +283,16 @@
     <string name="streaming_audio_preset_loud_crowd">Loud crowd</string>
     <string name="streaming_audio_preset_custom">Custom</string>
     <string name="streaming_audio_preset_selected">Selected</string>
+    <string name="streaming_power_max_quality">Max quality</string>
+    <string name="streaming_power_balanced">Balanced</string>
+    <string name="streaming_power_saver">Saver</string>
+    <string name="streaming_power_reason_manual">Manual</string>
+    <string name="streaming_power_reason_healthy">All good</string>
+    <string name="streaming_power_reason_low_battery">Battery low</string>
+    <string name="streaming_power_reason_critical_battery">Battery critical</string>
+    <string name="streaming_power_reason_thermal_warm">Device warm</string>
+    <string name="streaming_power_reason_thermal_hot">Device hot</string>
+    <string name="streaming_power_reason_mobile_network">Mobile data</string>
+    <string name="streaming_power_profile">%1$s · %2$s</string>
+    <string name="streaming_power_caps">max. %1$d kbit/s · %2$d FPS</string>
 </resources>

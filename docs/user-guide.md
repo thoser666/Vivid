@@ -123,6 +123,8 @@ Vor dem Start prüft Vivid die Konfiguration und zeigt klare Meldungen:
 
 Scheitert die Vorbereitung von Audio oder Video, bleibt die Ursache im Streaming-Screen sichtbar („Audio konnte nicht vorbereitet werden (Mikrofon/Encoder)“ bzw. „Video konnte nicht vorbereitet werden (Kamera/Encoder)“), bis du das Banner antippst. Mute und Pegelanzeige stehen in der unteren Steuerzeile, der Sync-Offset unter **Einstellungen → Audio**.
 
+**Akku- und Temperaturprofil:** Unter **Einstellungen → Streaming & OBS → Stream öffnen → Video** wählst du **Automatisch**, **Max. Qualität**, **Ausgewogen** oder **Sparmodus**. Die Automatik senkt Bitrate und Bildrate bei niedrigem Akku, Gerätewärme oder Mobilfunk und wechselt mit Hysterese. Ein manueller Modus hat Vorrang. Der Streaming-Screen zeigt das aktive Profil, den Grund und die Obergrenzen. Eine niedrigere Bitrate wirkt sofort; Bildraten- und Auflösungsgrenzen greifen beim nächsten Stream-Start. Details: [Akku- und Temperaturprofile](power-profiles.md).
+
 Das Menü **Steuerung** bündelt Kamera, Bildschirm und Video als Quellen, danach **Aufnahme**, Kamera-Steuerung, Filter, Helligkeitsanhebung, LUT und Farbverarbeitung. Das Zahnrad oben rechts öffnet die Einstellungen. Szenen werden unter **Einstellungen → Szenen & Widgets** verwaltet: Szenen und gemeinsame Widgets lassen sich sortieren, einschalten und per Wischen löschen. Jede Szene hat eine Kamera, Bildschirmübertragung oder leere Quelle und eigene Widget-Positionen. Automatischer Wechsel und Datenschutz stehen unter den beiden Listen. **Aufnahme** speichert das aktuelle Kameravideo als lokale MP4, auch ohne Stream-URL oder aktiven Stream. Eine leere Stream-URL wird erst nach dem Tippen auf Start angezeigt. Kamera-Steuerung und Bildeffekte funktionieren auch in der Idle-Vorschau, wenn die Kamera-Permission bereits erteilt ist.
 
 ### Stream beenden
@@ -368,7 +370,7 @@ Der Einstellungen-Screen ist in sieben Kategorien gegliedert (wie Moblin):
 
 | Kategorie | Inhalt |
 |---|---|
-| 🎬 **Streaming & OBS** | Gespeicherte Streams (Twitch/YouTube/Kick/Custom), ein aktiver Stream, eigene Video-/Replay-/Multi-Streaming-/OBS-Einstellungen |
+| 🎬 **Streaming & OBS** | Gespeicherte Streams (Twitch/YouTube/Kick/Custom), ein aktiver Stream, eigene Video-/Replay-/Multi-Streaming-/OBS-Einstellungen inklusive Akku-/Temperaturprofil ([Details](power-profiles.md)) |
 | 🎨 **Darstellung** | Zuerst Betriebsmodus: Hochformat (Standard) / Querformat, sofort gespeichert; Gerätedrehung wechselt den Modus nicht. Design-Modus (System/Hell/Dunkel/AMOLED) + Akzentfarbe (6 kuratierte Farben, Vivid-Grün als Standard) |
 | 🧩 **Szenen & Widgets** | Twitch-Chat-Overlay (Kanal + Toggle; optional YouTube- und Kick-Chat gemergt, anonym gelesen), Text-/Info-Widget (Zeit/GPS/Geschwindigkeit/Höhenmeter — je mit Toggle + Runtime-Permission; eigener Template-Text mit Variablen wie `{time}`, `{speed}`, `{road}`, `{city}`, `{country}` — Ortsnamen werden automatisch per Reverse-Geocoding ermittelt und zwischengespeichert) |
 | 🎤 **Audio** | Audiokette aus Noise Gate, AGC und Limiter mit Presets, Mute und Pegelanzeige für das Mikrofon, Audio-Verzögerung (Sync-Offset, 0–500 ms) für den Bild-/Ton-Ausgleich sowie Live-Diagnose. Details: [Audiokette](audio-chain.md) |

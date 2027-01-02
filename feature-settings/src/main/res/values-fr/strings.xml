@@ -355,6 +355,12 @@
     <string name="encoder_codec_h265">H.265 (HEVC)</string>
     <string name="encoder_codec_av1">AV1 (expérimental)</string>
     <string name="adaptive_bitrate">Adapter automatiquement le débit à la connexion</string>
+    <string name="power_profile_title">Profil batterie et température</string>
+    <string name="power_profile_desc">Choisit le débit et la cadence selon la batterie, la charge, la température de l\'appareil et le réseau. L\'automatique change avec hystérésis ; un choix manuel a priorité.</string>
+    <string name="power_profile_auto">Automatique</string>
+    <string name="power_profile_max_quality">Qualité max</string>
+    <string name="power_profile_balanced">Équilibré</string>
+    <string name="power_profile_saver">Économie</string>
 
     <!-- Sous-titres (superposition reconnaissance vocale, ligne PARITY 143) -->
     <string name="overlays_subtitles_title">Sous-titres (reconnaissance vocale)</string>

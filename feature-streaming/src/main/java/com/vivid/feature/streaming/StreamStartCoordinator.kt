@@ -1,8 +1,8 @@
 package com.vivid.feature.streaming
 
-import com.vivid.core.data.CameraMode
-import com.vivid.core.data.AppSettings
 import com.vivid.core.data.AppOrientation
+import com.vivid.core.data.AppSettings
+import com.vivid.core.data.CameraMode
 import com.vivid.core.data.EncoderCapabilities
 import com.vivid.core.data.ResolvedEncoderConfig
 import com.vivid.core.data.SettingsRepository
@@ -55,7 +55,12 @@ class StreamStartCoordinator @Inject constructor(
         }
         engine.configureCameraMode(if (settings.videoFps == 30) CameraMode.STANDARD else settings.cameraMode)
         engine.configureStreamVideo(settings)
-        engine.configureEncoder(resolved, settings.encoderAutoFallback)
+        val power = engine.preparePowerProfileForStart(resolved)
+        // A decision without a usable cap (for example an unstubbed test double) keeps the requested fps.
+        val cappedFps = power.caps.maxFps.takeIf { it in 1..resolved.fps } ?: resolved.fps
+        val cappedResolved = resolved.copy(fps = cappedFps)
+        engine.configureEncoder(cappedResolved, settings.encoderAutoFallback)
+        engine.configurePowerProfile(settings.streamPowerMode)
         engine.configureAdaptiveBitrate(settings.adaptiveBitrateEnabled)
         onPrepared()
         launcher.startStreaming(urls)

@@ -128,6 +128,7 @@ class StreamingScreenRobolectricTest {
         every { engine.targetStates } returns targetStates
         every { engine.activeEncoder } returns MutableStateFlow(null)
         every { engine.bitrateDiagnostics } returns MutableStateFlow(null)
+        every { engine.powerProfile } returns MutableStateFlow<com.vivid.core.data.PowerProfileDecision?>(null)
         every { engine.measuredEncoderFps } returns MutableStateFlow(30)
         every { engine.focusMode } returns MutableStateFlow(FocusMode.AUTO)
         every { engine.stabilizationEnabled } returns MutableStateFlow(false)

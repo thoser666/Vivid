@@ -1,22 +1,23 @@
 package com.vivid.feature.settings.ui
 
-import com.vivid.feature.settings.R
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.vivid.core.coroutines.rethrowCancellation
 import com.vivid.core.data.AccentColor
+import com.vivid.core.data.AppOrientation
 import com.vivid.core.data.AppSettings // Importiert die vollständige Klasse
 import com.vivid.core.data.ChatBotCommandScope
-import com.vivid.core.data.EncoderPreset
 import com.vivid.core.data.ChatBotMode
 import com.vivid.core.data.ChatOverlayPosition
+import com.vivid.core.data.EncoderPreset
 import com.vivid.core.data.ReplayAudioMode
-import com.vivid.core.data.StreamProfile
-import com.vivid.core.data.StreamPlatformType
 import com.vivid.core.data.SettingsRepository
+import com.vivid.core.data.StreamPlatformType
+import com.vivid.core.data.StreamProfile
+import com.vivid.core.data.StreamingPowerMode
 import com.vivid.core.data.ThemeMode
 import com.vivid.core.data.UiMode
-import com.vivid.core.data.AppOrientation
 import com.vivid.core.data.VideoCodecPreference
 import com.vivid.core.remote.RemoteControlServer
 import com.vivid.core.remote.RemoteControlTokenStore
@@ -24,11 +25,11 @@ import com.vivid.core.update.UpdateCheckResult
 import com.vivid.core.update.UpdateChecker
 import com.vivid.feature.chat.bot.ChatBotEngine
 import com.vivid.feature.chat.bot.ChatBotUsage
+import com.vivid.feature.settings.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import com.vivid.core.coroutines.rethrowCancellation
 
 /** Zustand des Update-Indikators auf dem Settings-Screen (für den Obtainium-Test). */
 data class SettingsUpdateState(
@@ -314,6 +315,8 @@ class SettingsViewModel @Inject constructor(
 
     fun onAdaptiveBitrateChange(enabled: Boolean) { _uiState.value = _uiState.value.copy(adaptiveBitrateEnabled = enabled) }
 
+    fun onStreamPowerModeChange(mode: StreamingPowerMode) { _uiState.value = _uiState.value.copy(streamPowerMode = mode) }
+
     // Chat-Bot-Einstellungen.
     fun onChatBotEnabledChange(newEnabled: Boolean) { _uiState.value = _uiState.value.copy(chatBotEnabled = newEnabled) }
     fun onChatBotModeChange(newMode: ChatBotMode) { _uiState.value = _uiState.value.copy(chatBotMode = newMode) }
@@ -323,6 +326,7 @@ class SettingsViewModel @Inject constructor(
     fun onChatBotApiKeyChange(newKey: String) { _uiState.value = _uiState.value.copy(chatBotApiKey = newKey) }
     fun onChatBotModelChange(newModel: String) { _uiState.value = _uiState.value.copy(chatBotModel = newModel) }
     fun onChatBotSystemPromptChange(newPrompt: String) { _uiState.value = _uiState.value.copy(chatBotSystemPrompt = newPrompt) }
+
     // Numerische Felder: Roh-Text aus dem Eingabefeld, unlesbar → 0 (Cooldown aus / unbegrenzt).
     fun onChatBotReplyCooldownSecondsChange(raw: String) {
         _uiState.value = _uiState.value.copy(chatBotReplyCooldownSeconds = raw.toLongOrNull() ?: 0L)
@@ -342,6 +346,7 @@ class SettingsViewModel @Inject constructor(
     fun onChatBotOwnerLlmBaseUrlChange(newUrl: String) { _uiState.value = _uiState.value.copy(chatBotOwnerLlmBaseUrl = newUrl) }
     fun onChatBotOwnerLlmApiKeyChange(newKey: String) { _uiState.value = _uiState.value.copy(chatBotOwnerLlmApiKey = newKey) }
     fun onChatBotOwnerLlmModelChange(newModel: String) { _uiState.value = _uiState.value.copy(chatBotOwnerLlmModel = newModel) }
+
     // Privater Antwortweg: Owner-Antworten per Twitch-Whisper statt PRIVMSG.
     fun onChatBotOwnerWhisperRepliesChange(newValue: Boolean) { _uiState.value = _uiState.value.copy(chatBotOwnerWhisperReplies = newValue) }
     fun onChatBotTwitchClientIdChange(newValue: String) { _uiState.value = _uiState.value.copy(chatBotTwitchClientId = newValue) }
@@ -402,7 +407,6 @@ class SettingsViewModel @Inject constructor(
     fun onSlideshowWidgetIntervalChange(newValue: Int) { _uiState.value = _uiState.value.copy(slideshowWidgetIntervalSeconds = newValue.coerceIn(5, 3600)) }
     fun onSlideshowWidgetSizeChange(newValue: Int) { _uiState.value = _uiState.value.copy(slideshowWidgetSizeDp = newValue.coerceIn(120, 600)) }
     fun onSlideshowWidgetOpacityChange(newValue: Float) { _uiState.value = _uiState.value.copy(slideshowWidgetOpacity = newValue.coerceIn(0f, 1f)) }
-
 
     // Akku-Anzeige-Widget.
     fun onBatteryEnabledChange(newValue: Boolean) { _uiState.value = _uiState.value.copy(batteryEnabled = newValue) }
@@ -540,6 +544,7 @@ class SettingsViewModel @Inject constructor(
             settingsRepository.updateEncoderCodecPreference(currentSettings.videoCodecPreference)
             settingsRepository.updateEncoderAutoFallback(currentSettings.encoderAutoFallback)
             settingsRepository.updateAdaptiveBitrateEnabled(currentSettings.adaptiveBitrateEnabled)
+            settingsRepository.updateStreamPowerMode(currentSettings.streamPowerMode)
             settingsRepository.updateSubtitlesEnabled(currentSettings.subtitlesEnabled)
             settingsRepository.updateThemeSettings(
                 themeMode = currentSettings.themeMode,

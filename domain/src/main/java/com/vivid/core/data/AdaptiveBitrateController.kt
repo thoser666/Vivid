@@ -19,7 +19,7 @@ package com.vivid.core.data
  * synchron und single-threaded zu rufen (Engine-Callback-Thread).
  */
 class AdaptiveBitrateController(
-    private val config: AdaptiveBitrateConfig = AdaptiveBitrateConfig(),
+    private var config: AdaptiveBitrateConfig = AdaptiveBitrateConfig(),
 ) {
 
     /** Aktuelle Ziel-Bitrate in kbps (wird auf den Encoder angewendet). */
@@ -69,6 +69,19 @@ class AdaptiveBitrateController(
             healthyStreak = 0
             null
         }
+    }
+
+    /**
+     * Changes the upper bitrate cap (for example after a battery/thermal
+     * profile change). Lowers the current target when it exceeds the new cap
+     * and returns the new target in that case, otherwise null.
+     */
+    fun setMaxBitrateKbps(maxBitrateKbps: Int): Int? {
+        val safeMax = maxBitrateKbps.coerceAtLeast(config.minBitrateKbps)
+        config = config.copy(maxBitrateKbps = safeMax)
+        if (targetKbps <= safeMax) return null
+        targetKbps = safeMax
+        return targetKbps
     }
 
     private fun decrease(): Int {

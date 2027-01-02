@@ -1,8 +1,8 @@
 package com.vivid.feature.settings.ui
 
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.vivid.core.data.*
@@ -33,8 +33,13 @@ private const val TEST_OBS_HOST = "192.0.2.11"
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StreamProfilesScreenTest {
     @get:Rule val compose = createComposeRule()
-    private val first = StreamProfile("a", "My Twitch", StreamPlatformType.Twitch,
-        streamUrl = "rtmp://live.twitch.tv/app", encoderPreset = EncoderPreset.S_4K60)
+    private val first = StreamProfile(
+        "a",
+        "My Twitch",
+        StreamPlatformType.Twitch,
+        streamUrl = "rtmp://live.twitch.tv/app",
+        encoderPreset = EncoderPreset.S_4K60,
+    )
     private val second = StreamProfile("b", "My Custom", streamUrl = "rtmp://other.example/live")
     private val settings = MutableStateFlow(AppSettings())
     private val draft = MutableStateFlow<StreamProfile?>(null)
@@ -50,8 +55,10 @@ class StreamProfilesScreenTest {
         every { vm.editStream(any()) } answers { draft.value = settings.value.streamProfiles.first { it.id == firstArg<String>() } }
         every { vm.createStream(any()) } answers {
             val platform = firstArg<StreamPlatform>()
-            draft.value = StreamProfile("new", "", StreamPlatformType.valueOf(platform.name),
-                streamUrl = platform.ingestUrl, streamUseTls = platform != StreamPlatform.Custom)
+            draft.value = StreamProfile(
+                "new", "", StreamPlatformType.valueOf(platform.name),
+                streamUrl = platform.ingestUrl, streamUseTls = platform != StreamPlatform.Custom,
+            )
         }
         every { vm.updateStreamDraft(any()) } answers {
             draft.value = firstArg<(StreamProfile) -> StreamProfile>()(draft.value!!)
@@ -67,9 +74,13 @@ class StreamProfilesScreenTest {
         every { vm.saveStreamDraft(any()) } answers {
             val saved = requireNotNull(draft.value)
             val latest = settings.value.streamProfiles
-            settings.value = settings.value.copy(streamProfiles = if (latest.any { it.id == saved.id }) {
-                latest.map { if (it.id == saved.id) saved else it }
-            } else latest + saved)
+            settings.value = settings.value.copy(
+                streamProfiles = if (latest.any { it.id == saved.id }) {
+                    latest.map { if (it.id == saved.id) saved else it }
+                } else {
+                    latest + saved
+                },
+            )
             draft.value = null
             firstArg<() -> Unit>()()
         }
@@ -194,6 +205,18 @@ class StreamProfilesScreenTest {
         org.junit.Assert.assertEquals(4, draft.value!!.keyframeIntervalSeconds)
     }
 
+    @Test fun `video page selects battery profile and keeps it in the draft`() {
+        show(listOf(first))
+        details()
+        scrollClick(VIDEO_LABEL)
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Battery and thermal profile"))
+        compose.onNodeWithText("Battery and thermal profile").assertExists()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Saver"))
+        compose.onNode(hasText("Saver")).performClick()
+        org.junit.Assert.assertEquals(StreamingPowerMode.SAVER, draft.value!!.streamPowerMode)
+        compose.onNode(hasText("Saver").and(hasStateDescription("Selected"))).assertExists()
+    }
+
     @Test fun `dragging reorders streams without toggling or opening them`() {
         val third = second.copy(id = "c", name = "Third")
         show(listOf(first, second, third), "b")
@@ -212,7 +235,6 @@ class StreamProfilesScreenTest {
         verify(exactly = 0) { vm.setStreamEnabled(any(), any()) }
         verify { vm.reorderStreams(listOf("b", "c", "a")) }
     }
-
 
     @Test fun `easy mode keeps only destination fields and hides advanced stream links`() {
         show(listOf(first), uiMode = UiMode.EASY)
@@ -248,7 +270,6 @@ class StreamProfilesScreenTest {
         scrollClick(OBS_CONTROL_LABEL)
         compose.onNodeWithText(OBS_HOST_LABEL).assertExists()
     }
-
 
     @Test fun `OBS QR import fills draft connection and invalid input shows an error`() {
         show(listOf(first), uiMode = UiMode.STUDIO)
