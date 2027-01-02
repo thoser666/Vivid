@@ -113,6 +113,11 @@
     <string name="replay_library_delete_confirm">Delete</string>
     <string name="replay_library_delete_cancel">Cancel</string>
     <string name="replay_library_close_player">Close</string>
+    <string name="replay_library_highlights_count">%1$d highlight(s) marked</string>
+    <string name="replay_library_export_clips">Export clips</string>
+    <string name="replay_library_export_done">Saved %1$d clip(s) to the gallery.</string>
+    <string name="replay_library_export_failed">Export failed — the recording may be damaged.</string>
+    <string name="replay_library_export_ok">OK</string>
 
     <!-- Replay recording (StreamingScreen.kt) -->
     <string name="streaming_replay_record">Record</string>
@@ -170,7 +175,9 @@
     <string name="privacy_environment_toggle_label">Blur the environment (outline protection)</string>
     <string name="privacy_environment_hint_outline">Outline protection only: the person must stay inside the cut-out in the centre of the frame. Everything outside it is heavily pixelated.</string>
     <string name="streaming_controls">Controls</string>
-    <string name="streaming_replay_start_error">Could not start recording. Check camera and microphone permissions and try again.</string>
+    <string name="streaming_replay_start_error">Could not start recording. Check camera and microphone permissions, free storage and try again.</string>
+    <string name="streaming_highlight_mark">Set highlight</string>
+    <string name="streaming_preflight_low_storage_warning">Low free storage — local recordings may stop or fail.</string>
     <string name="streaming_camera_profile">Camera profile: %1$d×%2$d · %3$d fps</string>
     <string name="streaming_camera_profile_fallback">Compatible profile applied</string>
     <string name="streaming_camera_measured_fps">Measured: %1$d fps</string>

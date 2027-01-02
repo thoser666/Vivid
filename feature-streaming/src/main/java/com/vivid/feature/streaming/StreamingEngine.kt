@@ -257,6 +257,8 @@ class StreamingEngine @Inject constructor(
                         camera?.stopRecord()
                     }
                     runCatching { camera?.stopStream() }
+                    highlightSession.reset()
+                    _highlightMarks.value = emptyList()
                     _replayState.value = ReplayState.Idle
                     _streamingState.value = StreamingState.Idle
                 }
@@ -808,6 +810,47 @@ class StreamingEngine @Inject constructor(
 
     /** Zustand der lokalen MP4-Replay-Aufnahme. */
     val replayState: StateFlow<ReplayState> = _replayState.asStateFlow()
+
+    private val highlightSession = HighlightSession()
+    private val highlightStore = HighlightStore()
+    private val _highlightMarks = MutableStateFlow<List<Long>>(emptyList())
+
+    /** Marks set during the running recording, in milliseconds relative to its start (#584). */
+    val highlightMarks: StateFlow<List<Long>> = _highlightMarks.asStateFlow()
+
+    /**
+     * Marks the current moment of the running local recording as a highlight.
+     * Returns false when no recording runs or the mark cap is reached.
+     */
+    fun addHighlight(): Boolean {
+        if (_replayState.value !is ReplayState.Recording) return false
+        if (!highlightSession.mark(highlightClockMs())) return false
+        _highlightMarks.value = highlightSession.current()
+        return true
+    }
+
+    private fun beginHighlights() {
+        highlightSession.start(highlightClockMs())
+        _highlightMarks.value = emptyList()
+    }
+
+    // Falls back to monotonic nano time when SystemClock is unavailable (plain JVM tests).
+    private fun highlightClockMs(): Long =
+        runCatching { timeSource() }.getOrElse { System.nanoTime() / 1_000_000L }
+
+    /** Persists the marks next to the finished recording and clears the live list. */
+    private fun finishHighlights(file: File?) {
+        val marks = highlightSession.stop()
+        _highlightMarks.value = emptyList()
+        if (file != null && marks.isNotEmpty()) {
+            runCatching { highlightStore.save(file, marks) }
+        }
+    }
+
+    // Unknown/failed probes must not block recording; only a real low-space value refuses it.
+    private fun recordingSpaceBytes(): Long = runCatching {
+        RecordingSpace.freeBytes(File(context.filesDir, "replays"))
+    }.getOrDefault(Long.MAX_VALUE)
 
     // --- Manuelle Kamera-Steuerung ---
     private var manualCameraController: ManualCameraController? = null
@@ -2167,6 +2210,7 @@ class StreamingEngine @Inject constructor(
                 restorePreviewAfterRecordingFailure(cam, standalone)
                 return false
             }
+            beginHighlights()
             // RootEncoder prepares GL again when its encoders start, restoring Camera2's rotation.
             externalCapture?.restoreInputOrientation()
             applyPrivacyZones()
@@ -2205,6 +2249,7 @@ class StreamingEngine @Inject constructor(
             storage = replayStorage(context),
             recorder = RootEncoderReplayRecorder(cam),
             _state = _replayState,
+            freeSpaceBytes = ::recordingSpaceBytes,
         ).also { replayController = it }
     }
 
@@ -2213,6 +2258,8 @@ class StreamingEngine @Inject constructor(
         retireSceneSurfaces()
         closeExperimentalCapture()
         runCatching { cam.stopRecord() }
+        highlightSession.reset()
+        _highlightMarks.value = emptyList()
         _replayState.value = ReplayState.Idle
         startIdlePreviewIfReady()
     }
@@ -2221,6 +2268,7 @@ class StreamingEngine @Inject constructor(
     fun stopReplay(): java.io.File? {
         if (sceneSession?.isRecording == true) {
             val file = sceneReplayController?.stop()
+            finishHighlights(file)
             startIdlePreviewIfReady()
             return file
         }
@@ -2234,6 +2282,7 @@ class StreamingEngine @Inject constructor(
             detachGlPreview()
         }
         val file = replayController?.stop()
+        finishHighlights(file)
         startIdlePreviewIfReady()
         return file
     }
@@ -3949,13 +3998,19 @@ class StreamingEngine @Inject constructor(
                         override fun stop() = session.stopRecording()
                     },
                     _replayState,
+                    freeSpaceBytes = ::recordingSpaceBytes,
                 ).also {
                     sceneReplayController = it
                     sceneReplayAudio = includeAudio
                 }
             applyPrivacyZones()
             controller.start(nowMillis).also { started ->
-                if (started) attachPreviewIfRunning() else startIdlePreviewIfReady()
+                if (started) {
+                    beginHighlights()
+                    attachPreviewIfRunning()
+                } else {
+                    startIdlePreviewIfReady()
+                }
             }
         } catch (failure: Exception) {
             Timber.w(failure, "Could not record scene output")

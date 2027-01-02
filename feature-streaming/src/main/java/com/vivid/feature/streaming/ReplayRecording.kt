@@ -1,21 +1,20 @@
 package com.vivid.feature.streaming
 
 import android.content.Context
-import android.os.Build
-import android.media.MediaMetadataRetriever
-import android.graphics.Bitmap
 import android.graphics.Bitmap.CompressFormat
+import android.media.MediaMetadataRetriever
+import android.os.Build
 import com.pedro.library.base.Camera2Base
 import com.pedro.library.base.recording.RecordController
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
 /** Zustände der lokalen Replay-Aufnahme. */
 sealed interface ReplayState {
@@ -91,6 +90,7 @@ class ReplayStorage(
             file.isFile && file.extension.equals("mp4", ignoreCase = true)
         }.orEmpty().sortedByDescending { it.lastModified() }
         files.drop(maxFiles).forEach { stale ->
+            HighlightStore.sidecarFor(stale).delete()
             if (!stale.delete() && stale.exists()) stale.deleteOnExit()
         }
     }
@@ -114,11 +114,14 @@ class ReplayController(
     private val storage: ReplayStorage,
     private val recorder: ReplayRecorder,
     private val _state: MutableStateFlow<ReplayState> = MutableStateFlow(ReplayState.Idle),
+    /** Optional free-space probe; a critical result refuses a new recording (#584). */
+    private val freeSpaceBytes: (() -> Long)? = null,
 ) {
     val state: StateFlow<ReplayState> = _state.asStateFlow()
 
     fun start(nowMillis: Long = System.currentTimeMillis()): Boolean {
         if (_state.value is ReplayState.Recording) return false
+        if (freeSpaceBytes != null && !RecordingSpace.canStart(freeSpaceBytes.invoke())) return false
         val file = storage.nextFile(nowMillis)
         if (!recorder.start(file)) {
             if (!file.delete() && file.exists()) file.deleteOnExit()

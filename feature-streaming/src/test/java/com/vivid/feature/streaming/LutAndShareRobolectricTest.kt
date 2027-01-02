@@ -83,6 +83,7 @@ class LutAndShareRobolectricTest {
             thumbnails = mockk(),
             appContext = ApplicationProvider.getApplicationContext(),
             streamingEngine = mockk(relaxed = true),
+            clipService = mockk(relaxed = true),
         )
         val item = ReplayItem(
             file = video,
@@ -113,6 +114,7 @@ class LutAndShareRobolectricTest {
             thumbnails = mockk(),
             appContext = ApplicationProvider.getApplicationContext(),
             streamingEngine = mockk(relaxed = true),
+            clipService = mockk(relaxed = true),
         )
         val ghost = java.io.File(tempDir, "gone.mp4")
 

@@ -154,6 +154,19 @@ class StreamPreflightTest {
     }
 
     @Test
+    fun `low free storage is a dimissible warning before go-live`() {
+        val row = preflightFindings(
+            emptyList(),
+            diagnostics = null,
+            preconditions = PreflightPreconditions(lowStorageWarning = true),
+        ).single()
+
+        assertEquals(PreflightState.WARNING, row.state)
+        assertEquals(R.string.streaming_preflight_low_storage_warning, row.messageRes)
+        assertFalse(row.surfacesUnprompted)
+    }
+
+    @Test
     fun `another running stream is a blocking error`() {
         val row = preflightFindings(
             emptyList(),

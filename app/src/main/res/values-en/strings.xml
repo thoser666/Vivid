@@ -95,6 +95,7 @@
     <string name="notif_scene_capture_title">Scene capture active</string>
     <string name="notif_scene_capture_text">Screen capture for the scene preview</string>
     <string name="notif_mic_muted">Microphone muted</string>
+    <string name="notif_local_recording">Local recording active</string>
     <string name="notif_channel_mic_silence_name">Microphone warning</string>
     <string name="notif_channel_mic_silence_desc">Warns when the live stream is running, the microphone is not muted, and no sound is arriving.</string>
     <string name="notif_mic_silence_title">No microphone sound</string>
